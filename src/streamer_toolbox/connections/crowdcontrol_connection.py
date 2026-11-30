@@ -35,6 +35,7 @@ class CrowdControlConnection(LineConnection):
     id = "crowdcontrol"
     title = "Crowd Control"
     icon = "sports_esports"
+    program = ("CrowdControl.exe",)  # Start program, Find (his 11-22)
 
     def __init__(self, settings: dict[str, Any], events: EventBus, url: str = CROWD_CONTROL_URL,
                  connect: Callable[..., Any] = connect_named, retry_delay: float = 5.0) -> None:

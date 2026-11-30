@@ -19,6 +19,7 @@ class MixItUpConnection(ConnectionBase):
     id = "mixitup"
     title = "Mix It Up"
     icon = "smart_toy"
+    program = ("MixItUp.exe",)  # Start program, Find (his 11-22)
     retry_when_down = True
 
     def __init__(self, settings: dict[str, Any], transport: httpx.AsyncBaseTransport | None = None) -> None:

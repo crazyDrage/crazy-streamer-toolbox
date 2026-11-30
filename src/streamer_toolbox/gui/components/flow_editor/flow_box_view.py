@@ -47,7 +47,8 @@ class FlowBoxView:
         self._graph = DrawflowGraph(dots.ports, dots.title, dots.data_inputs, dots.data_outputs,
                                     lambda node: dots.summary(node, wired=False, rows=True),
                                     dots.start_outputs, dots.start_text, dots.entries, dots.field_text,
-                                    dots.field_name, dots.data_only, dots.lines_of)
+                                    dots.field_name, dots.data_only, dots.lines_of, dots.untested,
+                                    dots.start_untested)
         self._start_form = start_form
         self._add_trigger = add_trigger
         self._selected: str | None = None  # node id

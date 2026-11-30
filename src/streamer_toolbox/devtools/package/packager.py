@@ -10,14 +10,16 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from streamer_toolbox.core.app_version import APP_VERSION
+from streamer_toolbox.devtools.package.licence_list import LicenceList
 from streamer_toolbox.devtools.package.linux_python import LinuxPython
 from streamer_toolbox.devtools.package.windows_launcher import EXE, WindowsLauncher
 
 PYTHON_ZIP = "https://www.python.org/ftp/python/{version}/python-{version}-embed-amd64.zip"
 # what goes into the archive from the repo: only files git knows, and only these. Never config/ (his settings
 # and tokens), memory/, notes/, temp/, and not the docs written for the developers (HANDOFF, HISTORY, plans)
-SHARED = ("src/", "plugins/", "config/toolbox.example.toml", "requirements.txt", "llms.txt", "docs/ai/",
-          "docs/tested/", "LICENSE", "NOTICE")  # docs/tested/: what was tested; Settings → What you see shows by it
+SHARED = ("src/", "plugins/", "config/toolbox.example.toml", "config/static/.gitkeep", "requirements.txt", "llms.txt", "docs/ai/",
+          "docs/tested/", "LICENSE", "NOTICE", "licenses/")  # docs/tested/: what was tested; Settings → What you see
+# shows by it. config/static/.gitkeep: the static folder is there from the start (his 11-30). licenses/: the third-party texts the libraries don't bring themselves (LicenceList)
 DOCS = {"docs/USER_GUIDE.md": "README.md", "docs/WIDGETS.md": "docs/WIDGETS.md",
         "docs/PLUGINS.md": "docs/PLUGINS.md"}
 START = """@echo off
@@ -129,11 +131,17 @@ class Packager:
             if not self._launcher.build(folder):
                 print(f"no {EXE} in this build (this PC has no gcc for Windows programs): only the .bat files")
         self._start_scripts(folder, self._target)
+        self._licences(folder)
         self._compile(folder)
         archive = self._tar(folder, name) if self._target == LINUX else self._zip(folder, name)
         # no arrow in it: not every console can print one
         print(f"everything in it (Settings, What you see): {copied} toolbox files, Python {python} -> {archive} ({archive.stat().st_size / 1e6:.1f} MB)")
         return archive
+
+    def _licences(self, folder: Path) -> None:
+        """THIRD-PARTY-LICENSES.txt; stops the build when a licence is missing."""
+        site = folder / "python" / "Lib" / "site-packages"  # Linux: python/lib/python3.x/site-packages
+        LicenceList(folder).write(site if site.is_dir() else next((folder / "python" / "lib").glob("python*/site-packages"), None))
 
     def _zip(self, folder: Path, name: str) -> Path:
         archive = self._build / f"{name}.zip"

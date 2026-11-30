@@ -1,7 +1,8 @@
-import re
+import inspect
 from collections.abc import Callable
 from dataclasses import replace
-from urllib.parse import quote
+from typing import Any
+from urllib.parse import quote, unquote
 
 from nicegui import app, ui
 
@@ -14,7 +15,8 @@ from streamer_toolbox.core.flows.outline_entry import OutlineEntry
 from streamer_toolbox.gui.components.sure_to_delete import sure_to_delete
 from streamer_toolbox.gui.components.app_shell import SHOW_ALL_KEY
 from streamer_toolbox.gui.components.folder_field import FolderField
-from streamer_toolbox.gui.components.save_as import SaveAs
+from streamer_toolbox.gui.components.export_window import ExportWindow
+from streamer_toolbox.gui.components.import_window import ImportWindow
 from streamer_toolbox.gui.services.activity_log import ActivityLog
 
 
@@ -31,9 +33,10 @@ class FlowsPage:
     """Every flow, sorted into folders (a flow's `folder`; the files and actions stay where they are): as a
     compact list (one row each) or as cards (with their boxes, folded), with a search. Per flow: Run, Edit, Move to
     folder, Duplicate, Save as template, Export, Delete; per folder: Rename, Dissolve, Export folder (all its flows
-    as one file, to give to someone else). New flow (empty or from a template), Import (a flow or a folder file);
-    the templates. Select puts a tick box on every flow: the ticked ones are moved to a folder or deleted
-    together.
+    as one file, to give to someone else). New flow (empty or from a template), Import (a file or pasted text);
+    the templates. Select puts a tick box on every flow: the ticked ones are moved to a folder, exported (his
+    round 98: "in the select few should be a button for exporting") or deleted together. Every export and import
+    is the toolbox's one window (ExportWindow, ImportWindow): a file or text for the clipboard.
 
     A folder starts closed and its flows are only drawn when it is opened (hundreds of rows at once made the page
     slow); which folders are open is kept. The folders are also the page's side list (`side_items`):
@@ -43,12 +46,17 @@ class FlowsPage:
     endless loop); both are looked at once a second."""
 
     def __init__(self, library: FlowLibrary, actions: ActionRegistry, activity: ActivityLog,
-                 runner: FlowRunner | None = None) -> None:
+                 runner: FlowRunner | None = None, exporter: ExportWindow | None = None,
+                 importer: ImportWindow | None = None) -> None:
+        self._exporter = exporter
+        self._importer = importer
         self._library = library
         self._actions = actions
         self._activity = activity
         self._runner = runner
         self._stops: list[tuple[str, ui.button]] = []  # (flow name, its Stop button) of the rows drawn
+        self._copied: Flow | None = None  # what Copy took, as it was then; every window of this toolbox can paste it
+        self._side_redraws: dict[str, Callable[[], None]] = {}  # window → draws its side list again
 
     def side_items(self) -> list[tuple[str, str, str] | tuple[str, str, str, bool]]:
         """The side list of the Flows area: a row per folder ("No folder" last, for the flows outside them) with
@@ -58,7 +66,8 @@ class FlowsPage:
             flows = [f for f in flows if not self._library.hidden(f)]
         items: list[tuple[str, str, str] | tuple[str, str, str, bool]] = []
         for folder in [*self._library.folders(), ""]:
-            inside = sorted((f for f in flows if f.folder == folder), key=lambda f: f.label.casefold())
+            inside = self._library.in_order(sorted((f for f in flows if f.folder == folder),
+                                                   key=lambda f: f.label.casefold()))
             if not inside:
                 continue
             show = quote(folder, safe="") if folder else NO_FOLDER_SHOW
@@ -68,11 +77,21 @@ class FlowsPage:
 
     def side_tool(self, redraw: Callable[[], None]) -> None:
         """At the bottom of the side list: New folder."""
+        client = ui.context.client
+        if client.id not in self._side_redraws:
+            client.on_delete(lambda: self._side_redraws.pop(client.id, None))
+        self._side_redraws[client.id] = redraw
         with ui.item().props("clickable dense").classes("opacity-80").on("click", lambda: self._new_folder(redraw)):
             with ui.item_section().props("avatar").classes("min-w-0 pr-3"):
                 ui.icon("create_new_folder").classes("text-lg")
             with ui.item_section():
                 ui.label("New folder")
+
+    def side_menu(self, address: str) -> None:
+        """A flow's row in the side list has the same right click menu as in the overview (his 11-23)."""
+        flow = self._library.get(unquote(address.partition("?flow=")[2]))
+        if flow is not None:
+            self._right_click(flow)
 
     @staticmethod
     def _only() -> str | None:
@@ -191,6 +210,8 @@ class FlowsPage:
             ui.space()
             ui.button("Move to folder", icon="drive_file_move", on_click=lambda: self._move_many(flows)) \
                 .props("no-caps flat dense" + ("" if flows else " disable"))
+            ui.button("Export", icon="ios_share", on_click=lambda: self._export_many(flows)) \
+                .props("no-caps flat dense" + ("" if flows else " disable"))
             ui.button("Delete", icon="delete", on_click=lambda: self._delete_many(flows)) \
                 .props("no-caps flat dense color=negative" + ("" if flows else " disable"))
             ui.button("Done", on_click=lambda: self._select_mode(False)).props("no-caps flat dense")
@@ -271,7 +292,7 @@ class FlowsPage:
         remembered = app.storage.general.get(OPEN_FOLDERS, [])
         folders = sorted({f.folder for f in flows if f.folder}, key=str.casefold) + [""]
         for folder in folders:
-            inside = [f for f in flows if f.folder == folder]
+            inside = self._library.in_order([f for f in flows if f.folder == folder])
             if inside:
                 self._folder(folder, inside, cards, only is not None or found or folder in remembered,
                              keep=only is None and not found)
@@ -316,7 +337,7 @@ class FlowsPage:
                     .props("flat dense no-caps size=sm").tooltip(f"Its flows go to {NO_FOLDER}")
                 ui.button("Export folder", icon="download", on_click=lambda: self._export_folder(folder)) \
                     .props("flat dense no-caps size=sm") \
-                    .tooltip("All its flows as one file, to give to someone else: they bring it in with Import")
+                    .tooltip("All its flows as a file or as text for a chat, to give to someone else")
                 off = self._library.folder_settings.off(folder)
                 ui.button("Switch folder on" if off else "Switch folder off", icon="power_settings_new",
                           on_click=lambda: self._folder_off(folder, not off)) \
@@ -409,24 +430,68 @@ class FlowsPage:
                              on_click=lambda f=flow: self._hide(f, not f.hidden))
                 ui.menu_item("Duplicate", on_click=lambda f=flow: self._duplicate(f))
                 ui.menu_item("Save as template", on_click=lambda f=flow: self._template(f))
-                ui.menu_item("Export (save as file)", on_click=lambda f=flow: self._export(f))
+                ui.menu_item("Export", on_click=lambda f=flow: self._export(f))
                 ui.menu_item("Delete", on_click=lambda f=flow: self._delete(f))
 
-    def _right_click(self, flow: Flow, run: ui.button) -> None:
-        """The right click menu on a flow's row or card (his "go" of 2026-10-14); run: its Run button, which
-        shows that it runs."""
-        with ui.context_menu():
-            ui.menu_item("Open", on_click=lambda f=flow: ui.navigate.to(f"/flows/edit?flow={f.name}")).props("dense")
-            ui.menu_item("Open in new window", on_click=lambda f=flow: ui.run_javascript(
-                f"tbNewWindow('/flows/edit?flow={quote(f.name)}')")).props("dense")
-            ui.menu_item("Run", on_click=lambda f=flow, b=run: self._run(f, b)).props("dense")
+    def _right_click(self, flow: Flow, run: ui.button | None = None) -> None:
+        """The right click menu on a flow's row or card (his "go" of 2026-10-14) and in the side list (his 11-23);
+        run: its Run button, which shows that it runs. Filled when it opens: it then knows what was copied, and a
+        long list doesn't carry a whole menu per flow."""
+        menu = ui.context_menu()
+        menu.on("before-show", lambda: self._fill_menu(menu, flow.name, run))
+
+    def _fill_menu(self, menu: ui.context_menu, name: str, run: ui.button | None) -> None:
+        flow = self._library.get(name)
+        menu.clear()
+        if flow is None:
+            return
+        with menu:
+            ui.menu_item("Open", on_click=lambda: ui.navigate.to(f"/flows/edit?flow={quote(name)}")).props("dense")
+            ui.menu_item("Open in new window", on_click=lambda: ui.run_javascript(
+                f"tbNewWindow('/flows/edit?flow={quote(name)}')")).props("dense")
+            ui.menu_item("Run", on_click=lambda: self._run(flow, run)).props("dense")
             if self._runner is not None:
-                ui.menu_item("Stop", on_click=lambda f=flow: self._stop(f.name)).props("dense")
-            ui.menu_item("Move to folder", on_click=lambda f=flow: self._move(f)).props("dense")
+                ui.menu_item("Stop", on_click=lambda: self._stop(name)).props("dense")
+            ui.separator()
+            ui.menu_item("Duplicate", on_click=lambda: self._changing(self._duplicate, flow)).props("dense")
+            ui.menu_item("Copy", on_click=lambda: self._copy(flow)).props("dense")
+            paste = ui.menu_item("Paste above", on_click=lambda: self._changing(self._paste, flow)).props("dense")
+            if self._copied is None:
+                paste.props("disable")
+            ui.separator()
+            ui.menu_item("Move to folder", on_click=lambda: self._changing(self._move, flow)).props("dense")
             ui.menu_item("Show in list" if flow.hidden else "Hide in list",
-                         on_click=lambda f=flow: self._hide(f, not f.hidden)).props("dense")
-            ui.menu_item("Export (save as file)", on_click=lambda f=flow: self._export(f)).props("dense")
-            ui.menu_item("Delete", on_click=lambda f=flow: self._delete(f)).props("dense").classes("text-negative")
+                         on_click=lambda: self._changing(self._hide, flow, not flow.hidden)).props("dense")
+            ui.menu_item("Export", on_click=lambda: self._changing(self._export, flow)).props("dense")
+            ui.menu_item("Delete", on_click=lambda: self._changing(self._delete, flow)).props("dense") \
+                .classes("text-negative")
+
+    async def _changing(self, work: Callable[..., Any], *arguments: Any) -> None:
+        """A menu entry that changes the list. It runs on the page, not in the menu, which is gone once the list is
+        drawn again; then this window's side list follows, and a deleted flow that was open here closes."""
+        client = ui.context.client
+        with client.content:
+            done = work(*arguments)
+            if inspect.isawaitable(done):
+                await done
+            opened = client.request.query_params.get("flow")
+            if opened and self._library.get(opened) is None:
+                ui.navigate.to("/flows")
+            elif client.id in self._side_redraws:
+                self._side_redraws[client.id]()
+
+    def _copy(self, flow: Flow) -> None:
+        self._copied = flow
+        ui.notify(f"{flow.label} copied: right click a flow, then Paste above", type="positive")
+
+    def _paste(self, above: Flow) -> None:
+        if self._copied is None:
+            return
+        made = self._library.paste_above(self._copied, above.name)
+        ui.notify(f"{made.label} pasted above {above.label}" + (" (without its triggers, so a redeem doesn't start "
+                                                                "both)" if self._copied.triggers else ""),
+                  type="positive")
+        self.build.refresh()
 
     async def _move(self, flow: Flow) -> None:
         folder = await self._ask_folder(f"Move {flow.label} to", flow.folder)
@@ -613,11 +678,12 @@ class FlowsPage:
                   if stopped else "Nothing was running", type="positive" if stopped else "info")
         self._show_stops()
 
-    async def _run(self, flow: Flow, button: ui.button) -> None:
+    async def _run(self, flow: Flow, button: ui.button | None = None) -> None:
         if any(i.default is None for i in flow.inputs):
             ui.notify("This flow needs inputs: run it from the Live page, it asks for them", type="warning")
             return
-        button.props("loading")
+        if button is not None:
+            button.props("loading")
         try:
             result = await self._actions.run(flow.action_name)
         except Exception as e:
@@ -627,60 +693,33 @@ class FlowsPage:
             self._activity.add("GUI", flow.action_name, True, f"{len(result)} boxes")
             ui.notify(f"{flow.label} done", type="positive")
         finally:
-            button.props(remove="loading")
+            if button is not None:
+                button.props(remove="loading")
 
     def _duplicate(self, flow: Flow) -> None:
-        label = f"{flow.label} copy"
-        self._library.save(replace(flow.without_triggers(), name=self._library.free_name(label), label=label))
-        ui.notify(f"{label} created" + (" (without its triggers, so a redeem doesn't start both)"
-                                        if flow.triggers else ""), type="positive")
+        made = self._library.duplicate(flow)
+        ui.notify(f"{made.label} created" + (" (without its triggers, so a redeem doesn't start both)"
+                                             if flow.triggers else ""), type="positive")
         self.build.refresh()
 
     async def _export(self, flow: Flow) -> None:
-        await SaveAs.text(self._library.export_text(flow.name), f"{flow.name}.toml", "application/toml")
+        if self._exporter is not None:
+            await self._exporter.open([("flow", flow.name)])
+
+    async def _export_many(self, flows: list[Flow]) -> None:
+        if self._exporter is not None and flows:
+            await self._exporter.open([("flow", f.name) for f in flows],
+                                      flows[0].label if len(flows) == 1 else f"{len(flows)} flows")
 
     async def _export_folder(self, folder: str) -> None:
-        pack = self._library.folder_pack(folder)
-        if not await SaveAs.text(pack.to_text(), f"{_file_name(folder)}.flows.toml", "application/toml"):
-            return
-        along = [f.label for f in pack.flows if f.folder != folder]
-        if along:
-            ui.notify(f"Also in the file, because the folder's flows use them as boxes: {', '.join(along)}.",
-                      type="info", multi_line=True, timeout=10000, close_button="OK")
+        """All its flows; the flows they use as boxes come along (the export window lists them)."""
+        flows = [f for f in self._library.all() if f.folder == folder]
+        if self._exporter is not None and flows:
+            await self._exporter.open([("flow", f.name) for f in flows], folder or NO_FOLDER)
 
     async def _import(self) -> None:
-        with ui.dialog() as dialog, ui.card().classes("w-[28rem] max-w-full gap-3"):
-            ui.label("Import").classes("text-lg font-semibold")
-            ui.label("Pick a file a toolbox exported: one flow (.toml) or a folder of flows (.flows.toml).") \
-                .classes("text-sm opacity-80")
-            ui.label("Flows from someone else can do everything your own can: look at them before you switch "
-                     "on what you don't know.").classes("text-xs opacity-60")
-
-            async def uploaded(e) -> None:
-                try:
-                    text = (await e.file.read()).decode("utf-8")
-                    flows = self._library.import_file(text, e.file.name)
-                except Exception as error:
-                    ui.notify(f"Not imported: {error}", type="negative", multi_line=True)
-                    return
-                dialog.submit(flows)
-
-            ui.upload(on_upload=uploaded, auto_upload=True, max_files=1) \
-                .props('accept=".toml" flat bordered label="Press + to pick the file, or drop it here"') \
-                .classes("w-full")
-            with ui.row().classes("w-full justify-end"):
-                ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("no-caps flat")
-        flows = await dialog
-        dialog.delete()
-        if not flows:
-            return
-        copies = [f.label for f in flows if f.label.endswith("(imported)")]
-        note = (f" {len(copies)} came in without triggers, because a flow with that name was there already: "
-                f"{', '.join(copies)}." if copies else "")
-        what = flows[0].label if len(flows) == 1 else f"{len(flows)} flows"
-        where = f" (folder {flows[0].folder})" if len(flows) > 1 and flows[0].folder else ""
-        ui.notify(f"{what} imported{where}.{note}", type="positive", multi_line=True)
-        self.build.refresh()
+        if self._importer is not None:
+            await self._importer.open(self.build.refresh)
 
     def _template(self, flow: Flow) -> None:
         self._library.save_template(replace(flow, name=self._library.free_template_name(flow.label)))
@@ -700,6 +739,3 @@ class FlowsPage:
             self._library.delete_template(template.name)
             self.build.refresh()
 
-
-def _file_name(folder: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", folder.casefold()).strip("_") or "flows"

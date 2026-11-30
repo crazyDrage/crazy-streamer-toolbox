@@ -44,7 +44,7 @@ class FlowRunner:
     A box with several outputs picks one by its result (True → first, False → second, or a port name); a result
     that is a list of its port names fires them one after the other (Repeat), an async generator of port names
     likewise, one round at a time (For each sets its variable between rounds). A join action (Wait for all) runs
-    once every wire leading into it has arrived; other boxes run each time a wire arrives.
+    once every wire leading into it has arrived, a first_only one (Wait for any) for the first wire; other boxes run each time a wire arrives.
 
     Data wires: a field set to ${box.n3} (or ${box.n3.x}, one field) takes box n3's result. If n3 has run wires
     into it, that's its latest result in this run; if it has none, it runs right then, every time a box needs it
@@ -288,6 +288,10 @@ class FlowRunner:
             run.arrivals[node.id] = run.arrivals.get(node.id, 0) + 1
             if run.arrivals[node.id] < len({w for w in run.flow.wires if w.target == node.id and not w.entry}):
                 return
+        if action and action.first_only:  # "Wait for any": the first wire goes on, the later ones end here
+            if node.id in run.first_in:
+                return
+            run.first_in.add(node.id)
         if node.frozen is not None:  # frozen: gives what it saved and passes on (its run wires are hidden anyway)
             run.values[node.id] = node.frozen.value
             run.results.append({"box": node.id, "action": node.action, "result": node.frozen.value, "frozen": True})
@@ -330,6 +334,7 @@ class FlowRunner:
                         port, value = port
                         self._remember(run, node, value)
                     before = run.count
+                    self._new_round(run, node.id, port)
                     if overlapping is not None and port == ports[0]:
                         rounds.append(await self._round_alongside(run, node.id, port, overlapping))
                         run.count = before
@@ -359,10 +364,24 @@ class FlowRunner:
                 run.ended.set_result(run)  # its box in the other flow goes on now
         if len(ports) > 1 and isinstance(result, list) and all(p in ports for p in result):
             for port in result:  # e.g. Repeat 3: each, each, each, done; one after the other
+                self._new_round(run, node.id, port)
                 await self._follow(run, node.id, port)
             return
         port = ports[0] if len(ports) == 1 else _port(ports, result)
         await self._follow(run, node.id, port)
+
+    @staticmethod
+    def _new_round(run: FlowRun, source: str, port: str) -> None:
+        """A loop's next round: the Wait for any boxes after this port may let one wire through again."""
+        if not run.first_in:
+            return
+        ahead, todo = set(), [w.target for w in run.flow.wires if w.source == source and w.port == port]
+        while todo:
+            box = todo.pop()
+            if box not in ahead:
+                ahead.add(box)
+                todo += [w.target for w in run.flow.wires if w.source == box]
+        run.first_in -= ahead
 
     def _signal(self, run: FlowRun, node_id: str, entry: str) -> None:
         """A wire into a box's extra run dot: hands it to that box if it runs (in this or another run)."""

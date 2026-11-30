@@ -49,7 +49,16 @@ class ExportFinder:
         return {"alert": sort([(r.id, r.title) for r in self._alerts.all()]),
                 "widget": sort([(n, n) for n in self._widgets.names()]),
                 "event": sort([(t.name, t.name) for t in self._events.all() if not t.hidden]),
-                "flow": sort([(f.name, f.label) for f in self._flows.all()])}
+                "flow": sort([(f.name, f.label) for f in self._flows.all()]),
+                "page": [(p.name, p.name) for p in self._deck.load().pages]}
+
+    def flow_folders(self) -> dict[str, list[tuple[str, str]]]:
+        """The flows per folder as the Flows page has them (his round 98: "Add a sub category like we have in the
+        flow page with the folders"): folder → (key, title) A-Z; folders A-Z, the flows in no folder ("") last."""
+        folders: dict[str, list[tuple[str, str]]] = {}
+        for flow in sorted(self._flows.all(), key=lambda f: f.label.casefold()):
+            folders.setdefault(flow.folder, []).append((flow.name, flow.label))
+        return dict(sorted(folders.items(), key=lambda item: (not item[0], item[0].casefold())))
 
     def connected(self, picked: list[tuple[str, str]], ticked: set[tuple[str, str]] = frozenset(),
                   unticked: set[tuple[str, str]] = frozenset()) -> list[ExportPart]:
@@ -109,6 +118,15 @@ class ExportFinder:
         if kind == "flow":
             flow = self._flows.get(key)
             return self._flow_links(flow)
+        if kind == "page":
+            page = self._deck.load().page(key)
+            return [self._part("button", f"{key}/{number}", f"on the page {key}")
+                    for number in range(len(page.buttons))] if page else []
+        if kind == "button":
+            found = self._button(key)
+            action = found[1].action if found else ""
+            flow = self._flows.get(action.removeprefix(FLOW)) if action.startswith(FLOW) else None
+            return [self._part("flow", flow.name, "the button starts it")] if flow else []
         return []
 
     def _flow_links(self, flow: Flow) -> list[ExportPart]:
@@ -158,6 +176,8 @@ class ExportFinder:
         if kind == "button":
             button = self._button(key)
             return button[1].label if button else ""
+        if kind == "page":
+            return key if self._deck.load().page(key) else ""
         return ""
 
     def _button(self, key: str) -> tuple[str, Any] | None:
@@ -183,6 +203,10 @@ class ExportFinder:
             return data, _files_in(data)
         if kind == "variable":
             return {"value": self._variables.get(key)}, {}
+        if kind == "page":
+            page = self._deck.load().page(key).to_dict()
+            page.pop("buttons")  # they are parts of their own (their pictures, their flows)
+            return page, {}
         if kind == "button":
             page, button = self._button(key)
             data = {"page": page, **button.to_dict()}

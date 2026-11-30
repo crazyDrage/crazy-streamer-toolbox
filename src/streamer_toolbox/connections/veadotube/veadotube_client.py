@@ -6,11 +6,12 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 from urllib.parse import quote
 
-import websockets
+from streamer_toolbox.connections.websocket.request_socket import RequestSocket
 
 CLIENT_NAME = "streamer-toolbox"  # veadotube refuses a client without a name
 STATE_CHANGED = "veadotube.state"
 PUSH_TO_TALK = "veadotube.push_to_talk"
+NODES_TIMEOUT = 5.0  # seconds veadotube gets to list its nodes after a connect
 log = logging.getLogger(__name__)
 
 
@@ -20,28 +21,31 @@ class VeadotubeClient:
     {"event": "payload", "type": "stateEvents", "id": <node>, "payload": {...}} with the payload events list
     (→ "states": [{"id", "name"}]), peek (→ "state": <id>), set / push / pop / toggle (+ "state") and listen.
 
-    After connecting it asks for the nodes, then the states and the state shown now, and listens. on_change gets
-    {"state", "state_id", "previous"} each time the shown state becomes another one; on_state(text) reports
-    "connected" or what went wrong. NOT CONFIRMED (the docs don't show it): that a listening client is told a
-    change as a `peek` payload; any payload carrying a "state" is taken as the state shown now.
+    The line itself is VeadotubeConnection's (a LineConnection). After each connect `opened` asks for the nodes,
+    then the states and the state shown now, and listens; `handle` gets what veadotube says. on_change gets
+    {"state", "state_id", "previous"} each time the shown state becomes another one. Boxes send through
+    `send_safely` (a failed send opens the line again and goes once more). A listening client is told a change
+    as a `peek` payload (seen on the real veadotube mini 2.2, 11-23; the docs don't show it); any payload
+    carrying a "state" is taken as the state shown now.
 
     Push-to-talk (his round 75: "Is there no trigger for the mic active change?"): veadotube mini's only other
     node, a boolean "push-to-talk" that switches its microphone on and off (there is no node for the mic's
     level or for talking). Listened to like the states: on_push_to_talk(on) each time it changes; get / set /
-    toggle with push_to_talk()."""
+    toggle with push_to_talk(). Seen on the real 2.2 (11-23): until push-to-talk was used once it has no value
+    and doesn't answer `get`, and a toggle from there gives true, so no answer counts as off. A second node list
+    sent after the `get` tells when an answer would have come."""
 
-    def __init__(self, address: Callable[[], str], on_change: Callable[[dict[str, Any]], Awaitable[None]],
-                 on_state: Callable[[str], None] = lambda text: None,
-                 connect: Callable[..., Any] = websockets.connect, retry_delay: float = 5.0,
+    def __init__(self, on_change: Callable[[dict[str, Any]], Awaitable[None]],
+                 send_safely: Callable[[Callable[[], Awaitable[None]]], Awaitable[None]],
                  on_push_to_talk: Callable[[bool], Awaitable[None]] | None = None) -> None:
-        self._address = address
         self._on_push_to_talk = on_push_to_talk
         self._on_change = on_change
-        self._on_state = on_state
-        self._connect = connect
-        self._retry_delay = retry_delay
-        self._socket: Any = None
-        self._node = ""
+        self._send_safely = send_safely
+        self._line: RequestSocket | None = None
+        self._node = ""                    # kept while the line reopens, so a box's send isn't taken as a failure
+        self._entries: list[dict[str, Any]] = []
+        self._nodes = asyncio.Event()
+        self._synced = asyncio.Event()     # the node list sent after push-to-talk's `get` came back
         self._states: dict[str, str] = {}  # id → name
         self._current = ""                 # id
         self._listed = asyncio.Event()
@@ -58,44 +62,56 @@ class VeadotubeClient:
         """The name of the state shown now ("" before veadotube said)."""
         return self._states.get(self._current, self._current)
 
-    async def run(self) -> None:
-        """Runs until cancelled; connects again when veadotube was closed or isn't there yet."""
-        delay = self._retry_delay
-        while True:
-            try:
-                address = self._address()
-                if not address:
-                    raise ConnectionError("no running veadotube mini found")
-                self._socket = await self._connect(url(address))
-                await self._send({"event": "list"})
-                delay = self._retry_delay
-                async for frame in self._socket:
-                    await self._handle(frame)
-                raise ConnectionError("veadotube closed the line")
-            except asyncio.CancelledError:
-                await self._close()
-                raise
-            except Exception as e:
-                reason = str(e) or type(e).__name__
-                log.info("veadotube: %s; trying again in %.0f s", reason, delay)
-                self._on_state(f"{reason}; trying again in {delay:.0f} s")
-                await self._close()
-                await asyncio.sleep(delay)
-                delay = min(delay * 2, 30)
+    async def opened(self, line: RequestSocket) -> None:
+        """After each connect: finds the nodes, asks what is shown and listens. ConnectionError = try again."""
+        self._line, self._talk = line, None
+        self._nodes.clear()
+        self._synced.clear()
+        await line.send({"event": "list"})
+        await self._answered(self._nodes)
+        node = next((e for e in self._entries if e.get("type") == "stateEvents"), None)
+        if node is None:
+            raise ConnectionError("this veadotube has no avatar states to switch")
+        self._node = str(node.get("id") or "")
+        talk = next((e for e in self._entries if e.get("type") == "boolean"
+                     and str(e.get("name") or "").casefold() == "push-to-talk"), None)
+        self._talk_node = str(talk.get("id") or "") if talk else ""
+        await line.send(self._to_avatar({"event": "list"}))
+        await line.send(self._to_avatar({"event": "listen", "token": secrets.token_hex(4)}))
+        await line.send(self._to_avatar({"event": "peek"}))
+        if self._talk_node:
+            await line.send(self._to_talk({"event": "listen"}))
+            await line.send(self._to_talk({"event": "get"}))
+            await line.send({"event": "list"})
+            await self._answered(self._synced)
+            if self._talk is None:
+                self._talk = False
+
+    @staticmethod
+    async def _answered(answer: asyncio.Event) -> None:
+        try:
+            await asyncio.wait_for(answer.wait(), NODES_TIMEOUT)
+        except TimeoutError:
+            raise ConnectionError("veadotube didn't list its nodes") from None
 
     @property
     def talk(self) -> bool | None:
-        """Push-to-talk on (the microphone active) or off; None before veadotube said."""
-        return self._talk
+        """Push-to-talk on (the microphone active) or off; None before veadotube said or while it is away."""
+        return self._talk if self._line is not None and self._line.connected else None
 
     async def push_to_talk(self, event: str, value: bool | None = None) -> None:
         """get, set (with value) or toggle push-to-talk. ConnectionError while veadotube isn't connected or has
         no push-to-talk."""
-        if self._socket is None or not self._talk_node:
-            raise ConnectionError("veadotube mini is not connected" if self._socket is None
-                                  else "this veadotube has no push-to-talk")
+        if self._line is not None and self._line.connected and self._node and not self._talk_node:
+            raise ConnectionError("this veadotube has no push-to-talk")  # no line trouble: nothing to reopen
         payload = {"event": event, **({"value": bool(value)} if event == "set" else {})}
-        await self._send({"event": "payload", "type": "boolean", "id": self._talk_node, "payload": payload})
+
+        async def send() -> None:
+            if self._line is None or not self._talk_node:
+                raise ConnectionError("veadotube mini is not connected")
+            await self._line.send(self._to_talk(payload))
+
+        await self._send_safely(send)
 
     async def refresh(self, timeout: float = 3.0) -> dict[str, str]:
         """Asks veadotube for its states again (the avatar may have been changed) and gives them."""
@@ -110,37 +126,29 @@ class VeadotubeClient:
     async def tell(self, event: str, state_id: str = "") -> None:
         """One payload event to the avatar's node: list, peek, set, push, pop, toggle (the last four with a
         state's id). ConnectionError while veadotube isn't connected."""
-        if self._socket is None or not self._node:
-            raise ConnectionError("veadotube mini is not connected")
         payload = {"event": event, **({"state": state_id} if state_id else {})}
-        await self._send({"event": "payload", "type": "stateEvents", "id": self._node, "payload": payload})
 
-    async def _send(self, message: dict[str, Any]) -> None:
-        await self._socket.send("nodes: " + json.dumps(message))
+        async def send() -> None:
+            if self._line is None or not self._node:
+                raise ConnectionError("veadotube mini is not connected")
+            await self._line.send(self._to_avatar(payload))
 
-    async def _close(self) -> None:
-        socket, self._socket, self._node, self._talk_node, self._talk = self._socket, None, "", "", None
-        if socket is not None:
-            await socket.close()
+        await self._send_safely(send)
 
-    async def _handle(self, frame: Any) -> None:
-        message = parse(frame)
-        if message.get("event") == "list" and not self._node:
-            node = next((e for e in message.get("entries") or [] if e.get("type") == "stateEvents"), None)
-            if node is None:
-                raise ConnectionError("this veadotube has no avatar states to switch")
-            self._node = str(node.get("id") or "")
-            talk = next((e for e in message.get("entries") or [] if e.get("type") == "boolean"
-                         and str(e.get("name") or "").casefold() == "push-to-talk"), None)
-            self._talk_node = str(talk.get("id") or "") if talk else ""
-            await self.tell("list")
-            await self._send({"event": "payload", "type": "stateEvents", "id": self._node,
-                              "payload": {"event": "listen", "token": secrets.token_hex(4)}})
-            await self.tell("peek")
-            if self._talk_node:
-                await self.push_to_talk("listen")
-                await self.push_to_talk("get")
-            self._on_state("connected")
+    def _to_avatar(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return {"event": "payload", "type": "stateEvents", "id": self._node, "payload": payload}
+
+    def _to_talk(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return {"event": "payload", "type": "boolean", "id": self._talk_node, "payload": payload}
+
+    async def handle(self, message: dict[str, Any]) -> None:
+        """One message veadotube sent."""
+        if message.get("event") == "list":
+            if self._nodes.is_set():
+                self._synced.set()
+            else:
+                self._entries = message.get("entries") or []
+                self._nodes.set()
         elif message.get("event") == "payload" and message.get("type") == "stateEvents":
             payload = message.get("payload") or {}
             if payload.get("event") == "list":
@@ -180,6 +188,11 @@ def url(address: str) -> str:
     if "://" not in address:
         address = "ws://" + address
     return address + ("&" if "?" in address else "?") + "n=" + quote(CLIENT_NAME)
+
+
+def frame_of(message: dict[str, Any]) -> str:
+    """A message as the `nodes: {json}` frame veadotube reads."""
+    return "nodes: " + json.dumps(message)
 
 
 def parse(frame: Any) -> dict[str, Any]:

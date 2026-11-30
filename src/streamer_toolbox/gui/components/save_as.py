@@ -1,3 +1,4 @@
+import base64
 import json
 
 from nicegui import ui
@@ -10,7 +11,7 @@ async () => {
   try {
     const handle = await window.showSaveFilePicker({suggestedName: %(name)s});
     const writable = await handle.createWritable();
-    await writable.write(new Blob([%(text)s], {type: %(mime)s}));
+    await writable.write(%(blob)s);
     await writable.close();
     return "saved";
   } catch (e) {
@@ -27,7 +28,20 @@ class SaveAs:
     @staticmethod
     async def text(text: str, name: str, mime: str) -> bool:
         """True if the file was saved or downloaded, False if he cancelled."""
-        script = _SCRIPT % {"name": json.dumps(name), "text": json.dumps(text), "mime": json.dumps(mime)}
+        blob = "new Blob([%s], {type: %s})" % (json.dumps(text), json.dumps(mime))
+        return await SaveAs._save(blob, name, lambda: ui.download.content(text, name, mime))
+
+    @staticmethod
+    async def content(content: bytes, name: str, mime: str) -> bool:
+        """The same for a file that isn't text (a .toolbox zip): it goes to the browser as base64."""
+        packed = base64.b64encode(content).decode("ascii")
+        blob = ("new Blob([Uint8Array.from(atob(%s), c => c.charCodeAt(0))], {type: %s})"
+                % (json.dumps(packed), json.dumps(mime)))
+        return await SaveAs._save(blob, name, lambda: ui.download.content(content, name, mime))
+
+    @staticmethod
+    async def _save(blob: str, name: str, download) -> bool:
+        script = _SCRIPT % {"name": json.dumps(name), "blob": blob}
         try:
             answer = await ui.run_javascript(f"({script})()", timeout=600)
         except TimeoutError:
@@ -35,5 +49,5 @@ class SaveAs:
         if answer == "cancel":
             return False
         if answer != "saved":
-            ui.download.content(text, name, mime)
+            download()
         return True

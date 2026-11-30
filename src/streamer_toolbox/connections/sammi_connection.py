@@ -23,6 +23,9 @@ from streamer_toolbox.core.connections.not_connected_error import NotConnectedEr
 from streamer_toolbox.core.connections.setting_field import SettingField
 from streamer_toolbox.core.web.web_client import web_client
 
+LOOK = {"request": "getVariable", "name": "Architecture"}  # a question that changes nothing in SAMMI
+SLOW_LOOKS = 3  # looks in a row without an answer before a SAMMI that is still there counts as gone (about 15 s)
+
 
 class SammiConnection(ConnectionBase):
     """SAMMI's Local API (sammi.solutions/docs/api/reference). SAMMI calls the toolbox with HTTP Request buttons;
@@ -31,6 +34,7 @@ class SammiConnection(ConnectionBase):
     id = "sammi"
     title = "SAMMI"
     icon = "dashboard_customize"
+    program = ("SAMMI Core.exe",)  # Start program, Find (his 11-22)
     retry_when_down = True
 
     def __init__(self, settings: dict[str, Any], deck: Callable[[], tuple[str, int]],
@@ -39,6 +43,7 @@ class SammiConnection(ConnectionBase):
         self._deck = deck  # the toolbox deck to paste into SAMMI (Copy deck)
         self._transport = transport
         self._decks = SammiDeckList(lambda: self.get(request="getDeckList"))  # SAMMI's own decks and buttons
+        self._slow = 0  # looks in a row that SAMMI didn't answer in time
 
     def fields(self) -> list[SettingField]:
         return [SettingField("url", "Address", hint="SAMMI → Settings → Local API (port 9450)"),
@@ -50,9 +55,29 @@ class SammiConnection(ConnectionBase):
     async def stop(self) -> None:
         self._set_status(ConnectionStatus(ConnectionState.OFF))
 
+    async def keep_alive(self) -> None:
+        """His 11-23: "I don't know when SAMMI disconnected because it is a REST API". Nothing stays open that could
+        break, so every round asks SAMMI one read-only question. Closed (refused) or a changed password: down at
+        once. No answer in time: SAMMI can be busy, and a false "disconnected" would start his Status change flows,
+        so only SLOW_LOOKS in a row count."""
+        if not (self._settings["enabled"] and self.status.ok):
+            self._slow = 0
+            await super().keep_alive()
+            return
+        try:
+            await self._request(self._settings, "GET", params=LOOK)
+        except httpx.TimeoutException as e:
+            self._slow += 1
+            if self._slow >= SLOW_LOOKS:
+                self._set_status(ConnectionStatus(ConnectionState.ERROR, _reason(e)))
+        except Exception as e:
+            self._set_status(ConnectionStatus(ConnectionState.ERROR, _reason(e)))
+        else:
+            self._slow = 0
+
     async def test(self, settings: dict[str, Any]) -> ConnectionStatus:
         try:
-            await self._request(settings, "GET", params={"request": "getVariable", "name": "Architecture"})
+            await self._request(settings, "GET", params=LOOK)
         except Exception as e:
             return ConnectionStatus(ConnectionState.ERROR, _reason(e))
         return ConnectionStatus(ConnectionState.CONNECTED, "", (
@@ -122,4 +147,6 @@ def _reason(e: Exception) -> str:
         return "SAMMI wants a password (or the password is wrong)"
     if isinstance(e, httpx.ConnectError):
         return "can't reach SAMMI: is it running, with the Local API on?"
+    if isinstance(e, httpx.TimeoutException):
+        return "SAMMI doesn't answer: is it stuck?"
     return str(e) or type(e).__name__

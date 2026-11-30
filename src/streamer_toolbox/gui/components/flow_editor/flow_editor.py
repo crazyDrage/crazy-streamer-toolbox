@@ -7,10 +7,18 @@ from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.actions.box_filter_store import BoxFilterStore
 from streamer_toolbox.gui.components.sure_to_delete import sure_to_delete
 from streamer_toolbox.gui.components.flow_editor.action_picker import SwitchedOff
+from streamer_toolbox.gui.components.flow_editor.gone_fields import remove_gone_fields
+from streamer_toolbox.gui.components.flow_editor.practice_guide import PracticeGuide
+from streamer_toolbox.gui.components.flow_editor.practice_recorder import PracticeRecorder
+from streamer_toolbox.gui.components.flow_editor.practice_step_editor import PracticeStepEditor
+from streamer_toolbox.core.learn.flow_rebuild import FlowRebuild
+from streamer_toolbox.core.learn.practice_state import PracticeState
+from streamer_toolbox.core.learn.practice_book import PracticeBook
 from streamer_toolbox.core.actions.registered_action import OptionsProvider
 from streamer_toolbox.core.data.box_value import understand
 from streamer_toolbox.core.events.last_events import LastEvents
 from streamer_toolbox.core.files.box_value_files import BoxValueFiles
+from streamer_toolbox.core.flows.flow import Flow
 from streamer_toolbox.core.flows.flow_input import FlowInput
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
 from streamer_toolbox.core.flows.flow_runner import FlowRunner
@@ -35,6 +43,7 @@ from streamer_toolbox.gui.components.flow_editor.key_dialog import KeyDialog
 from streamer_toolbox.gui.components.flow_editor.node_editor import NodeEditor
 from streamer_toolbox.gui.components.flow_editor.start_examples import StartExamples
 from streamer_toolbox.gui.components.flow_editor.trigger_kinds import (NUMBER_TRIGGERS, TRIGGER_CHOICES, TRIGGER_INFO,
+                                                                       TRIGGER_SELECTS,
                                                                        TRIGGER_KINDS, offered_triggers)
 from streamer_toolbox.gui.components.flow_editor.trigger_picker import TriggerPicker
 
@@ -44,6 +53,7 @@ KEPT_KEYS = (*ROLE_KEYS, ACCOUNTS)  # filters a trigger keeps when its own field
 
 
 REDEEM = "twitch.redeem"  # its form has the refund checkbox
+ANY = "*"  # a trigger's "any": its dropdown shows it as ALL
 
 
 class FlowEditor:
@@ -56,25 +66,30 @@ class FlowEditor:
                  trigger_choices: dict[str, OptionsProvider] | None = None,
                  box_filters: BoxFilterStore | None = None, switched_off: SwitchedOff | None = None,
                  last_events: LastEvents | None = None, test_view: TestView | None = None,
-                 trigger_accounts: Callable[[str], list[str]] | None = None) -> None:
+                 trigger_accounts: Callable[[str], list[str]] | None = None,
+                 practices: PracticeBook | None = None) -> None:
+        self._practices = practices  # the practice of this flow (when it is one), and the Practice button
         self._last_events = last_events
         # a trigger kind → the accounts whose events come in now (Twitch with several: the Account select)
         self._trigger_accounts = trigger_accounts or (lambda kind: [])
         self._test_view = test_view
         self._draft = draft
         self._old_name = old_name
+        self._opened_with = (draft.folder, draft.hidden)
         self._library = library
         self._trigger_choices = trigger_choices or {}
         self._switched_off = switched_off
         self._view = app.storage.general.get("flow_view", "boxes")  # his round 63: boxes first
         self._runner = runner
         self._running = False  # a run of this flow goes on (the Stop button shows)
+        self._ran: frozenset[str] = frozenset()  # the boxes of the last Test run without an error (practice)
         self._nodes = NodeEditor(actions, runner, variables, box_files, draft, self._changed, box_filters,
                                  switched_off, test_view)
         # a box that only gives values has no run wire, also in a flow saved before it was one (shoutout_clip)
         for node in draft.nodes:
             if self._nodes.dots.data_only(node):
                 draft.take_off_run_wires(node.id)
+        self._gone_fields = remove_gone_fields(draft, actions)
         self._list = FlowListView(draft, self._nodes)
         self._boxes = FlowBoxView(draft, self._nodes, self._test_run, self._test_from, self._start_form,
                                   self._add_trigger)
@@ -82,6 +97,9 @@ class FlowEditor:
     def build(self) -> None:
         FlowBoxView.add_head()
         draft = self._draft
+        if self._gone_fields:
+            ui.notify("Took off fields the called flow doesn't have any more: " + "; ".join(self._gone_fields) +
+                      ". Save to keep it that way.", type="info", multi_line=True, timeout=15000)
         with ui.row().classes("items-center gap-2 w-full"):
             ui.button(icon="arrow_back").props("flat round href=/flows").tooltip("Back to Flows (unsaved changes "
                                                                                  "are lost)")
@@ -96,6 +114,9 @@ class FlowEditor:
             ui.timer(1.0, lambda: setattr(self, "_running", self._runner.running(self._draft.name) > 0))
             ui.button("Save", icon="save", on_click=self._save).props("no-caps unelevated")
             ui.button("Save as template", icon="bookmark_add", on_click=self._save_template).props("no-caps outline")
+            saved = self._library.get(self._old_name) if self._old_name else None
+            if self._practices is not None and saved is not None and self._practices.can_practice(saved):
+                self._practice_menu(saved)
             if self._old_name:  # a saved flow (his 11-14: "there is no delete button")
                 ui.button(icon="delete", on_click=self._delete).props("flat round color=negative") \
                     .tooltip("Delete this flow")
@@ -133,7 +154,78 @@ class FlowEditor:
             ui.number("Per viewer (s)", value=draft.user_cooldown or None, min=0,
                       on_change=lambda e: setattr(draft, "user_cooldown", e.value or 0)).classes("w-32") \
                 .tooltip("The same viewer has to wait this long before starting it again")
+        book = self._practices if self._old_name == draft.name else None
+        practice = book.get(draft.name) if book else None
+        if practice is not None:
+            self._nodes.shown = practice.boxes
+            editor = PracticeStepEditor(book, draft.name) if book.plan(draft.name) is not None else None
+            PracticeGuide(practice, self._practice_state, self._practice_again,
+                          editor.open if editor else None).build()
+            if editor and ui.context.client.request.query_params.get("steps") == "edit":
+                ui.timer(0.3, editor.open, once=True)
+        elif book and book.recording(draft.name) is not None:
+            PracticeRecorder(book, draft.name, self._current_flow, self._saved_now).build()
         self._steps_area()
+
+    def _practice_menu(self, saved: Flow) -> None:
+        """The practice of this flow (his 11-29): try it, edit its steps, or record one while building."""
+        book = self._practices
+        recording = book.recording(saved.name) is not None
+        with ui.button(icon="sports_esports").props("flat round") \
+                .tooltip("Practice: build this flow yourself, step by step (this flow stays as it is)"):
+            with ui.menu():
+                if (saved.nodes or saved.triggers) and not recording:
+                    ui.menu_item("Try the practice", lambda: self._practice(saved))
+                    ui.menu_item("Edit its steps", lambda: self._practice(saved, edit=True))
+                if not recording:
+                    ui.menu_item("Record a practice…", lambda: self._record(saved))
+
+    def _practice(self, flow: Flow, edit: bool = False) -> None:
+        """The flow's practice: made if it isn't there yet (the saved flow, not what is unsaved here), opened."""
+        name = self._practices.start(flow)
+        ui.navigate.to(f"/flows/edit?flow={name}" + ("&steps=edit" if edit else ""))
+
+    async def _record(self, flow: Flow) -> None:
+        """His 11-29: "edit the flow, save the step, add more parts, save the step". It begins from the flow as
+        it is now in the editor."""
+        has = self._practices.plan(FlowRebuild.name_for(flow.name)) is not None
+        with ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-[95vw]"):
+            ui.label("Record a practice of this flow").classes("text-lg font-semibold")
+            ui.markdown("What the flow has **now** is where the learner starts (delete boxes first to have them "
+                        "built). Then change the flow and press **Save as step** after each step: what you added "
+                        "becomes that step's checklist." +
+                        ("\n\n**This flow has a practice already: recording replaces its steps.**" if has else "")) \
+                .classes("text-sm")
+            with ui.row().classes("w-full justify-end"):
+                ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("flat no-caps")
+                ui.button("Start recording", icon="fiber_manual_record",
+                          on_click=lambda: dialog.submit(True)).props("unelevated no-caps color=negative")
+        if await dialog:
+            self._practices.start_recording(await self._current_flow())
+            ui.navigate.to(f"/flows/edit?flow={flow.name}")
+
+    async def _saved_now(self) -> bool:
+        """Save, as the Save button does; whether the flow in the editor is saved now (a problem stops it)."""
+        await self._save()
+        return self._library.get(self._draft.name) == self._draft.to_flow()
+
+    async def _current_flow(self) -> Flow:
+        """The flow as it is now in the editor (the canvas read back), saved or not."""
+        if self._view == "boxes":
+            await self._boxes.sync()
+        return self._draft.to_flow()
+
+    async def _practice_again(self) -> None:
+        if await sure_to_delete("Start this practice over?", "The practice flow is made empty again: what you "
+                                "built in it goes."):
+            self._practices.again(self._draft.name)
+            ui.navigate.to(f"/flows/edit?flow={self._draft.name}")
+
+    async def _practice_state(self) -> PracticeState:
+        """The flow as it is now (the canvas read back), for the practice's steps."""
+        if self._view == "boxes":
+            await self._boxes.sync()
+        return PracticeState(self._draft.to_flow(), self._ran, self._library.get(self._draft.name))
 
     @ui.refreshable_method
     def _steps_area(self) -> None:
@@ -239,7 +331,8 @@ class FlowEditor:
         picked = await TriggerPicker(kinds, note, works).pick()
         if picked is None:
             return
-        trigger = FlowTrigger(picked.kind, {picked.match: picked.example} if picked.match else {})
+        trigger = FlowTrigger(picked.kind, {**({picked.match: picked.example} if picked.match else {}),
+                                            **_select_default(picked.kind)})
         self._changed(edit=lambda: (self._draft.add_trigger(trigger), then()))
 
     def _trigger_form(self, trigger_id: str, delete: Callable[[], None] | None = None) -> None:
@@ -269,6 +362,8 @@ class FlowEditor:
                 ui.label("Starts every time; it has nothing to filter by.").classes("text-xs opacity-60")
             else:
                 self._trigger_value(trigger_id, trigger.kind, key, str(trigger.match.get(key, "")))
+                if trigger.kind in TRIGGER_SELECTS:
+                    self._second_select(trigger_id, trigger.kind)
                 if "role" in EVENT_FIELDS.get(trigger.kind, ()):
                     self._who_select(trigger_id)
             self._account_select(trigger_id)
@@ -303,7 +398,10 @@ class FlowEditor:
             if isinstance(choices, dict):  # id → name (rewards): the trigger keeps the id, a rename can't break it
                 self._by_id(trigger_id, key, pick, choices)
                 return
-            pick.set_options(sorted(set(choices) | set(current), key=str.casefold), value=pick.value)
+            options = sorted(set(choices) | set(current), key=str.casefold)
+            if ANY in options:  # * shows as ALL, on top (his 11-21); the trigger keeps *
+                options = {ANY: "ALL", **{option: option for option in options if option != ANY}}
+            pick.set_options(options, value=pick.value)
 
         ui.timer(0.1, load, once=True)
 
@@ -364,8 +462,24 @@ class FlowEditor:
             .tooltip("Tick Ctrl / Alt / Shift and pick the key from a list, or press it")
 
     def _who(self, trigger_id: str) -> dict[str, str]:
-        """The trigger's role and account filters as they are saved (kept when its other field changes)."""
-        return {k: v for k, v in self._draft.trigger(trigger_id).match.items() if k in KEPT_KEYS}
+        """The trigger's role and account filters as they are saved (kept when its other field changes), and its
+        second dropdown's value (TRIGGER_SELECTS)."""
+        trigger = self._draft.trigger(trigger_id)
+        kept = (*KEPT_KEYS, TRIGGER_SELECTS[trigger.kind][0]) if trigger.kind in TRIGGER_SELECTS else KEPT_KEYS
+        return {k: v for k, v in trigger.match.items() if k in kept}
+
+    def _second_select(self, trigger_id: str, kind: str) -> None:
+        """A trigger's second dropdown (Status change: on connect / on disconnect / on change, his 11-21). What it
+        matches shows as it is saved; nothing saved = "*" (rule 29: no hidden filter)."""
+        key, choices, _ = TRIGGER_SELECTS[kind]
+
+        def changed(e) -> None:
+            match = self._draft.trigger(trigger_id).match
+            self._set_trigger(trigger_id, match={**match, key: e.value or ANY})
+
+        value = str(self._draft.trigger(trigger_id).match.get(key, ANY))
+        ui.select({**choices, **({value: value} if value not in choices else {})}, value=value, label="when",
+                  on_change=changed).props("dense").classes("w-40 shrink-0")
 
     def _account_select(self, trigger_id: str) -> None:
         """Which accounts may start it (his answer 120): only when more than one account listens, or when it
@@ -383,7 +497,9 @@ class FlowEditor:
 
         if "." not in self._draft.trigger(trigger_id).kind:  # any platform: main or all (his ask of 2026-11-05)
             ui.select({MAIN: "Main account", ALL: "All accounts"}, value=ALL if ALL in picked else MAIN,
-                      label="Account", on_change=lambda e: changed([] if e.value == MAIN else [ALL]))                 .props("dense").classes("min-w-[10rem]")                 .tooltip('Whose events start it. A finer check goes in the flow: its "account" dot, e.g. with '
+                      label="Account", on_change=lambda e: changed([] if e.value == MAIN else [ALL])) \
+                .props("dense").classes("min-w-[10rem]") \
+                .tooltip('Whose events start it. A finer check goes in the flow: its "account" dot, e.g. with '
                          'List has')
             return
         AccountPicker([MAIN, *listening], picked, changed,
@@ -503,6 +619,7 @@ class FlowEditor:
 
     def _show_test(self, results: list[dict], error: Exception | None) -> None:
         failed = getattr(error, "node_id", None)
+        self._ran = frozenset() if error else frozenset(r["box"] for r in results if not r.get("skipped"))
         if self._view == "boxes":
             self._boxes.show_run(results, failed, str(getattr(error, "cause", error or "")))
         if error is None:
@@ -522,6 +639,7 @@ class FlowEditor:
             return
         if not draft.name:
             draft.name = self._library.free_name(draft.label)
+        self._keep_outside_changes()
         try:
             self._library.save(draft.to_flow(), self._old_name)
         except Exception as e:
@@ -530,6 +648,18 @@ class FlowEditor:
         ui.notify(f"{draft.label} saved · action flow.{draft.name}", type="positive")
         if self._old_name != draft.name:
             ui.navigate.to(f"/flows/edit?flow={draft.name}")
+
+    def _keep_outside_changes(self) -> None:
+        """Move to folder / Hide in the side list's menu changed this flow while it is open: saving doesn't undo
+        that, unless he changed that field here too."""
+        draft = self._draft
+        saved = self._library.get(self._old_name) if self._old_name else None
+        if saved is not None:
+            if draft.folder == self._opened_with[0]:
+                draft.folder = saved.folder
+            if draft.hidden == self._opened_with[1]:
+                draft.hidden = saved.hidden
+        self._opened_with = (draft.folder, draft.hidden)
 
     async def _delete(self) -> None:
         flow = self._library.get(self._old_name)
@@ -573,3 +703,11 @@ class FlowEditor:
 def _typed(value):
     """Test run inputs are typed as text: "3" → 3, "0.5" → 0.5, "true" → True, other text stays text."""
     return understand(value) if isinstance(value, str) else value
+
+
+def _select_default(kind: str) -> dict[str, str]:
+    """A new trigger's second dropdown value (TRIGGER_SELECTS), e.g. Status change: on connect."""
+    if kind not in TRIGGER_SELECTS:
+        return {}
+    key, _, default = TRIGGER_SELECTS[kind]
+    return {key: default}

@@ -151,6 +151,40 @@ class TestToolboxUpdate(unittest.IsolatedAsyncioTestCase):
         self.assertIn("flows/thanks.toml", names)
         self.assertFalse(any(n.startswith(("cache/", "backups/")) for n in names))
 
+    async def test_a_dev_version_from_a_file_goes_the_same_way(self) -> None:
+        """His 11-24: Settings → Dev installs a version that isn't released, from a file, like an update."""
+        settings = self.folder.parents[1]
+        settings.mkdir(parents=True, exist_ok=True)
+        file = Path(self._dir.name) / "dev build.zip"
+        file.write_bytes(packed(**{
+            "streamer-toolbox/src/streamer_toolbox/__init__.py": b"",
+            "streamer-toolbox/src/streamer_toolbox/core/app_version.py": b'APP_VERSION = "0.7.0-dev.3"\n',
+            "streamer-toolbox/python/python.exe": b"py"}))
+        version = await self.update().prepare_file(file)
+        self.assertEqual(version, "0.7.0-dev.3")
+        ready = json.loads((self.folder / READY).read_text(encoding="utf-8"))
+        self.assertEqual(ready["version"], "0.7.0-dev.3")
+        self.assertEqual((Path(ready["new"]) / "python" / "python.exe").read_bytes(), b"py")
+        self.assertTrue(file.exists())  # his file stays where it was
+        self.assertEqual(len(list((settings / "backups").glob("before-0.7.0-dev.3-*.zip"))), 1)
+        self.assertEqual(self.asked, [])  # GitHub isn't asked
+
+    async def test_a_file_without_a_toolbox_or_in_a_code_folder_is_refused(self) -> None:
+        bad = Path(self._dir.name) / "photos.zip"
+        bad.write_bytes(packed(**{"cat.png": b"x"}))
+        with self.assertRaisesRegex(RuntimeError, "no toolbox in it"):
+            await self.update().prepare_file(bad)
+        broken = Path(self._dir.name) / "broken.zip"
+        broken.write_bytes(b"not a zip")
+        with self.assertRaisesRegex(RuntimeError, "can't be unpacked"):
+            await self.update().prepare_file(broken)
+        with self.assertRaisesRegex(RuntimeError, "not a .zip"):
+            await self.update().prepare_file(Path(self._dir.name) / "notes.txt")
+        self.assertFalse((self.folder / READY).exists())
+        (self.root / ".git").mkdir()
+        with self.assertRaisesRegex(RuntimeError, "runs from its code"):
+            await self.update().prepare_file(bad)
+
 
 if __name__ == "__main__":
     unittest.main()

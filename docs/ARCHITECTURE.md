@@ -26,7 +26,7 @@ core/                    shared building blocks, no service-specific code. Every
                          boxes/, connections/<id>/boxes/), one per file; see docs/ai/code/action.md
   interfaces/            every interface: Connection, VideoProbe, LayoutPolicy, SceneItemEditor,
                          ObsConnectionChecker, ConfirmService, MessageService, PageOpener, PluginContext,
-                         ToolboxPlugin, SoundPlayer; and what a plugin adds, one class per kind: Box, Trigger,
+                         ToolboxPlugin, SoundPlayer, MessageInbox; and what a plugin adds, one class per kind: Box, Trigger,
                          Tool, Page, Panel, Listener, FieldEditor
   actions/               ActionRegistry (every runnable action by name), RegisteredAction, action descriptions;
                          JsonBoxes + JsonBox + JsonBoxField (boxes written as JSON: a folder of *.json, each box
@@ -61,7 +61,9 @@ core/                    shared building blocks, no service-specific code. Every
                          toolbox with `--settings temp/test_settings --port 8855`; TestList.numbers numbers the rows
   config/                ToolboxConfig + its dataclasses (reads config/toolbox.toml), ConfigTableWriter
   connections/           the framework around Connection: ConnectionBase, ConnectionManager,
-                         ConnectionStatus, ConnectionState, SettingField, NotConnectedError
+                         ConnectionStatus, ConnectionState, SettingField, NotConnectedError;
+                         boxes/wait_until_connected = logic.wait_until_connected (his 11-22: after Start program;
+                         looks at the status, ConnectionManager.check = one keep_alive every 2 s while it waits)
   layout/                box maths (pure)
   media/                 video size + length probing (Mp4HeaderProbe: tkhd / mvhd), VideoActions (video.info:
                          width, height, seconds, orientation); sound: MiniaudioSoundPlayer + SoundActions
@@ -125,7 +127,14 @@ core/                    shared building blocks, no service-specific code. Every
                          buttons and other users of the event offered, not ticked), ToolboxExport (the .toolbox
                          file: a zip with manifest.json + files; never secrets/), ExportImporter (each part new /
                          the same / taken → Replace, Keep both, Skip; what it needs but can't bring; files into
-                         media/<export title>/), ExportPart, ImportRow. GUI: gui/components/export_panel.py
+                         media/<export title>/), ExportPart, ImportRow. Round 98: a file or text for the
+                         clipboard (ToolboxExport.to_text: one line of JSON, files as base64 up to 1 MB);
+                         ExportReader takes a zip, pasted JSON or an old .toml / .flows.toml; Live pages
+                         ("page") and buttons; replace_settings (an edit page's Import); onto_page. GUI: one
+                         ExportWindow + ImportWindow for every button (export_panel, flows page, ItemExchange
+                         for alerts / widgets / events, LiveExchange)
+  templates/             TemplateLibrary (round 98): shipped/ + <settings>/templates, each a .toolbox export
+                         with title and description; gui/pages/templates_page.py (the tab before Learn)
   files/                 FileActions (file.write_text / read_text, flow only); FileBrowser (a folder's sub
                          folders and files by ending → FolderListing, where the file window opens, places to jump
                          to), file_types (VIDEO / AUDIO / IMAGE / MEDIA_TYPES, ANY_FILE, FOLDER)
@@ -144,6 +153,13 @@ core/                    shared building blocks, no service-specific code. Every
                          has / keys / values / set / remove / build: on wired objects, changing gives a new one),
                          TextActions (text.split / join / replace / length / case / trim)
   system/                ProgramActions (system.run = Run program: output / exit code / timeout, flow only),
+                         ConnectionPrograms (his 11-22: Connection.program = its program's file names; the path
+                         in toolbox.toml [programs], set on its tab (ProgramRow: searched only when he presses Add program
+                         path or Find, his "not just because we can") with ProgramFinder:
+                         RunningPrograms first, then InstalledPrograms = App Paths, Settings → Apps, Steam;
+                         system.start_program = Start program, start_detached: lives on without the toolbox;
+                         system.close_program = Close program: ProgramCloser by file names, process_close =
+                         WM_CLOSE to its windows (Linux SIGTERM) or End task with Force),
                          TimeActions (time.now = Date and time, time.since); ToolboxLauncher, ToolboxRestart,
                          ParentWatch (see "Starting and restarting"); the toolbox's own update (next release
                          plan, part 1): ToolboxUpdate (GitHub's newest release at every start and every 6 hours, newer than
@@ -153,6 +169,9 @@ core/                    shared building blocks, no service-specific code. Every
                          files copied over, config/ never touched, the old ones back on a failure) and ends;
                          the swap starts the toolbox again. gui: UpdatePanel (Settings → General, the header's
                          "Update x.y.z" HeaderNotice and its window). Only a download installs (python/, no .git).
+                         prepare_file() takes a toolbox file from this PC instead (no download, the same steps
+                         after it): Settings → Dev (gui DevPanel), shown only in dev mode (DevMode, [dev] enabled,
+                         switched by typing "vex.hex" on Settings → About, gui AboutPanel; his 11-24 easter egg).
                          Test versions: app_version.STAGES (dev < alpha < beta < rc < release), ToolboxUpdate
                          .channel ([update] channel; anything but "release" reads every release, not "latest");
                          back_up() zips the settings folder into backups/ before the swap
@@ -184,8 +203,11 @@ core/                    shared building blocks, no service-specific code. Every
   events/common_events   CommonEvents: each platform's event also as the common one (chat, follow, sub,
                          resub, gift, cheer, raid, redeem, online, offline) with `platform` + `source`
   points/                the toolbox's own currency: PointStore (config/points/points.json, per viewer and
-                         platform), PointRules ([points] in toolbox.toml), PointEarner (EventBus → chatters
-                         paid every few minutes, bonuses, the points chat command), PointActions (boxes)
+                         platform; kept by user_id when known, so renames keep points; a damaged file is
+                         copied aside, never overwritten with nothing), PointHistory (points/history.jsonl,
+                         every change with why, two files of 5 MB at most), PointRules ([points] in
+                         toolbox.toml), PointEarner (EventBus → chatters paid every few minutes, bonuses, the
+                         points chat command), PointActions (boxes)
   variables/             VariableStore: the variables, one JSON file each (config/variables/<name>.json)
   connections/left_out   LEFT_OUT: the connections this copy leaves out (empty in the project; a build
                          adds the untested ones at start, see core/testing), and
@@ -203,10 +225,16 @@ connections/             ONLY the connection classes, one per service
   streamelements_connection.py  streamlabs_connection.py  rumble_connection.py  youtube_connection.py
   fansly_connection.py (a LineConnection on the chat socket of Fansly's website: join the chatroom, "p" every
   10 s; no login, read only)
-  websocket/             SocketMessageSender: open, send one text, close (VNyan, Warudo); RequestSocket (a
+  websocket/             SocketConnection (the base of every websocket connection, his 11-21 rule: a send
+                         that fails while connected restarts the connection and goes once more, no "on
+                         disconnect" in between; a second failure = disconnected); VisitConnection (open,
+                         send one text, close, through SocketMessageSender: VNyan, Warudo); RequestSocket (a
                          websocket that stays open and talks JSON: requests matched to their answers by an
-                         id, the program's own messages, connects again by itself); LineConnection (the
-                         connection class around one RequestSocket: start / stop / test / _ask)
+                         id, the program's own messages, connects again by itself: once at once without
+                         telling an error, then slower; AnswerLostError = the line closed before the answer,
+                         not sent again); LineConnection (the connection class around one RequestSocket:
+                         start / stop / test / _ask); SocketInbox (messages FROM a program that connects to
+                         the toolbox's address → <id>.message, with its key and known types: Warudo, VNyan)
   tits/                  TitsActions (throw an item, activate a trigger, by name). The connection has two
                          websockets: /websocket for requests, /events → tits.hit / trigger_started / _ended
   streamerbot/           StreamerbotActions (run an action by name, code trigger, get global, write in
@@ -223,13 +251,17 @@ connections/             ONLY the connection classes, one per service
   discord/               DiscordActions: a message into a channel through its webhook
   tiltify/               TiltifyFeed (logs in as his application, asks for a campaign's new donations
                          again and again → tiltify.donation; not a tip)
-  vnyan/                 VNyanActions: a named message to VNyan's node graph (its WebSocket node; its API
-                         Message node over the web API on 8069). Send only
+  vnyan/                 VNyanActions: a named message to VNyan's node graph (its WebSocket Command node),
+                         data (a JSON line → the Data of a node with an empty Command Text); each box has a
+                         "Copy VNyan block" button (copies): VNyanCopyTexts makes the node blocks to paste into
+                         VNyan, like his exports. VNyan → toolbox: SocketInbox (vnyan.message), tried with him
+                         11-22 (temp/recordings/vnyan/). The API Message box went 11-22 (his "outdated")
   warudo/                WarudoActions: a named action to a Warudo blueprint (On WebSocket Action node, port
                          19190). Send only; the message's shape is not confirmed with the real program
   veadotube/             VeadotubeInstances (finds the running veadotube mini by the files it keeps),
-                         VeadotubeClient (its websocket: the avatar's states, listens for changes →
-                         veadotube.state), VeadotubeActions (set / show for a while / stack, by name)
+                         VeadotubeClient (what is said on its line: the avatar's states, listens for
+                         changes → veadotube.state; the line is VeadotubeConnection's, a LineConnection,
+                         `nodes: {json}` frames), VeadotubeActions (set / show for a while / stack, by name)
   streamsocket/          StreamSocketClient (the Twitch extension "StreamSocket Events": its server's
                          websocket, secret check, the server's connection checks; a redemption →
                          streamsocket.event)
@@ -306,6 +338,10 @@ api/                     the HTTP API (POST /action/<name>), callers, tokens, al
                          websocket, the alert files) and widget_router (/overlay/widget/<name>: a shell holding the page (.../page) in a frame, its
                          websocket, his media files, the widget's own store). No tokens: the login gate guards
                          them like the pages
+                         inbound_router: programs that send TO the toolbox, ws /connections/<id>/in/<type>?key=
+                         (a connection's inbox(), a MessageInbox: SocketInbox for Warudo's plugin, 11-21, and
+                         VNyan's WebSocket Message node, 11-22; addresses use 127.0.0.1). The key is checked
+                         by the inbox; the login gate lets this PC through, other devices not yet
 gui/
   pages/                 one file per page: Live, Flows, Edit flow, Variables, Overlay (the overlay's address,
                          Add it to OBS, a preview frame, tabs: Alerts, Widgets), Tools, Connections, Plugins,
@@ -340,7 +376,8 @@ gui/
                          with ctx.add) and StreamElementsImporter (overlays, Elements, latest names; "Clean out
                          StreamElements" = core/widgets/StreamElementsCleaner). They hand widgets to an
                          ImportTarget (gui/services/WidgetImportTarget → the widget store)
-    points_tool/         PointsTool (Tools page, Points tab: the switch, name and numbers, the viewers' list)
+    points_tool/         PointsTool (Tools page, Points tab: the switch, name and numbers, the viewers' list;
+                         a viewer's pencil shows their last changes from PointHistory; a damaged file in red)
     fonts_panel.py       FontsPanel (Settings → Fonts: the list with marks, Add font: upload / from this PC)
     font_picker.py       FontPicker (every font field; FontPicker.source set once in the assembly)
     live_deck/           LiveDeckView (the Live page's deck: page tabs, button grid, edit mode, presses) and
@@ -371,6 +408,9 @@ devtools/tested/         `python -m streamer_toolbox.devtools.tested`: makes doc
 devtools/package/        `python -m streamer_toolbox.devtools.package`: Packager (the archive of the toolbox: what
                          git tracks minus the developers' files, plus start scripts; everything is in it and
                          Settings → What you see chooses) and DocBuilder (the docs as their own download: the manual, the files for AI)
+devtools/licences/       `python -m streamer_toolbox.devtools.licences`: ThirdPartyTexts makes the texts in licenses/
+                         that packages leave out (NiceGUI's web libraries, compiled Rust crates, the Linux Python's
+                         parts); package/LicenceList writes THIRD-PARTY-LICENSES.txt and stops a build without them
 devtools/box_gen/        class generator for developers: a service spec (JSON with example answers) → answer
                          dataclasses, actions class, fake, test (docs/PLAN_box_maker.md; never overwrites)
 plugins/                 plugin loader, manifest (plugin.json), PluginSettings, WebOnlyPlugin (a folder with
@@ -434,7 +474,11 @@ from then on it connects at every start until switched off.
 - Every 5 s the manager calls `keep_alive()` on each switched-on connection (never during a GUI restart of that
   connection). `ConnectionBase.retry_when_down = True` (OBS, SAMMI, Mix It Up, VTS) runs `start()` again while in
   ERROR; OBS and VTS also notice a dropped socket and go to ERROR first. So a program started after the toolbox
-  gets connected by itself (VTS with the saved token only, never the Allow popup).
+  gets connected by itself (VTS with the saved token only, never the Allow popup). SAMMI has no open socket to
+  lose, so its `keep_alive` asks one read-only question while connected: refused or 401 = ERROR at once, a timeout
+  only after 3 in a row (a busy SAMMI must not fire the Status change trigger). Warudo the same, but its look is a
+  bare port check (`PortLook`: no websocket, nothing sent), so it can't start anything in its blueprints. Warudo
+  listens on IPv4 only, so its `localhost` goes to 127.0.0.1 (`ipv4_local`), else Windows waits 2 s per message.
 
 ## How a flow gets started (2026-10-01)
 
@@ -610,8 +654,13 @@ class attributes are the RegisteredAction options below, `help` / `label` the te
 - Every box can `save_as` its result in a variable; parameters can be `${var.name.field}`, `${input.x}`,
   `${event.x}`, `${box.n3.field}` (a value that is only a placeholder keeps its type, e.g. a position object).
 
+Emotes in a flow: Twitch emotes and BetterTTV emotes only give addresses. Keep media locally (one per emote kind,
+own folder) keeps the pictures; BetterTTV emote list sits behind Remembered value (settings version 9).
+
+Flows page: a flow's right click menu is the same in the overview and the side list (`AppShell.side_menus`), filled when it opens. Paste above saves that folder's order in flow_folders.json; a folder without one is A-Z.
+
 Flow semantics: each wire from a port starts its target; several wires from one port run at the same time. A
-box with two wires in runs twice (Wait for all joins them). A failing box stops its branch; the flow reports
+box with two wires in runs twice (Wait for all joins them; Wait for any goes on at the first and ignores the rest, per loop round). A failing box stops its branch; the flow reports
 the first failure. Connection tabs only hold connection settings.
 
 Data wires (orange, round 11): a field whose source is "Wire from a box" is `${box}` until wired, then

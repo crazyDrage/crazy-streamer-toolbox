@@ -126,9 +126,9 @@ params = {model = "${box.input.model_name}"}
 [[flows]]
 name = "vts_model_position_desktop"
 label = "VTube Studio - default - model position: desktop"
-description = "One spot for the model, \"desktop\": run it with do_save = true to save where the model is now, with do_save = false to move it back (a button, SAMMI, another flow). Switch it on together with VTube Studio - default - model position: save/load, which does the work. As it comes, the spot is for whichever model is loaded. To tie it to one model (it gets loaded first when another one is): load that model, then freeze the Get loaded model box. Another spot: copy this flow and change pos_value_name (letters, digits and _)."
-start_box = [24, 169]
-input_box = [20, 20]
+description = "One spot for the model, \"desktop\": run it with do_save = true to save where the model is now, with do_save = false to move it back (a button, SAMMI, another flow). Switch it on together with VTube Studio - default - model position: save/load, which does the work. As it comes, the spot is for whichever model is loaded. To tie it to one model (it gets loaded first when another one is): load that model, then freeze the Get loaded model box. Another spot: give pos_value_name another name (letters, digits and _), from the button or by copying this flow and changing its default."
+start_box = [27, -13]
+input_box = [36, 106]
 wires = [
     {from = "start", port = "out", to = "n1"},
     {from = "n1", port = "done", to = "end"},
@@ -142,6 +142,10 @@ default = "False"
 name = "time"
 default = "1.0"
 
+[[flows.inputs]]
+name = "pos_value_name"
+default = "VTS_pos_desktop"
+
 [[flows.nodes]]
 id = "end"
 action = "logic.end"
@@ -152,17 +156,11 @@ params = {}
 id = "n1"
 action = "flow.vts_model_position"
 box = [760, 106]
-params = {do_save = "${box.input.do_save}", time = "${box.input.time}", model_pos_value_name = "${box.n4.pos_value_name}", model_name = "${box.n3}"}
+params = {do_save = "${box.input.do_save}", time = "${box.input.time}", model_name = "${box.n3}", model_pos_value_name = "${box.input.pos_value_name}"}
 
 [[flows.nodes]]
 id = "n3"
 action = "vts.get_model"
 note = "freeze it to tie this spot to one model"
-box = [37, 481]
+box = [32, 406]
 params = {}
-
-[[flows.nodes]]
-id = "n4"
-action = "logic.value"
-box = [32, 272]
-params = {values = {pos_value_name = "VTS_pos_desktop"}}

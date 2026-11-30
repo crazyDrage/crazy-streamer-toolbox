@@ -65,6 +65,7 @@ class ThingActions:
 | `live=True` | a reading action without parameters that fields can use as a Live value |
 | `flow_only=True` | only inside flows: not on Live, not in the SAMMI deck, **not over the API** |
 | `capture="obs.get_x"` | a "Save current" button: that action stores the program's state under the same fields |
+| `copies="vnyan.data_block:Copy VNyan block"` | a button with that text: it runs that action with the box's matching fields (a wired field as the keys the editor knows of it, e.g. from Build object) and copies the text it gives, to paste into another program |
 | `fills={"request": provider}`, `live_hints={"data": provider}` | setting a field fills others (only empty ones or the last fill), and a hint worked out from the box's values |
 | `editors={"animation": "vts_animation"}` | the field keeps a value of its own, edited in its own window (a `FieldEditor`; a plugin adds one with `ctx.add_field_editor`) |
 | `entries=("stop",)` | extra run dots on the left: a wire arriving while the box runs is passed to it (`BoxSignals`: `ctx.box_signals()` in a plugin, `.has("stop")`, `await .wait_for(seconds, "stop")`); it doesn't start the box. The box's own dot is drawn "start" then |
@@ -79,6 +80,7 @@ class ThingActions:
 | `lines_from="obs.get_source_settings:Get settings"` | with `named_lines`: a button with that text runs the action with the box's matching fields and adds a line per key of its answer (an object) that the box doesn't have yet |
 | `data_only=True` | no run dots: it runs whenever a wired field needs its value (Value, Get variable, Get viewer value, Calculate, Round, Clamp, Get from list / object, the text / list / object / JSON boxes, Build text). Only for the toolbox's own values and pure calculations: a box that asks a program keeps its run wire, and so does anything random (Random number), anything that changes a variable, reads the time or a file |
 | `join=True` | runs once every run wire into it has arrived (Wait for all) |
+| `first_only=True` | runs for the first run wire only, the later ones end there; again in the next round of a loop around it (Wait for any) |
 | `ends_flow=True` | reaching it lets the flow's box in another flow go on; the dict it gives (its `named_lines`) becomes that box's orange dots (End) |
 | `gives_back="name"` | its result is given back by the flow under the text in that field (Flow output) |
 | `once_per_flow=True` | a flow takes one of it; Add box, paste and duplicate say no to a second (End) |

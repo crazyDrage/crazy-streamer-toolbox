@@ -9,8 +9,25 @@ from streamer_toolbox.api.action_router import build_action_router
 from streamer_toolbox.api.caller_auth import CallerAuth
 from streamer_toolbox.api.font_router import build_font_router
 from streamer_toolbox.api.media_router import build_media_router
+from streamer_toolbox.api.static_router import build_static_router
+from streamer_toolbox.api.inbound_router import build_inbound_router
+from streamer_toolbox.core.actions.registered_action import OptionsProvider
+from streamer_toolbox.core.connections.boxes.wait_until_connected import WaitUntilConnected
+from streamer_toolbox.core.connections.connection_watcher import STATUS, ConnectionWatcher
+from streamer_toolbox.core.interfaces.connection import Connection
+from streamer_toolbox.core.interfaces.message_inbox import MessageInbox
 from streamer_toolbox.api.overlay_router import build_overlay_router
 from streamer_toolbox.api.widget_router import build_widget_router
+from streamer_toolbox.core.system.boxes.start_program import StartProgram
+from streamer_toolbox.core.system.connection_programs import TABLE as PROGRAMS, ConnectionPrograms
+from streamer_toolbox.core.system.installed_programs import InstalledPrograms
+from streamer_toolbox.core.system.program_finder import ProgramFinder
+from streamer_toolbox.core.system.boxes.close_program import CloseProgram
+from streamer_toolbox.core.system.program_closer import ProgramCloser
+from streamer_toolbox.core.system.running_programs import RunningPrograms
+from streamer_toolbox.api.window_router import build_window_router
+from streamer_toolbox.gui.services.another_app_window import AnotherAppWindow
+from streamer_toolbox.api.failed_request_log_middleware import FailedRequestLogMiddleware
 from streamer_toolbox.api.widget_sandbox_middleware import WidgetSandboxMiddleware
 from streamer_toolbox.assembly.built_in_connections import BuiltInConnections
 from streamer_toolbox.assembly.own_boxes import OwnBoxes
@@ -21,6 +38,7 @@ from streamer_toolbox.connections.mixitup_connection import MixItUpConnection
 from streamer_toolbox.connections.oauth.account_tokens import AccountTokens
 from streamer_toolbox.connections.oauth.oauth_token_store import OAuthTokenStore
 from streamer_toolbox.connections.sammi.toolbox_deck import toolbox_deck
+from streamer_toolbox.connections.twitch.boxes.bttv_emote_list import BttvEmoteList
 from streamer_toolbox.connections.twitch.boxes.bttv_emotes import BttvEmotes
 from streamer_toolbox.connections.twitch.boxes.twitch_emotes import TwitchEmotes
 from streamer_toolbox.connections.twitch_connection import TwitchConnection
@@ -65,6 +83,8 @@ from streamer_toolbox.core.events.role_loader import RoleLoader
 from streamer_toolbox.core.events.role_loading import RoleLoading
 from streamer_toolbox.gui.components.font_picker import FontPicker
 from streamer_toolbox.gui.components.fonts_panel import FontsPanel
+from streamer_toolbox.gui.components.static_files_panel import StaticFilesPanel
+from streamer_toolbox.gui.components.log_panel import LogPanel
 from streamer_toolbox.gui.components.role_loading_panel import RoleLoadingPanel
 from streamer_toolbox.gui.components.secrets_login_panel import SecretsLoginPanel
 from streamer_toolbox.gui.pages.unlock_page import UnlockPage
@@ -72,6 +92,8 @@ from streamer_toolbox.gui.services.secrets_lock_middleware import UNLOCK, Secret
 from streamer_toolbox.core.system.start_once import StartOnce
 from streamer_toolbox.core.files.box_value_files import BoxValueFiles
 from streamer_toolbox.core.files.move_once import move_once
+from streamer_toolbox.core.files.boxes.static_file import StaticFile
+from streamer_toolbox.core.files.static_folder import StaticFolder
 from streamer_toolbox.core.flows.debug_actions import DebugActions
 from streamer_toolbox.core.flows.default_flows import DefaultFlows
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
@@ -80,20 +102,26 @@ from streamer_toolbox.core.flows.flow_store import FlowStore
 from streamer_toolbox.core.flows.flow_trigger_router import FlowTriggerRouter
 from streamer_toolbox.core.flows.logic_actions import LogicActions
 from streamer_toolbox.core.flows.timer_clock import TimerClock
+from streamer_toolbox.connections.twitch.ad_warning import AdWarning
 from streamer_toolbox.core.history.event_history import EventHistory
 from streamer_toolbox.core.history.history_actions import HistoryActions
-from streamer_toolbox.core.learn.learn_library import LearnLibrary
+from streamer_toolbox.core.learn.learn_library import LEARN_IMAGES_URL, TOPICS, LearnLibrary
+from streamer_toolbox.core.learn.practice_book import PracticeBook
+from streamer_toolbox.gui.components.flow_editor.registry_box_names import RegistryBoxNames
+from streamer_toolbox.core.templates.template_library import TemplateLibrary
 from streamer_toolbox.core.media.media_actions import MediaActions
 from streamer_toolbox.core.media.media_buffer import MediaBuffer
 from streamer_toolbox.core.media.mp4_header_probe import Mp4HeaderProbe
 from streamer_toolbox.core.points.local_point_bank import LocalPointBank
 from streamer_toolbox.core.points.point_actions import PointActions
 from streamer_toolbox.core.points.point_earner import PointEarner
+from streamer_toolbox.core.points.point_history import PointHistory
 from streamer_toolbox.core.points.point_rules import PointRules
 from streamer_toolbox.core.points.point_store import PointStore
 from streamer_toolbox.core.security.login_throttle import LoginThrottle
 from streamer_toolbox.core.security.remote_access import RemoteAccess
 from streamer_toolbox.core.security.signed_in_devices import SignedInDevices
+from streamer_toolbox.core.system.log_file import LogFile
 from streamer_toolbox.core.system.toolbox_restart import ToolboxRestart
 from streamer_toolbox.core.system.toolbox_update import ToolboxUpdate
 from streamer_toolbox.core.testing.test_gate import TestGate
@@ -105,6 +133,9 @@ from streamer_toolbox.core.system.settings_backup import UPGRADES, SettingsBacku
 from streamer_toolbox.core.system.upgrade_backup_policy import UpgradeBackupPolicy
 from streamer_toolbox.core.upgrades.accounts_upgrade import AccountsUpgrade
 from streamer_toolbox.core.upgrades.settings_upgrades import SettingsUpgrades
+from streamer_toolbox.core.upgrades.build_object_upgrade import BuildObjectUpgrade
+from streamer_toolbox.core.upgrades.emote_boxes_upgrade import EmoteBoxesUpgrade
+from streamer_toolbox.core.upgrades.role_icon_upgrade import RoleIconUpgrade
 from streamer_toolbox.core.upgrades.chat_emotes_upgrade import ChatEmotesUpgrade
 from streamer_toolbox.core.upgrades.emoji_dict_upgrade import EmojiDictUpgrade
 from streamer_toolbox.core.upgrades.profile_picture_upgrade import ProfilePictureUpgrade
@@ -115,7 +146,6 @@ from streamer_toolbox.connections.rumble_connection import MOVED as RUMBLE_MOVED
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.core.widgets.channel_lookup import ChannelLookup
 from streamer_toolbox.core.widgets.emote_lookup import EmoteLookup
-from streamer_toolbox.core.widgets.kept_answers import KeptAnswers
 from streamer_toolbox.core.widgets.latest_followers import LatestFollowers
 from streamer_toolbox.core.widgets.entry_files import EntryFiles
 from streamer_toolbox.core.widgets.missed_subscribers import MissedSubscribers
@@ -143,6 +173,9 @@ from streamer_toolbox.gui.components.flow_editor.trigger_kinds import TRIGGER_KI
 from streamer_toolbox.gui.components.header_notice import HeaderNotice
 from streamer_toolbox.gui.components.plugin_listing_panel import PluginListingPanel
 from streamer_toolbox.gui.components.update_panel import UpdatePanel
+from streamer_toolbox.gui.components.about_panel import AboutPanel
+from streamer_toolbox.gui.components.dev_panel import DevPanel
+from streamer_toolbox.core.system.dev_mode import TABLE as DEV_TABLE, DevMode
 from streamer_toolbox.plugins.plugin_installer import PluginInstaller
 from streamer_toolbox.plugins.listing_addresses import FILE_NAME as LISTINGS_FILE
 from streamer_toolbox.plugins.listing_addresses import ListingAddresses
@@ -159,12 +192,17 @@ from streamer_toolbox.gui.pages.flow_editor_page import FlowEditorPage
 from streamer_toolbox.gui.pages.flows_page import FlowsPage
 from streamer_toolbox.gui.components.live_deck.live_deck_view import BUTTONS_ONLY
 from streamer_toolbox.gui.pages.learn_page import LearnPage
+from streamer_toolbox.gui.pages.templates_page import TemplatesPage
 from streamer_toolbox.gui.pages.live_page import LivePage
 from streamer_toolbox.gui.pages.login_page import LoginPage
 from streamer_toolbox.gui.pages.overlay_page import OverlayPage
 from streamer_toolbox.gui.pages.plugins_page import PluginsPage
 from streamer_toolbox.gui.pages.settings_page import SettingsPage
 from streamer_toolbox.gui.components.export_panel import ExportPanel
+from streamer_toolbox.gui.components.export_window import ExportWindow
+from streamer_toolbox.gui.components.import_window import ImportWindow
+from streamer_toolbox.gui.components.item_exchange import ItemExchange
+from streamer_toolbox.gui.components.live_deck.live_exchange import LiveExchange
 from streamer_toolbox.core.exports.export_finder import ExportFinder
 from streamer_toolbox.core.exports.export_importer import ExportImporter
 from streamer_toolbox.gui.pages.tools_page import ToolsPage, tool_slug
@@ -271,7 +309,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     if not left_out(HEART_RATE):
         heart.add_to(actions)
     built_in = BuiltInConnections(config.tables, config.obs, args.config.parent, events, secrets, raw_event,
-                                  config_file=args.config)
+                                  config_file=args.config, port=port)
     connections = ConnectionManager([connection for connection in [
         *built_in.build(
             probe, twitch, twitch_tokens, mixitup, heart, wants_key,
@@ -289,6 +327,12 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
         accounts = connection.account_choice()
         if accounts is not None:  # several accounts: its boxes get an Account field (docs/PLAN_multi_accounts.md)
             actions.accounts_for(connection.id, *accounts)
+    # each connection's program: its path on its tab, Find, and the Start program box (his 11-22)
+    programs = ConnectionPrograms(connections.all, config.tables.get(PROGRAMS, {}), ConfigTableWriter(args.config),
+                                  ProgramFinder(RunningPrograms().paths, InstalledPrograms().places))
+    actions.add_box(StartProgram(programs), "system")
+    actions.add_box(CloseProgram(programs, ProgramCloser(RunningPrograms().processes)), "system")
+    actions.add_box(WaitUntilConnected(connections), "logic")  # next to Wait; after Start program (his 11-22)
     actions.sort_into(lambda: {category: SERVICES for c in connections.all()
                                for category in (c.id, BOX_CATEGORY.get(c.id, c.id))}
                       | {HEART_RATE: SERVICES}  # HypeRate's and Pulsoid's box
@@ -318,14 +362,18 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     # pictures and videos from the web kept on this PC, served at /toolbox/media/ (his ideas of 11-14, 11-15)
     media_buffer = MediaBuffer(args.config.parent / "cache" / "media")
     MediaActions(media_buffer).add_to(actions)
-    # a Twitch chat message's emotes, their pictures kept there too (his 11-16: "we save bandwidth")
-    actions.add_box(TwitchEmotes(media_buffer), "twitch")
-    # ... and its BetterTTV ones (his 11-16), BetterTTV asked once in a while
+    # files served as they are, at /toolbox/static/ (his 11-30), and the box that picks one of them
+    static_folder = StaticFolder(args.config.parent / "static")
+    static_folder.folder.mkdir(parents=True, exist_ok=True)
+    actions.add_box(StaticFile(static_folder), "media")
+    # a Twitch chat message's emotes and its BetterTTV ones (his 11-16); Keep media locally keeps their pictures
+    # and Remembered value BetterTTV's list, as boxes in the flow (his 11-23)
+    actions.add_box(TwitchEmotes(), "twitch")
     def twitch_id() -> str:
         token = twitch_tokens.load()
         return token.user_id if token else ""
-    actions.add_box(BttvEmotes(EmoteLookup(), KeptAnswers(args.config.parent / "cache" / "bttv_emotes.json", 50),
-                               twitch_id, media_buffer), "twitch")
+    actions.add_box(BttvEmoteList(EmoteLookup(), twitch_id), "twitch")
+    actions.add_box(BttvEmotes(), "twitch")
     # the Live deck: one store (a save redraws open Live pages); a flow can turn its page (his 11-18)
     deck_store = DeckStore(args.config.parent / "live_deck.json", lambda: flows.all())
     deck_pager = DeckPager()
@@ -398,7 +446,10 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                               args.config.parent / "cache" / "twitch_pictures.json"),
         EmojiDictUpgrade(lambda: event_types.add_values("chat", (EventValue("picture"), EventValue("emoji_dict"))),
                          flows, lambda: event_flows.update_default("chat")),
-        ChatEmotesUpgrade(flows, lambda: event_types.remove_values("chat", ("emotes",)))],
+        ChatEmotesUpgrade(flows, lambda: event_types.remove_values("chat", ("emotes",))),
+        BuildObjectUpgrade(flows), EmoteBoxesUpgrade(flows),
+        RoleIconUpgrade(lambda: event_types.add_values("chat", (EventValue("role_icon"),)), flows,
+                        lambda: event_flows.update_platform_flows("chat"))],
         back_up=upgrade_backup)
     for line in upgrades.run() + conversion.leftovers():
         log.info("settings upgrade %s", line)
@@ -427,7 +478,8 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
 
     event_types.on_change = events_changed
     TipActions(events).add_to(actions)
-    points = PointStore(args.config.parent / "points" / "points.json")
+    points = PointStore(args.config.parent / "points" / "points.json",
+                        PointHistory(args.config.parent / "points" / "history.jsonl"))
     own_points = LocalPointBank(points)
     mixitup_points = MixItUpPointBank(mixitup.send, lambda: earner.rules.mixitup_currency)
 
@@ -448,6 +500,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     events.subscribe(earner.handle)
 
     clock = TimerClock(flows, events)
+    ad_warning = AdWarning(flows, events, lambda: actions.run("twitch.get_ad_schedule"))  # "Ad break coming soon"
     payouts: list[asyncio.Task] = []  # keeps the task alive
 
     # Settings → Viewer roles: Twitch's mod, VIP and sub lists into the role book, when he asks for it
@@ -466,7 +519,9 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
             log.info("%d sub(s) came in while the toolbox was off", len(found))
 
     # with a login set (Settings → Login) nothing starts before the password was typed (UnlockPage)
-    work = StartOnce([keep_alerts, connections.start_all, clock.start, start_payouts, power.start_all])
+    watcher = ConnectionWatcher(connections.all, events)  # the trigger "Status change" (his 11-21)
+    work = StartOnce([keep_alerts, watcher.start, connections.start_all, clock.start, ad_warning.start, start_payouts,
+                      power.start_all])
 
     async def start_unless_locked() -> None:
         if secrets.vault.unlocked:
@@ -478,10 +533,12 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     app.on_shutdown(connections.stop_all)
     app.on_shutdown(power.stop_all)
     app.on_shutdown(clock.stop)
+    app.on_shutdown(ad_warning.stop)
 
     # max_cache_age 0: a browser asks again each time (a 304 when unchanged), so a changed script counts at once;
     # with NiceGUI's hour a new button called a function the old cached file didn't have (round 63)
     app.add_static_files("/static", Path(__file__).resolve().parents[1] / "gui" / "static", max_cache_age=0)
+    app.add_static_files(LEARN_IMAGES_URL, TOPICS / "images")  # the Learn pages' pictures
     access = RemoteAccess(config.tables.get("api", {}), config.tables.get("access", {}),
                           ConfigTableWriter(args.config))
     devices = SignedInDevices(args.config.parent / "signed_in_devices.json")
@@ -489,10 +546,17 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     app.add_middleware(SecretsLockMiddleware, vault=secrets.vault)
     ui.page(UNLOCK, title=f"Log in · {APP_NAME}")(UnlockPage(secrets.vault, LoginThrottle(), work.run).build)
     app.add_middleware(RemoteLoginMiddleware, access=access, devices=devices, is_login_client=_is_login_client)
+    app.add_middleware(FailedRequestLogMiddleware)  # the last added is the outermost: it sees every answer
     ui.page("/login", title=f"Sign in · {APP_NAME}")(LoginPage(access, LoginThrottle(), devices).build)
     app.include_router(build_action_router(actions, CallerAuth(list(config.callers)), activity.add))
     app.include_router(build_overlay_router(alert_queue))
+    app.include_router(build_inbound_router(  # programs that send to the toolbox (Warudo's plugin)
+        lambda connection_id: next((c.inbox() for c in connections.all() if c.id == connection_id), None)))
     app.include_router(build_media_router(media_buffer))
+    # files served as they are, at /toolbox/static/ (his 11-30: "a folder for static resources")
+    app.include_router(build_static_router(static_folder))
+    # middle click in the toolbox window: one more toolbox window, not a browser window (his round 96)
+    app.include_router(build_window_router(AnotherAppWindow(args.config.resolve().parent / "app_window")))
     # fonts every text can use, hosted for every device (his 11-18): config/fonts/ + config/fonts.json
     font_library = FontLibrary(args.config.parent / "fonts", args.config.parent / "fonts.json")
     font_library.folder.mkdir(parents=True, exist_ok=True)
@@ -507,29 +571,55 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     deck_images = DeckImages(args.config.parent / "deck_images")
     deck_images.folder.mkdir(parents=True, exist_ok=True)
     app.add_static_files(DECK_IMAGES_URL, deck_images.folder)
+    # one export window and one import window for every Export / Import button (his round 98: file and clipboard)
+    templates = TemplateLibrary(args.config.parent / "templates")  # Templates: shipped + his own (round 98)
+    exporter = ExportWindow(ExportFinder(flows, alert_store, widget_store, event_types, variables, deck_store,
+                                         deck_images, actions), templates)
+    importer = ImportWindow(ExportImporter(flows, alert_store, widget_store, event_types, variables, deck_store,
+                                           deck_images, actions, args.config.parent / "media", event_users.start))
+    exchange = ItemExchange(exporter, importer)  # Export / Import of one alert, widget or event
     live_page = LivePage(actions, activity, deck_store, deck_states, deck_pager, flows,
                          deck_images, lambda: ActionPicker(actions, filters=box_filters, switched_off=switched_off,
-                                                           view=test_view, flow_only=False))
+                                                           view=test_view, flow_only=False),
+                         LiveExchange(exporter, importer))
     shell.page("Live", "/", live_page.build, heading=False)
     shell.sub_items["/"] = live_page.side_items
     shell.no_overview.add("/")
     shell.bare("Live buttons", BUTTONS_ONLY, live_page.build_bare)
     shell.bare("Debug", "/debug", lambda: DebugList(messages).build(title=True))  # the info bar's pop-out window
-    flows_page = FlowsPage(flows, actions, activity, runner)
+    flows_page = FlowsPage(flows, actions, activity, runner, exporter, importer)
     shell.page("Flows", "/flows", flows_page.build)
     shell.sub_items["/flows"] = flows_page.side_items
     shell.side_tools["/flows"] = flows_page.side_tool
+    shell.side_menus["/flows"] = flows_page.side_menu
     def trigger_accounts(kind: str) -> list[str]:
         """The accounts of the trigger's connection whose events come in now (Twitch with several); for a
         common trigger (any platform) those of every connection."""
         owner, dot, _ = kind.partition(".")
         return [name for c in connections.all() if not dot or c.id == owner for name in c.listening_accounts()]
 
+    def inbox_type_choices(all_connections: list[Connection]) -> dict[str, OptionsProvider]:
+        """A connection that takes messages in: its trigger `<id>.message` offers ALL (*) and the types that
+        connected once (his 11-21)."""
+        def choices(inbox: MessageInbox) -> OptionsProvider:
+            async def known() -> list[str]:
+                return ["*", *inbox.known_types()]
+            return known
+        return {f"{c.id}.message": choices(inbox) for c in all_connections if (inbox := c.inbox()) is not None}
+
+    async def connection_choices() -> list[str]:
+        """The trigger "Status change": ALL (*) and every connection's id."""
+        return ["*", *(c.id for c in connections.all())]
+
+    # a practice of any flow keeps the flow as it was in here (his 11-29: "Can you do that with every flow?")
+    practices = PracticeBook(args.config.parent / "practices", flows, RegistryBoxNames(actions))
     shell.page("Edit flow", "/flows/edit", FlowEditorPage(flows, actions, runner, variables,
                                                             BoxValueFiles(boxes),
-                                                            {"twitch.redeem": twitch.reward_choices},
+                                                            {"twitch.redeem": twitch.reward_choices,
+                                                             **inbox_type_choices(connections.all()),
+                                                             STATUS: connection_choices},
                                                             box_filters, switched_off, last_events,
-                                                            test_view, trigger_accounts).build)
+                                                            test_view, trigger_accounts, practices).build)
     shell.page("Variables", "/variables", VariablesPage(variables, flows).build)
     ui_registry.tools.insert(0, ("toolbox", "Twitch", "live_tv", "Your channel point rewards (and more Twitch things "
                                  "later)", lambda: TwitchTool(twitch, flows).build()))
@@ -542,11 +632,11 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
         StreamElementsSession(streamelements_import, history=history), widget_store, widget_hub,
         StreamElementsCleaner(widget_store, StreamElementsMedia(widget_store), WidgetHelpers(widget_store)))))
     shell.page("Overlay", "/overlays", OverlayPage(
-        AlertsTool(alert_store, alert_queue, flows, event_types, event_users),
+        AlertsTool(alert_store, alert_queue, flows, event_types, event_users, exchange),
         WidgetsTool(widget_store, widget_hub, overlay_source, port, event_types, event_users, event_flows,
-                    widget_fallback),
+                    widget_fallback, exchange),
         ImportTool(ui_registry.importers_on, WidgetImportTarget(widget_store, event_users)),
-        EventsTool(event_types, event_users, event_flows), alert_queue, alert_backup, overlay_source, port,
+        EventsTool(event_types, event_users, event_flows, exchange), alert_queue, alert_backup, overlay_source, port,
         DesignerTool(widget_store, widget_hub, event_users)).build)
     tools_page = ToolsPage(ui_registry, test_view)
     shell.page("Tools", "/tools", tools_page.build)
@@ -559,7 +649,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                                          for _, title, icon, *_ in tools_page.shown()]
     default_flows = DefaultFlows(flows, deck_store)
     connections_page = ConnectionsPage(config, args.config, ui_registry, connections, test_view, default_flows,
-                                       event_flows)
+                                       event_flows, programs)
     shell.sub_items["/connections"] = lambda: [("Toolbox", "/connections?show=toolbox", "lan")] + [
         (c.title, f"/connections?show={c.id}", c.icon) for c in connections_page.shown()]
     shell.page("Connections", "/connections", connections_page.build)
@@ -579,24 +669,25 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                                ui_registry, plugin_switches, PluginTemplate(args.plugins), power, listing)
     shell.page("Plugins", "/plugins", plugins_page.build)
     shell.sub_items["/plugins"] = plugins_page.side_items
-    learn_page = LearnPage(LearnLibrary(more=ui_registry.learn_folders_on), default_flows)
+    shell.page("Templates", "/templates", TemplatesPage(templates, importer, exporter).build)  # before Learn
+    learn_page = LearnPage(LearnLibrary(more=ui_registry.learn_folders_on), default_flows, flows, practices)
     shell.page("Learn", "/learn", learn_page.build)
     shell.sub_items["/learn"] = learn_page.side_items
     update_panel =UpdatePanel(toolbox_update, restart, ConfigTableWriter(args.config),
                                bool(update_settings.get("check", True)), shell.notices)
     app.on_startup(update_panel.start)
+    # his 11-24 easter egg: "vex.hex" on Settings → About switches dev mode on (Settings → Dev)
+    dev_mode = DevMode(bool(config.tables.get(DEV_TABLE, {}).get("enabled", False)), ConfigTableWriter(args.config))
     app.on_startup(listing.start)
     settings_page = SettingsPage(args.config, ui_registry, access, devices, port,
                                 restart, BoxFilterPanel(box_filters, actions),
                                 TestViewPanel(test_view, lambda: gate.items()),
                                 RoleLoadingPanel(role_loading, role_loader), EventRecordingPanel(recording),
                                 SecretsLoginPanel(secrets.vault, str(secrets.folder)), update_panel,
-                                ExportPanel(ExportFinder(flows, alert_store, widget_store, event_types, variables,
-                                                         deck_store, deck_images, actions),
-                                            ExportImporter(flows, alert_store, widget_store, event_types, variables,
-                                                           deck_store, deck_images, actions,
-                                                           args.config.parent / "media", event_users.start)),
-                                 FontsPanel(font_library))
+                                ExportPanel(exporter.finder, exporter, importer),
+                                 FontsPanel(font_library), LogPanel(LogFile(args.config.parent / "logs")),
+                                AboutPanel(dev_mode), StaticFilesPanel(static_folder),
+                                (DevPanel(dev_mode, toolbox_update, restart, toolbox_folder), lambda: dev_mode.on))
     shell.page("Settings", "/settings", settings_page.build)
     shell.sub_items["/settings"] = settings_page.sections
 

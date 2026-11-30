@@ -2,12 +2,14 @@ import shutil
 import subprocess
 import sys
 import zipfile
+from importlib import metadata
 from pathlib import Path
 
 MANUAL = "docs/manual"  # the Sphinx source: three parts (user, plugin creator, tool developer)
 # what an AI agent reads: llms.txt (the index) and the files it leads to, at the same paths as in the repo
 FOR_AI = ("llms.txt", "LICENSE", "NOTICE", "docs/USER_GUIDE.md", "docs/WIDGETS.md", "docs/PLUGINS.md")
 FOR_AI_FOLDER = "docs/ai"
+MANUAL_PARTS = ("sphinx", "furo", "pygments")  # their scripts, styles and colours are in the manual's pages
 
 
 class DocBuilder:
@@ -48,6 +50,19 @@ class DocBuilder:
                        check=True)
         shutil.rmtree(folder / ".doctrees", ignore_errors=True)
         (folder / ".buildinfo").unlink(missing_ok=True)
+        self._manual_licences(folder / "_licenses")
+
+    @staticmethod
+    def _manual_licences(folder: Path) -> None:
+        """The manual's pages carry files of Sphinx, Furo and Pygments: their licences go with them."""
+        for name in MANUAL_PARTS:
+            found = [f for f in metadata.distribution(name).files or []
+                     if ".dist-info" in str(f) and "licen" in f.name.casefold()]
+            if not found:
+                raise ValueError(f"licences: {name} has no licence file")
+            for file in found:
+                (folder / name).mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(file.locate(), folder / name / file.name)
 
     def _for_ai(self, folder: Path) -> int:
         files = self.for_ai_files()

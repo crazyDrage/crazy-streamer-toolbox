@@ -7,6 +7,7 @@ from streamer_toolbox.core.event_types.event_type_store import EventTypeStore
 from streamer_toolbox.core.event_types.event_users import EventUsers
 from streamer_toolbox.core.widgets.widget_hub import WidgetHub
 from streamer_toolbox.core.widgets.widget_store import WidgetStore
+from streamer_toolbox.gui.components.item_exchange import ItemExchange
 from streamer_toolbox.gui.components.overlay_source import OverlaySource
 from streamer_toolbox.gui.components.widgets_tool.widget_editor import WidgetEditor
 from streamer_toolbox.gui.components.widgets_tool.widget_events_tab import WidgetEventsTab
@@ -22,7 +23,8 @@ class WidgetsTool:
 
     def __init__(self, store: WidgetStore, hub: WidgetHub, source: OverlaySource, port: int, events: EventTypeStore,
                  users: EventUsers, flows: EventFlows,
-                 fallback: StreamElementsFallback | None = None) -> None:
+                 fallback: StreamElementsFallback | None = None, exchange: ItemExchange | None = None) -> None:
+        self._exchange = exchange  # Export / Import (his round 98): right-click on a row, buttons on its page
         self._events = events
         self._users = users
         self._flows = flows
@@ -48,11 +50,14 @@ class WidgetsTool:
                     .tooltip("Off: widgets never reach StreamElements' web API. Who a channel is (picture, Twitch "
                              "id) comes from your Twitch login; other questions stay unanswered. On: the toolbox "
                              "asks StreamElements for those and hands the answer to the widget")
-        # windows are made in here, not in a row: the rows are drawn again every few seconds, and a window made
-        # inside one would go with it. One per open page (this tool is shared by every page that shows it)
+        # windows are made in here, not in a row: the rows are drawn again when a widget comes or goes, and a
+        # window made inside one would go with it. One per open page (this tool is shared by every page that shows it)
         windows = ui.element("div")
-        self._rows(windows)
-        ui.timer(3.0, self._rows.refresh)  # "OBS shows it" changes without a click here
+        shown: dict[str, ui.label] = {}  # each widget's "OBS shows it" line on this page
+        self._rows(windows, shown)
+        # "OBS shows it" changes without a click here: only those lines change, so an open window or right-click
+        # menu stays open (his 11-25: with an overlay open, the popup closed)
+        ui.timer(3.0, lambda: self._follow(shown))
         with ui.row().classes("gap-2"):
             ui.button("New widget", icon="add").props(f"no-caps outline href={editor_address(None)}") \
                 .tooltip("A widget with its own code (HTML, CSS, JS)")
@@ -65,24 +70,41 @@ class WidgetsTool:
     def _address(self, name: str) -> str:
         return f"http://127.0.0.1:{self._port}/overlay/widget/{name}"
 
+    def _follow(self, shown: dict[str, ui.label]) -> None:
+        if set(self._store.names()) != set(shown):
+            self._rows.refresh()  # a widget came or went
+            return
+        for name, line in shown.items():
+            text, look = self._shown(name)
+            if line.text != text:
+                line.set_text(text)
+                line.classes(replace=look)
+
+    def _shown(self, name: str) -> tuple[str, str]:
+        count = self._hub.pages(name)
+        text = f"{count} Browser source{'s show' if count > 1 else ' shows'} it." if count \
+            else "OBS isn't showing it yet."
+        return text, "text-xs " + ("text-positive" if count else "text-warning")
+
     @ui.refreshable_method
-    def _rows(self, windows: ui.element) -> None:
+    def _rows(self, windows: ui.element, shown: dict[str, ui.label]) -> None:
+        shown.clear()
         names = self._store.names()
         if not names:
             ui.label("No widgets yet.").classes("opacity-70")
         for name in names:
             address = self._address(name)
-            shown = self._hub.pages(name)
             with ui.card().classes("w-full"), ui.row().classes("items-center no-wrap w-full gap-2"):
+                if self._exchange is not None:
+                    self._exchange.context_menu("widget", name, name)
                 with ui.column().classes("gap-0 flex-1 min-w-0"):
                     ui.label(name).classes("text-lg font-semibold")
                     with ui.row().classes("items-center gap-1"):
                         ui.label(address).classes("font-mono text-xs break-all")
                         ui.button(icon="content_copy", on_click=lambda a=address: (
                             ui.clipboard.write(a), ui.notify("Address copied"))).props("flat round dense size=sm")
-                    ui.label(f"{shown} Browser source{'s show' if shown > 1 else ' shows'} it." if shown
-                             else "OBS isn't showing it yet.") \
-                        .classes("text-xs " + ("text-positive" if shown else "text-warning"))
+                    text, look = self._shown(name)
+                    shown[name] = ui.label(text).classes(look)
                 widget = self._store.get(name)
                 if widget is not None and ElementDesign.of(widget) is not None:
                     ui.button("Edit", icon="design_services") \
@@ -102,8 +124,12 @@ class WidgetsTool:
 
     def build_editor(self, name: str) -> None:
         """One widget's own page (WidgetEditor); "new" = a new one."""
-        ui.link("← Widgets", "/overlays?show=widgets").classes("text-sm")
         widget = None if name == "new" else self._store.get(name)
+        with ui.row().classes("items-center w-full gap-2"):
+            ui.link("← Widgets", "/overlays?show=widgets").classes("text-sm")
+            ui.space()
+            if widget is not None and self._exchange is not None:
+                self._exchange.buttons("widget", name, name, ui.navigate.reload)
         if name != "new" and widget is None:
             ui.label(f"There is no widget {name!r} (any more).").classes("opacity-70")
             return

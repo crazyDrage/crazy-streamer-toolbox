@@ -11,21 +11,47 @@ UNDO_STEPS = 50  # saves that can be undone (in memory, since the toolbox starte
 
 class DeckStore:
     """The Live deck in one JSON file (config/live_deck.json), shared by every device. Until it's first saved,
-    the deck is made from the flows (a button per flow)."""
+    the deck is made from the flows (a button per flow).
+
+    `version` goes up on every save and also when the file was changed outside the toolbox (by hand, by Hex, a
+    copy from another PC): open Live pages check it every second and draw the deck again (his 11-24: "it has no
+    auto update if a new button/page was added? we need that")."""
 
     def __init__(self, path: Path, flows: Callable[[], list[Flow]]) -> None:
         self._path = path
         self._flows = flows
-        self.version = 0  # goes up on every save: open Live pages draw the deck again
+        self._version = 0
+        self._stamp = self._file_stamp()  # the file as the toolbox last wrote or saw it
         self._history: list[str] = []  # the file as it was before each save, newest last (undo)
         self._followed_cache: set[tuple[str, str]] | None = None
         self._followed_at = -1
 
+    @property
+    def version(self) -> int:
+        """Goes up on every save and when the file changed outside the toolbox: open Live pages draw it again."""
+        stamp = self._file_stamp()
+        if stamp != self._stamp:
+            self._stamp = stamp
+            self._version += 1
+        return self._version
+
+    def _file_stamp(self) -> tuple[int, int] | None:
+        try:
+            info = self._path.stat()
+        except OSError:
+            return None
+        return info.st_mtime_ns, info.st_size
+
+    def _wrote(self) -> None:
+        self._stamp = self._file_stamp()
+        self._version += 1
+
     def followed(self) -> set[tuple[str, str]]:
         """(flow name, output) of every button with a state (DeckStates keeps those through a restart). Read
         again only after a save."""
-        if self._followed_at != self.version or self._followed_cache is None:
-            self._followed_at = self.version
+        version = self.version
+        if self._followed_at != version or self._followed_cache is None:
+            self._followed_at = version
             self._followed_cache = {(b.action[5:], b.state) for page in self.load().pages for b in page.buttons
                                     if b.state and b.action.startswith("flow.")}
         return self._followed_cache
@@ -40,7 +66,7 @@ class DeckStore:
         if not self._history:
             return False
         write_whole(self._path, self._history.pop())
-        self.version += 1
+        self._wrote()
         return True
 
     def load(self) -> Deck:
@@ -60,4 +86,4 @@ class DeckStore:
         if self._path.is_file():
             self._history = [*self._history, self._path.read_text(encoding="utf-8")][-UNDO_STEPS:]
         write_whole(self._path, json.dumps(deck.to_dict(), indent=2, ensure_ascii=False))
-        self.version += 1
+        self._wrote()

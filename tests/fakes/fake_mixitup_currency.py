@@ -20,7 +20,9 @@ class FakeMixItUpCurrency:
             ids = sorted(self.names)[skip:skip + size]
             return {"TotalCount": len(self.names), "Users": [{
                 "ID": uid, "CurrencyAmounts": self.amounts[uid],
-                "PlatformData": {p: {"Username": n.casefold(), "DisplayName": n} for p, n in self.names[uid].items()}}
+                # "ID" = the platform's own id; his Mix It Up keeps it there (seen in its saved viewers, 11-24)
+                "PlatformData": {p: {"ID": f"{p.casefold()}-{uid}", "Username": n.casefold(), "DisplayName": n}
+                                 for p, n in self.names[uid].items()}}
                 for uid in ids]}
         if path.startswith("users/"):
             _, platform, name = path.split("/")

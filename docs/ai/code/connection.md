@@ -22,6 +22,9 @@ HTTP API with pickers).
      tab gets "Add default flows", which puts them switched off into the folder the file names
      (`core/flows/DefaultFlows`; Twitch and YouTube have one, `tests/connections/test_default_flow_files.py`
      checks the triggers and fields of the built-in ones).
+   - `settings_file()` + `fields_from_file(data)` (optional): a file that fills the tab's fields (YouTube:
+     the JSON Google gives for an OAuth client, `connections/youtube/google_client_file.py`). The tab shows an
+     upload; the values go into the fields, Connect still tests and saves them.
    - `account_choice()` (optional, for a program with several logins; Twitch has it): `(on, names)`, two
      callables: is its "Multiple accounts" switch on, and the accounts' names. Every box of the connection
      then gets an Account field (`ActionRegistry.accounts_for`, `core/actions/AccountHandler`): shown while the

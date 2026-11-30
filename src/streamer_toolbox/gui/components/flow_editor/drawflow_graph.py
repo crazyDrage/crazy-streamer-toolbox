@@ -6,6 +6,7 @@ from streamer_toolbox.core.flows.box_wire import box_ref, box_source, is_wire_in
 from streamer_toolbox.core.flows.flow_wire import INPUT, START, FlowWire
 from streamer_toolbox.gui.components.flow_editor.flow_draft import FlowDraft
 from streamer_toolbox.gui.components.flow_editor.node_draft import NodeDraft
+from streamer_toolbox.gui.components.not_tested_mark import NOT_TESTED
 
 START_ID = 1
 # auto placement: columns leave room for the dot names outside the boxes; a column stacks by each box's height
@@ -53,7 +54,11 @@ class DrawflowGraph:
                  value_of: Callable[[NodeDraft, str], str] = lambda node, name: "",
                  name_of: Callable[[NodeDraft, str], str] = lambda node, name: name.replace("_", " "),
                  data_only_of: Callable[[NodeDraft], bool] = lambda node: False,
-                 lines_of: Callable[[NodeDraft], list[str]] = lambda node: []) -> None:
+                 lines_of: Callable[[NodeDraft], list[str]] = lambda node: [],
+                 untested_of: Callable[[NodeDraft], bool] = lambda node: False,
+                 start_untested: Callable[[str], bool] = lambda node_id: False) -> None:
+        self._start_untested = start_untested
+        self._untested_of = untested_of  # the "not tested yet" flask after the title (his 11-25)
         self._start_text = start_text
         self._data_only_of = data_only_of
         self._lines_of = lines_of
@@ -139,7 +144,8 @@ class DrawflowGraph:
     def start_html(self, box: str) -> str:
         """The inside of a Start box or the Input box."""
         title, detail = self._start_text(box)
-        return _html(title, right=[(label, "") for _, label in self._start_outputs(box)], detail=detail, box_id=box)
+        return _html(title, right=[(label, "") for _, label in self._start_outputs(box)], detail=detail, box_id=box,
+                     untested=self._start_untested(box))
 
     @staticmethod
     def start_css(box: str) -> str:
@@ -171,7 +177,8 @@ class DrawflowGraph:
         started = any(entry not in lines for entry in self._entries_of(node))
         title = self._title_of(node.action) + ("" if node.enabled else " (off)") + (" ❄" if node.frozen else "")
         return _html(title, names[0] if names else None,
-                     left, right, self._summary_of(node), node.note, extra, "start" if started else "", node.id)
+                     left, right, self._summary_of(node), node.note, extra, "start" if started else "", node.id,
+                     self._untested_of(node))
 
     def _order_in(self, node: NodeDraft, entries: list[str], data_in: list[str]) -> list[int]:
         """A box with lines: its input numbers in the order they are shown, each line's run dot followed by its
@@ -340,20 +347,24 @@ def _port_label(node: NodeDraft, port: str) -> str:
     return value if len(value) <= 18 else value[:17] + "…"
 
 
+def _flask() -> str:
+    return f'<i class="material-icons tb-untested" title="{escape(NOT_TESTED)}">science</i>'
+
+
 def _html(title: str, head: tuple[str, str] | None = None, left: list[tuple[str, str, str]] | None = None,
           right: list[tuple[str, str]] | None = None, detail: str = "", note: str = "", extra: str = "",
-          run_dot: str = "", box_id: str = "") -> str:
+          run_dot: str = "", box_id: str = "", untested: bool = False) -> str:
     """A box's inside: the title's row, then one row per dot. left: (name, css, value) per dot on the left after
     the run dot, which is named `run_dot` in the title's row if given; right: (name, css) per dot on the right
     after the first one, whose name is `head`. box_id shows in front of the title (his round 83: errors and
-    ${box.n3.url} name boxes by it)."""
+    ${box.n3.url} name boxes by it); untested: the flask after it (his 11-25)."""
     left, right = left or [], right or []
     named = f'<span class="tb-run-dot tb-entry-{escape(run_dot)}">{escape(run_dot)}</span>' if run_dot else ""
     if box_id:
         named += f'<span class="tb-box-id" title="box {escape(box_id)}">{escape(box_id)}</span>'
 
     parts = [f'<div class="tb-row tb-head">{named}<span class="tb-title" title="{escape(title)}">{escape(title)}'
-             f'</span>{_out(head)}</div>']
+             f'</span>{_flask() if untested else ""}{_out(head)}</div>']
     for index in range(max(len(left), len(right))):
         name, css, value = left[index] if index < len(left) else ("", "", "")
         shown = f'{escape(name)}<span class="tb-value"> = {escape(value)}</span>' if value else escape(name)

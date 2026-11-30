@@ -39,6 +39,7 @@ class LumiaConnection(LineConnection):
     id = "lumia"
     title = "Lumia Stream"
     icon = "lightbulb"
+    program = ("Lumia Stream.exe",)  # Start program, Find (his 11-22)
 
     def __init__(self, settings: dict[str, Any], token_path: Path, events: EventBus,
                  connect: Callable[..., Any] = websockets.connect, retry_delay: float = 5.0,

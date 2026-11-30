@@ -14,6 +14,7 @@ from streamer_toolbox.core.event_types.event_users import EventUsers
 from streamer_toolbox.core.event_types.event_value import EventValue
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
 from streamer_toolbox.gui.components.alerts_tool.alert_editor import AlertEditor
+from streamer_toolbox.gui.components.item_exchange import ItemExchange
 
 FIELD = "outlined dense options-dense"
 NEW_EVENT = "+"  # "+ New alert": a new event type for it, named like the alert
@@ -32,7 +33,8 @@ class AlertsTool:
     own page with everything: AlertEditor, build_editor). "+ New alert": a name and its event (his round 78)."""
 
     def __init__(self, store: AlertStore, queue: AlertQueue, flows: FlowLibrary, events: EventTypeStore,
-                 users: EventUsers) -> None:
+                 users: EventUsers, exchange: ItemExchange | None = None) -> None:
+        self._exchange = exchange  # Export / Import (his round 98): right-click on a card, buttons on its page
         self._store = store
         self._queue = queue
         self._flows = flows
@@ -55,6 +57,8 @@ class AlertsTool:
     def _rule(self, id_: str) -> None:
         rule = self._store.get(id_)
         with ui.card().classes("w-full gap-1"):
+            if self._exchange is not None:
+                self._exchange.context_menu("alert", id_, rule.title)
             with ui.row().classes("items-center no-wrap w-full gap-2"):
                 ui.switch(value=rule.on, on_change=lambda e: self._store.save(
                     replace(self._store.get(id_), on=e.value))).props("dense") \
@@ -91,8 +95,13 @@ class AlertsTool:
 
     def build_editor(self, id_: str) -> None:
         """One alert's own page (AlertEditor)."""
-        ui.link("← Alerts", "/overlays?show=alerts").classes("text-sm")
-        if self._store.get(id_) is None:
+        rule = self._store.get(id_)
+        with ui.row().classes("items-center w-full gap-2"):
+            ui.link("← Alerts", "/overlays?show=alerts").classes("text-sm")
+            ui.space()
+            if rule is not None and self._exchange is not None:
+                self._exchange.buttons("alert", id_, rule.title, ui.navigate.reload)
+        if rule is None:
             ui.label("This alert isn't there (any more).").classes("opacity-70")
             return
         AlertEditor(self._store, self._queue, self._events, self._users, id_).build()

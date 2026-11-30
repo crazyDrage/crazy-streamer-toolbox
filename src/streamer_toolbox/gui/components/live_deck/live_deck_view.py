@@ -12,11 +12,13 @@ from streamer_toolbox.core.deck.deck_button import GO_TO_PAGE, DeckButton
 from streamer_toolbox.core.deck.deck_images import DeckImages
 from streamer_toolbox.core.deck.deck_page import MOST, DeckPage
 from streamer_toolbox.core.deck.deck_pager import DeckPager
+from streamer_toolbox.core.deck.deck_presses import DeckPresses
 from streamer_toolbox.core.deck.deck_states import DeckStates
 from streamer_toolbox.core.deck.deck_store import DeckStore
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
 from streamer_toolbox.gui.components.flow_editor.action_picker import ActionPicker
 from streamer_toolbox.gui.components.live_deck.deck_button_dialog import DELETE, DeckButtonDialog
+from streamer_toolbox.gui.components.live_deck.live_exchange import LiveExchange
 from streamer_toolbox.gui.services.activity_log import ActivityLog
 
 HEAD = '<link rel="stylesheet" href="/static/live_deck.css"><script src="/static/live_deck.js"></script>'
@@ -26,6 +28,10 @@ CELL_AT_LEAST = 64  # px: a cell is never smaller (a phone scrolls the page side
 SIZE_KEY = "live_size"  # app.storage.user (this browser): "width", "screen" or a cell's size in px
 SIZES = {"width": "Fit the width", "screen": "Fit the screen"}
 FIXED_LIMITS = (16, 400)  # px: a fixed cell's size
+# a skipped press (pressed again while busy): the button shakes once (live_deck.css)
+SHAKE = ("(() => { const t = getHtmlElement(%d); if (!t) return; t.classList.remove('tb-skipped'); "
+         "void t.offsetWidth; t.classList.add('tb-skipped'); "
+         "t.addEventListener('animationend', () => t.classList.remove('tb-skipped'), {once: true}); })()")
 BUTTONS_ONLY = "/live/buttons"  # the deck on its own (LivePage.build_bare)
 EDIT_KEY = "live_editing"  # app.storage.user: editing stays on when another page is picked in the side list
 CLIPBOARD_KEY = "live_clipboard"  # app.storage.user: the button Copy kept, to paste on any page
@@ -53,8 +59,10 @@ class LiveDeckView:
     The view menu (his round 63): the size of the cells (fit the width, fit the screen without scrolling, or a
     fixed size: smaller buttons; kept per browser), Only the buttons (/live/buttons: the page tabs and the
     buttons, nothing of the toolbox around them; `bare`) and Full screen (only the buttons: a swipe or the arrow
-    keys go to the next page, the corner button or Esc leave it; for a tablet). In full screen a small lip on the
-    left opens the list of pages. A button can also go to another page (GO_TO_PAGE), like his SAMMI buttons.
+    keys go to the next page, Esc leaves it; for a tablet). In full screen a small lip on the left opens a bar
+    (his 11-24): the last / next page arrows, the list of pages and the button that leaves full screen. The
+    arrows keep it open, picking a page closes it. A button can also go to another page (GO_TO_PAGE), like his
+    SAMMI buttons.
 
     His 11-18 picks (temp/research/20_live_deck_ideas.md): Cut / Move to page / Swap places in the button's menu;
     keys while editing (Ctrl+C / X / V / Z under the mouse, Delete, Escape; Page Up / Down turn the page); Undo
@@ -64,7 +72,10 @@ class LiveDeckView:
 
     def __init__(self, store: DeckStore, states: DeckStates, pager: DeckPager, actions: ActionRegistry,
                  flows: FlowLibrary, activity: ActivityLog, images: DeckImages, picker: Callable[[], ActionPicker],
-                 bare: bool = False) -> None:
+                 bare: bool = False, exchange: LiveExchange | None = None,
+                 presses: DeckPresses | None = None) -> None:
+        self._presses = presses or DeckPresses()  # LivePage gives every view the same one (his 11-25)
+        self._exchange = exchange  # Export / Import of a page or a button (his round 98)
         self._store = store
         self._states = states
         self._pager = pager
@@ -83,6 +94,7 @@ class LiveDeckView:
         self._running: dict[int, int] = {}  # id() of a button → how many of its presses still run (this tab)
         self._spot: tuple[int, int] | None = None  # the cell last right-clicked while editing
         self._bare = bare
+        self._bar_open = False  # full screen: the bar on the left (pages, last / next, leave full screen)
 
     def build(self) -> None:
         self._user = app.storage.user  # this browser's; only reachable while the page is built
@@ -99,8 +111,10 @@ class LiveDeckView:
         ui.on(TURNED, lambda e: self._turn(int(e.args.get("by", 1))))
         ui.on(PICKED, lambda e: self._picked(e.args))
         ui.on(KEYED, lambda e: self._key(e.args))
-        ui.button(icon="fullscreen_exit").props("flat round dense").classes("tb-deck-exit") \
-            .on("click", js_handler=FULL_SCREEN)
+        # windows are made in here, not in the view: the view is drawn again when a button's state changes, a
+        # flow turns the page or another device saves, and a window made inside it (Run ...?) would close
+        # (his 11-25)
+        self._windows = ui.element("div").style("display: contents")  # no box: the grid doesn't move
         self._view()
         ui.timer(1.0, self._check_elsewhere)
 
@@ -144,15 +158,7 @@ class LiveDeckView:
                 ui.button(icon="check" if self._editing else "edit", on_click=self._toggle_edit) \
                     .props(f"round dense {'unelevated' if self._editing else 'flat'}") \
                     .tooltip("Done" if self._editing else "Edit the buttons")
-        # full screen only (live_deck.css): the lip on the left opens the pages; picking one closes it (the
-        # refresh draws it closed)
-        ui.button(icon="chevron_right").props("flat dense").classes("tb-deck-lip") \
-            .on("click", js_handler="() => document.querySelector('.tb-deck-drawer').classList.toggle('open')")
-        with ui.element("div").classes("tb-deck-drawer"):
-            for page in self._deck.pages:
-                ui.button(page.name, on_click=lambda n=page.name: self._show_page(n)) \
-                    .props(f"no-caps align=left {'unelevated color=primary' if page.name == self._page else 'flat'}") \
-                    .classes("w-full")
+        self._full_screen_bar()
         if self._editing:
             self._page_tools()
         page = self._deck.page(self._page)
@@ -182,6 +188,43 @@ class LiveDeckView:
                     self._tile(page, index, button)
                 if not self._bare:
                     self._board_menu(page)
+
+    def _full_screen_bar(self) -> None:
+        """Full screen only (live_deck.css): the lip on the left slides in a full-height bar that pushes the buttons
+        over and makes them narrower (his 11-24): Leave full screen on top, the pages (picking one closes it), and
+        small last / next page arrows at the bottom (they keep it open) (his 11-25)."""
+        self._lip = ui.button(icon="chevron_left" if self._bar_open else "chevron_right",
+                              on_click=lambda: self._open_bar(not self._bar_open)) \
+            .props("flat dense").classes("tb-deck-lip")
+        self._bar = ui.element("div").classes("tb-deck-drawer" + (" open" if self._bar_open else ""))
+        with self._bar:
+            ui.button("Leave full screen", icon="fullscreen_exit", on_click=lambda: self._open_bar(False)) \
+                .props("flat dense no-caps align=left").classes("w-full") \
+                .on("click", js_handler=FULL_SCREEN)
+            with ui.column().classes("tb-deck-drawer-pages w-full gap-[2px] no-wrap"):
+                for page in self._deck.pages:
+                    here = page.name == self._page
+                    ui.button(page.name, on_click=lambda n=page.name: self._pick_from_bar(n)) \
+                        .props(f"no-caps align=left {'unelevated color=primary' if here else 'flat'}") \
+                        .classes("w-full")
+            if len(self._deck.pages) > 1:
+                with ui.row().classes("tb-deck-drawer-arrows w-full no-wrap justify-center gap-3"):
+                    ui.button(icon="arrow_back", on_click=lambda: self._turn(-1)) \
+                        .props("flat round").tooltip("Last page")
+                    ui.button(icon="arrow_forward", on_click=lambda: self._turn(1)) \
+                        .props("flat round").tooltip("Next page")
+
+    def _open_bar(self, open_it: bool) -> None:
+        self._bar_open = open_it
+        if open_it:
+            self._bar.classes(add="open")
+        else:
+            self._bar.classes(remove="open")
+        self._lip.props(f"icon={'chevron_left' if open_it else 'chevron_right'}")
+
+    def _pick_from_bar(self, name: str) -> None:
+        self._open_bar(False)
+        self._show_page(name)
 
     def _tile(self, page: DeckPage, index: int, button: DeckButton) -> None:
         known = (self._deck.page(button.params.get("page", "")) is not None if button.action == GO_TO_PAGE
@@ -223,6 +266,10 @@ class LiveDeckView:
                     ui.menu_item("Cut", on_click=lambda: self._cut(page, index)).props("dense") \
                         .tooltip("Copy, then take it off this page")
                     ui.menu_item("Duplicate", on_click=lambda: self._duplicate(page, index)).props("dense")
+                    if self._exchange is not None:
+                        ui.menu_item("Export", on_click=lambda: self._exchange.export_button(
+                            page.name, index, page.buttons[index].label)).props("dense") \
+                            .tooltip("This button and the flow it starts, as a file or as text for a chat")
                     if len(self._deck.pages) > 1:
                         ui.menu_item("Move to page ...", on_click=lambda: self._move_to_page(page, index)) \
                             .props("dense")
@@ -269,7 +316,7 @@ class LiveDeckView:
     async def _ask_size(self) -> None:
         low, high = FIXED_LIMITS
         size = self._size()
-        with ui.dialog() as dialog, ui.card().classes("w-80"):
+        with self._windows, ui.dialog() as dialog, ui.card().classes("w-80"):
             ui.label("Size of a cell").classes("font-semibold")
             ui.label("A button one cell big is this many pixels wide and high; smaller = smaller buttons. "
                      "Kept for this browser.").classes("text-xs opacity-70")
@@ -319,9 +366,12 @@ class LiveDeckView:
         elif self._editing:
             await self._edit(page, index)
         else:
-            await self._press(button, tile)
+            await self._press(page.name, button, tile)
 
-    async def _press(self, button: DeckButton, tile: ui.element) -> None:
+    async def _press(self, page: str, button: DeckButton, tile: ui.element) -> None:
+        busy = self._presses.key(page, button)
+        if button.action != GO_TO_PAGE and self._skipped(button, tile, self._presses.refused(busy, button)):
+            return
         if button.confirm and not await self._sure(f"Run {button.label}?", "Run"):
             return
         if button.action == GO_TO_PAGE:
@@ -335,13 +385,16 @@ class LiveDeckView:
             return
         action = self._actions.get(button.action)
         params: dict[str, Any] = dict(button.params)
-        missing = [p["name"] for p in required_and_optional_params(action)
-                   if p["required"] and p["name"] not in params]
+        required = [p["name"] for p in required_and_optional_params(action) if p["required"]]
+        params |= {name: "" for name in required if name not in params and name in button.no_ask}  # don't ask
+        missing = [name for name in required if name not in params]
         if missing:
             asked = await self._ask(button.label, missing)
             if asked is None:
                 return
             params |= asked
+        if self._skipped(button, tile, self._presses.begin(busy, button)):  # it may have started meanwhile
+            return
         key = id(button)
         self._running[key] = self._running.get(key, 0) + 1
         tile.classes(add="tb-running")
@@ -352,6 +405,7 @@ class LiveDeckView:
             ui.notify(f"{button.label} failed: {e}", type="negative")
             return
         finally:
+            self._presses.end(busy)
             self._running[key] -= 1
             if not self._running[key]:  # pressed twice: only the last run ending stops the pulse
                 del self._running[key]
@@ -360,8 +414,16 @@ class LiveDeckView:
         self._activity.add("Live", button.action, True, result)
 
     @staticmethod
-    async def _sure(question: str, yes: str, danger: bool = False) -> bool:
-        with ui.dialog() as dialog, ui.card():
+    def _skipped(button: DeckButton, tile: ui.element, reason: str) -> bool:
+        """A press the button's again setting skips: a short note says why, and the button shakes (the note
+        is hidden in full screen)."""
+        if reason:
+            ui.notify(f"{button.label}: {reason}", position="top", timeout=1200)
+            ui.run_javascript(SHAKE % tile.id)
+        return bool(reason)
+
+    async def _sure(self, question: str, yes: str, danger: bool = False) -> bool:
+        with self._windows, ui.dialog() as dialog, ui.card():
             ui.label(question)
             with ui.row().classes("w-full justify-end"):
                 ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("flat no-caps")
@@ -373,9 +435,8 @@ class LiveDeckView:
             dialog.delete()
         return bool(result)
 
-    @staticmethod
-    async def _ask(title: str, names: list[str]) -> dict[str, Any] | None:
-        with ui.dialog() as dialog, ui.card().classes("w-96 max-w-full"):
+    async def _ask(self, title: str, names: list[str]) -> dict[str, Any] | None:
+        with self._windows, ui.dialog() as dialog, ui.card().classes("w-96 max-w-full"):
             ui.label(title).classes("text-lg font-semibold")
             fields = {n: ui.input(n.replace("_", " ").capitalize()).props("autofocus" if i == 0 else "")
                       .classes("w-full") for i, n in enumerate(names)}
@@ -454,6 +515,11 @@ class LiveDeckView:
                                  on_click=lambda: self._paste(page, self._spot)).props("dense")
             if not copied:
                 paste.disable()
+            if self._exchange is not None:
+                ui.separator()
+                ui.menu_item("Export this page", on_click=lambda: self._exchange.export_page(page.name)) \
+                    .props("dense")
+                ui.menu_item("Import ...", on_click=lambda: self._import(page.name)).props("dense")
 
     def _edit_switch_item(self) -> None:
         """The first line of a right-click menu: the pencil / check mark of the bar."""
@@ -495,7 +561,7 @@ class LiveDeckView:
 
     async def _move_to_page(self, page: DeckPage, index: int) -> None:
         """To the first free spot of another page."""
-        with ui.dialog() as dialog, ui.card().classes("w-80"):
+        with self._windows, ui.dialog() as dialog, ui.card().classes("w-80"):
             ui.label(f"Move {page.buttons[index].label} to").classes("font-semibold")
             for other in self._deck.pages:
                 if other is not page:
@@ -575,7 +641,7 @@ class LiveDeckView:
         self._save()
 
     async def _delete(self, page: DeckPage, index: int) -> None:
-        with ui.dialog() as dialog, ui.card():
+        with self._windows, ui.dialog() as dialog, ui.card():
             ui.label(f"Delete the button {page.buttons[index].label}?")
             with ui.row().classes("w-full justify-end"):
                 ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("flat no-caps")
@@ -616,6 +682,12 @@ class LiveDeckView:
             ui.button("Undo", icon="undo", on_click=self._undo).props("flat dense no-caps") \
                 .tooltip("The deck as it was before the last change (Ctrl+Z)")
             ui.button("Page", icon="add", on_click=self._add_page).props("flat dense no-caps")
+            if page and self._exchange is not None:
+                ui.button("Export page", icon="ios_share", on_click=lambda: self._exchange.export_page(page.name)) \
+                    .props("flat dense no-caps").tooltip("This page, its buttons and their flows, as a file or as "
+                                                         "text for a chat")
+                ui.button("Import", icon="file_download", on_click=lambda: self._import(page.name)) \
+                    .props("flat dense no-caps").tooltip("A page or buttons from a file or pasted text")
             if page:
                 ui.button("Rename", icon="edit", on_click=lambda: self._rename_page(page)).props("flat dense no-caps")
                 ui.button(icon="chevron_left", on_click=lambda: self._move_page(page, -1)) \
@@ -628,6 +700,13 @@ class LiveDeckView:
                      "right-click for more. Keys (mouse over a button or spot): Ctrl+C / X / V, Delete, Ctrl+Z; "
                      "Page Up / Down: pages") \
                 .classes("text-xs opacity-60 pl-2")
+
+    async def _import(self, page: str) -> None:
+        def after() -> None:
+            self._deck = self._store.load()
+            ui.navigate.to(self.address(self._page) + ("&edit=1" if self._editing else ""))
+
+        await self._exchange.import_onto(page, after)
 
     async def _add_page(self) -> None:
         name = await self._ask_name("New page", self._deck.free_page_name())
@@ -657,7 +736,7 @@ class LiveDeckView:
 
     async def _delete_page(self, page: DeckPage) -> None:
         if page.buttons:
-            with ui.dialog() as dialog, ui.card():
+            with self._windows, ui.dialog() as dialog, ui.card():
                 ui.label(f"Delete page {page.name} and its {len(page.buttons)} buttons?")
                 with ui.row().classes("w-full justify-end"):
                     ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("flat no-caps")
@@ -670,9 +749,8 @@ class LiveDeckView:
         self._page = self._deck.pages[0].name if self._deck.pages else ""
         self._pages_changed()
 
-    @staticmethod
-    async def _ask_name(title: str, value: str) -> str:
-        with ui.dialog() as dialog, ui.card().classes("w-80"):
+    async def _ask_name(self, title: str, value: str) -> str:
+        with self._windows, ui.dialog() as dialog, ui.card().classes("w-80"):
             ui.label(title).classes("font-semibold")
             name = ui.input("Name", value=value).props("outlined dense autofocus").classes("w-full")
             name.on("keydown.enter", lambda: dialog.submit(name.value))

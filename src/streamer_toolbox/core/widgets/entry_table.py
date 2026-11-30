@@ -7,7 +7,7 @@ SIDES = ("top", "right", "bottom", "left")
 # a side → the step it is: (columns, rows)
 STEP = {"top": (0, -1), "right": (1, 0), "bottom": (0, 1), "left": (-1, 0)}
 # what a cell holds (moves with it); where it is stays
-CONTENT = ("kind", "text", "file", "address", "style", "emoji_dict", "emoji_size")
+CONTENT = ("kind", "text", "file", "address", "style", "emoji_dict", "emoji_size", "hide_empty")
 PICTURE = "{picture}"  # what the first lists' own "picture" cell showed: a flow can give that value
 # his round 90: a picture or video behind the whole entry and one in front of it (a glass, a frame)
 LAYERS = {"back": "Behind", "front": "In front"}
@@ -44,8 +44,11 @@ class EntryTable:
     emoji dictionary, {"Kappa": a picture's address} (Twitch emotes gives one); `emoji_size` is their height in
     pixels (0: as high as the words).
 
+    `hide_empty` (his 11-30: "remove on empty"): a cell whose text or picture comes out empty for an event
+    isn't drawn at all, so it leaves no gap (a mod icon only mods have).
+
     Plain data, kept in the piece's settings: {"columns", "rows", "cells": [{"col", "row", "cols", "rows",
-    "kind", "text", "file", "address", "style", "emoji_dict", "emoji_size"}], "style": the look of the whole entry, "layers": {"back",
+    "kind", "text", "file", "address", "style", "emoji_dict", "emoji_size", "hide_empty"}], "style": the look of the whole entry, "layers": {"back",
     "front": {"kind", "file", "address", "fit", "opacity"}} (only the ones it has)}."""
 
     def __init__(self, data: dict[str, Any]) -> None:
@@ -74,6 +77,7 @@ class EntryTable:
                 cell.setdefault(key, "")
             cell.setdefault("style", {})
             cell["emoji_size"] = _size(cell.get("emoji_size"))
+            cell["hide_empty"] = cell.get("hide_empty") is True
             if cell.get("kind") == "picture":  # the first event list's own kind: now a picture with that value
                 cell.update(kind="image", address=PICTURE)
             if cell.get("kind") not in CELL_KINDS:
@@ -207,7 +211,8 @@ class EntryTable:
 
     def set_cell(self, number: int, **changes: Any) -> None:
         """kind (CELL_KINDS), text, file, address, emoji_dict (the name of the event's value with the emoji
-        dictionary, "" for none), emoji_size (pixels, 0: as high as the words)."""
+        dictionary, "" for none), emoji_size (pixels, 0: as high as the words),
+        hide_empty (not drawn when it comes out empty)."""
         cell = self.cell(number)
         if "kind" in changes and changes["kind"] not in CELL_KINDS:
             raise ValueError(f"a cell can't hold {changes['kind']!r}")
@@ -216,6 +221,8 @@ class EntryTable:
                 cell[key] = str(changes[key] or "")
         if "emoji_size" in changes:
             cell["emoji_size"] = _size(changes["emoji_size"])
+        if "hide_empty" in changes:
+            cell["hide_empty"] = bool(changes["hide_empty"])
 
     def set_style(self, number: int | None, **style: Any) -> None:
         """CSS of a cell, or (None) of the whole entry; None or "" takes it away."""
@@ -288,7 +295,7 @@ class EntryTable:
 
 def _cell(col: int, row: int, kind: str, text: str) -> dict[str, Any]:
     return {"col": col, "row": row, "cols": 1, "rows": 1, "kind": kind, "text": text, "file": "", "address": "",
-            "style": {}, "emoji_dict": "", "emoji_size": 0}
+            "style": {}, "emoji_dict": "", "emoji_size": 0, "hide_empty": False}
 
 
 def _size(found: Any) -> int:

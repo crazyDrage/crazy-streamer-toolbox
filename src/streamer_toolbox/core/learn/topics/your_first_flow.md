@@ -21,3 +21,5 @@ A **flow** is what the toolbox does when something happens: boxes joined by wire
 
 **Tip:** a new flow you're still trying out can stay switched off (the switch at the top of the editor). Its
 Test run still works.
+
+**Try it yourself:** Learn → Practice → *Roll a dice* walks you through a first flow step by step.

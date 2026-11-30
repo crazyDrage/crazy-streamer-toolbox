@@ -42,14 +42,43 @@ class TestKeepMediaLocally(unittest.IsolatedAsyncioTestCase):
                          Path(out["file"]).parent)
 
     async def test_nothing_to_keep_gives_nothing(self) -> None:
-        self.assertEqual({"address": "", "file": "", "kept": False},
+        self.assertEqual({"address": "", "file": "", "kept": False, "emoji_dict": {}},
                          await self.actions.run("media.keep_locally", url=" "))
         self.assertEqual([], self.web.asked)
 
     async def test_when_it_cant_be_kept_the_web_address_goes_on(self) -> None:
         with self.assertLogs("streamer_toolbox.core.media.boxes.keep_media_locally", "WARNING"):
             out = await self.actions.run("media.keep_locally", url="https://example.com/gone.png")
-        self.assertEqual({"address": "https://example.com/gone.png", "file": "", "kept": False}, out)
+        self.assertEqual({"address": "https://example.com/gone.png", "file": "", "kept": False, "emoji_dict": {}}, out)
+
+    async def test_an_emoji_dictionary_comes_out_with_the_kept_addresses(self) -> None:
+        """His 11-14: "the keep media localy should be a seperate box": the emote boxes only give addresses."""
+        other = "https://example.com/wave.png"
+        self.web.picture(other)
+        out = await self.actions.run("media.keep_locally", emoji_dict={"Kappa": PIC, "kitWave": other}, folder="emotes")
+        self.assertEqual(["Kappa", "kitWave"], list(out["emoji_dict"]))
+        self.assertRegex(out["emoji_dict"]["Kappa"], r"^/toolbox/media/shared/emotes/[0-9a-f]{16}_Kappa\.png$")
+        self.assertRegex(out["emoji_dict"]["kitWave"], r"^/toolbox/media/shared/emotes/[0-9a-f]{16}_kitWave\.png$")
+        self.assertTrue(out["kept"])
+        self.assertEqual("", out["address"])
+        again = await self.actions.run("media.keep_locally", emoji_dict={"Kappa": PIC}, folder="emotes")
+        self.assertEqual(out["emoji_dict"]["Kappa"], again["emoji_dict"]["Kappa"])
+        self.assertEqual(2, len(self.web.asked))  # each downloaded once
+
+    async def test_a_picture_that_cant_be_kept_keeps_its_web_address_the_others_are_kept(self) -> None:
+        gone = "https://example.com/gone.png"
+        with self.assertLogs("streamer_toolbox.core.media.boxes.keep_media_locally", "WARNING"):
+            out = await self.actions.run("media.keep_locally", emoji_dict={"Kappa": PIC, "Gone": gone})
+        self.assertEqual(gone, out["emoji_dict"]["Gone"])
+        self.assertTrue(out["emoji_dict"]["Kappa"].startswith("/toolbox/media/"))
+        self.assertFalse(out["kept"])
+
+    async def test_no_dictionary_and_a_wrong_one(self) -> None:
+        for nothing in (None, "", {}):
+            self.assertEqual({}, (await self.actions.run("media.keep_locally", emoji_dict=nothing))["emoji_dict"])
+        for wrong in ("Kappa", ["Kappa"]):
+            with self.assertRaisesRegex(ValueError, "emoji dictionary"):
+                await self.actions.run("media.keep_locally", emoji_dict=wrong)
 
 
 if __name__ == "__main__":

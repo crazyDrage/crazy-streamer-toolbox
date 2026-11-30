@@ -3,6 +3,7 @@
 | What | Name in the code | AI checked | Works | Understandable | Usable | Last change | Note |
 |---|---|---|---|---|---|---|---|
 | Ad break | `twitch.ad_break` | 2026-10-09 | - | yes | yes | 2026-10-10 |  |
+| Ad break coming soon | `twitch.ad_coming` | 2026-11-25 | - | - | - | 2026-11-25 | His 11-24: Mix It Up warns 5 minutes before; not tried with a real ad |
 | Chat message | `twitch.chat` | 2026-10-09 | yes | yes | yes | 2026-10-10 |  |
 | Chat message deleted | `twitch.chat_deleted` | 2026-10-09 | yes | yes | - | 2026-10-10 |  |
 | Cheer (bits) | `twitch.cheer` | 2026-10-09 | - | yes | yes | 2026-10-10 |  |

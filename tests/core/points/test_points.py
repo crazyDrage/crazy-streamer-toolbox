@@ -70,8 +70,8 @@ class TestPoints(unittest.IsolatedAsyncioTestCase):
     async def test_lurkers_earn_too_when_twitch_lists_them_and_the_stream_is_on(self) -> None:
         live = {"on": True}
 
-        async def viewers() -> list[str]:
-            return ["kit", "lurker"]
+        async def viewers() -> list[tuple[str, str]]:
+            return [("kit", "1"), ("lurker", "2")]
 
         async def is_live() -> bool:
             return live["on"]
@@ -84,7 +84,7 @@ class TestPoints(unittest.IsolatedAsyncioTestCase):
         live["on"] = False  # people sit in an offline chat: no points for that
         self.assertEqual((await earner.pay(), self.store.get("lurker")), (0, 10))
 
-        async def refused() -> list[str]:
+        async def refused() -> list[tuple[str, str]]:
             raise PermissionError("press Connect once")
 
         earner = PointEarner(self.store, PointRules.from_dict({"enabled": True}), viewers=refused)
@@ -95,8 +95,8 @@ class TestPoints(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await off.pay(), 0)
 
     async def test_bots_and_the_streamer_dont_earn(self) -> None:
-        async def viewers() -> list[str]:
-            return ["kit", "nightbot", "dragon", "mybot"]
+        async def viewers() -> list[tuple[str, str]]:
+            return [("kit", ""), ("nightbot", ""), ("dragon", ""), ("mybot", "")]
 
         def earner(**rules) -> PointEarner:
             return PointEarner(self.store, PointRules.from_dict({"enabled": True, "only_live": False, **rules}),

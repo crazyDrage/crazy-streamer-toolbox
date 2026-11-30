@@ -6,7 +6,7 @@ from nicegui import ui
 
 from streamer_toolbox.core.actions.action_description import required_and_optional_params
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
-from streamer_toolbox.core.deck.deck_button import COLORS, GO_TO_PAGE, PAGE_ICON, TEXT_COLOR, DeckButton
+from streamer_toolbox.core.deck.deck_button import AGAIN, COLORS, GO_TO_PAGE, PAGE_ICON, TEXT_COLOR, DeckButton
 from streamer_toolbox.core.deck.deck_images import KINDS, DeckImages
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
 from streamer_toolbox.gui.components.flow_editor.action_picker import ActionPicker
@@ -22,7 +22,8 @@ DELETE = "delete"  # what open() gives when the button was deleted
 class DeckButtonDialog:
     """Edits one Live deck button: what it does (runs a box, picked in the same window as the flow editor's
     Add box, with fixed values for its fields; or shows another page of the deck, like his SAMMI buttons; his
-    round 63), its label, colour, text colour, icon or picture, and page; whether a press asks first, and (a
+    round 63), its label, colour, text colour, icon or picture, and page; whether a press asks first, what a
+    press does while it is still busy (his 11-25), and (a
     flow's button) the output of its flow it follows with its look when on (his 11-18). open() gives (button,
     page name), DELETE, or None (cancelled)."""
 
@@ -48,6 +49,7 @@ class DeckButtonDialog:
             self._fields()
             ui.switch("Ask before it runs (big buttons: end stream, raid)", value=button.confirm,
                       on_change=lambda e: setattr(button, "confirm", e.value))
+            self._again()
             self._state()
             ui.label("Colour").classes("text-sm font-semibold")
             self._colors()
@@ -121,6 +123,7 @@ class DeckButtonDialog:
             self._label.set_value(self._title(action))
         self._what.refresh()
         self._fields.refresh()
+        self._again.refresh()
         self._state.refresh()
 
     def _title(self, action: str) -> str:
@@ -150,13 +153,47 @@ class DeckButtonDialog:
             hint = (known.description if known else "") or ""
             if known and known.default not in (None, ""):
                 hint = f"{hint + ' · ' if hint else ''}empty = {known.default}"
-            elif param["required"]:
-                hint = f"{hint + ' · ' if hint else ''}empty = it asks when pressed"
+            asks = param["required"] and not (known and known.default not in (None, ""))
+            if asks:
+                empty = "sent empty" if name in self._button.no_ask else "it asks when pressed"
+                hint = f"{hint + ' · ' if hint else ''}empty = {empty}"
             ui.input(name.replace("_", " ").capitalize(), value=str(self._button.params.get(name, "")),
                      on_change=lambda e, n=name: self._set_param(n, e.value)) \
                 .props("outlined dense").classes("w-full")
-            if hint:
+            if asks:  # his 11-28: per field, "don't ask" next to what an empty one does
+                with ui.row().classes("items-center gap-2 -mt-3"):
+                    ui.label(hint).classes("text-xs opacity-60")
+                    ui.checkbox("don't ask", value=name in self._button.no_ask,
+                                on_change=lambda e, n=name: self._no_ask(n, e.value)) \
+                        .props("dense size=xs").classes("text-xs")
+            elif hint:
                 ui.label(hint).classes("text-xs opacity-60 -mt-2")
+
+    def _no_ask(self, name: str, on: bool) -> None:
+        names = [n for n in self._button.no_ask if n != name]
+        self._button.no_ask = names + [name] if on else names
+        self._fields.refresh()  # the hint says what an empty field does
+
+    @ui.refreshable_method
+    def _again(self) -> None:
+        """His 11-25: pressed again while busy: run side by side, skip until finished, or skip for some seconds
+        (a scene switch: no double press). Not for a button that shows a page."""
+        button = self._button
+        if not button.action or button.action == GO_TO_PAGE:
+            return
+        with ui.row().classes("w-full items-center no-wrap gap-2"):
+            choice = ui.select(AGAIN, value=button.again, label="Pressed again while busy") \
+                .props("outlined dense").classes("flex-1")
+            seconds = ui.number("Seconds", value=button.again_seconds, min=0.5, step=0.5, format="%g",
+                                on_change=lambda e: setattr(button, "again_seconds", max(0.0, float(e.value or 0)))) \
+                .props("outlined dense").classes("w-28")
+            seconds.set_visibility(button.again == "seconds")
+
+        def picked(value: str) -> None:
+            button.again = value
+            seconds.set_visibility(value == "seconds")
+
+        choice.on_value_change(lambda e: picked(e.value))
 
     @ui.refreshable_method
     def _state(self) -> None:

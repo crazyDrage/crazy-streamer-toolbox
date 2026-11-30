@@ -38,6 +38,9 @@ NOT_IN_NAME = re.compile(r"[^A-Za-z0-9-]+")
 # what is kept: pictures and videos (no SVG: opened on the toolbox's own address it could run code)
 KINDS = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp",
          "image/apng": ".apng", "image/avif": ".avif", "video/webm": ".webm", "video/mp4": ".mp4"}
+# a file on this PC by its ending (Local file to web address): the same kinds
+FILE_KINDS = {".png": ".png", ".jpg": ".jpg", ".jpeg": ".jpg", ".gif": ".gif", ".webp": ".webp",
+              ".apng": ".apng", ".avif": ".avif", ".webm": ".webm", ".mp4": ".mp4"}
 MB = 1024 * 1024
 DAY = 24 * 60 * 60
 USED_EVERY = 60 * 60  # "last used" is written down at most once an hour per file
@@ -59,6 +62,9 @@ class MediaBuffer:
 
     Each folder has the limits the box that last kept something in it gave: the whole folder's size (the
     longest unused go first), one file's size, and how many days a file is good for (0 = while there is room).
+    The days count twice (his 11-20): a file older than that is downloaded again the next time it is kept (a
+    changed picture comes through), and a file nobody asked for in that many days goes. One that is still
+    shown stays: an emote of a kept chat list showed as its word once its download was 30 days old.
     A changed profile picture has another address, so it is a new file; the old one goes when room is needed.
     A box's own folder goes when Save flow leaves the box out or its flow is deleted (`forget`).
 
@@ -85,6 +91,39 @@ class MediaBuffer:
         """box: (flow name, box id) of the box that keeps it; None on Live / the API."""
         url = str(url or "").strip()
         _check_url(url)
+        key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:CODE]
+
+        async def fetch(place: str) -> Path:
+            return await self._download(place, url, key, _name_part(name), int(file_mb * MB))
+
+        return await self._keep(url, key, fetch, folder, max_mb, file_mb, days, box)
+
+    async def keep_file(self, path: str, folder: str = "", max_mb: float = 500, file_mb: float = 20,
+                        name: str = "", box: tuple[str, str] | None = None) -> Kept:
+        """A picture or video on this PC, copied in so overlays can load it from the toolbox (his 11-30: "local
+        file to web address", e.g. a mod icon for Send chat). Only pictures and videos, by their ending. The
+        same file as it is now is copied once; once it changes (size or time), it is copied again."""
+        source = _check_file(path)
+        try:
+            found = await asyncio.to_thread(source.stat)
+        except OSError:
+            raise ValueError(f"there is no file {str(source)[:200]}") from None
+        if not source.is_file():
+            raise ValueError(f"{str(source)[:200]} is a folder, not a file")
+        key = hashlib.sha256(f"{source}|{found.st_size}|{found.st_mtime_ns}".encode("utf-8")).hexdigest()[:CODE]
+        most = int(file_mb * MB)
+
+        async def copy(place: str) -> Path:
+            if found.st_size > most:
+                raise ValueError(f"bigger than {most / MB:g} MB")
+            data = await asyncio.to_thread(source.read_bytes)
+            return self._write(place, key, _name_part(name), FILE_KINDS[source.suffix.casefold()], data)
+
+        return await self._keep(source.as_uri(), key, copy, folder, max_mb, file_mb, 0, box)
+
+    async def _keep(self, url: str, key: str, fetch: Callable[[str], Awaitable[Path]], folder: str, max_mb: float,
+                    file_mb: float, days: float, box: tuple[str, str] | None) -> Kept:
+        """Where a file is kept and its index: `fetch(place)` puts it there when there is no good one yet."""
         folder = _check_folder(folder) if str(folder or "").strip() else ""
         if box is not None:
             box = _check_box(*box)
@@ -94,7 +133,6 @@ class MediaBuffer:
         if box is not None:
             with self._files:
                 self._map(box, folder)
-        key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:CODE]
         # one lock per file (the same picture asked twice at once is one download) and one per folder around its
         # index: pictures kept at the same time (a message's emotes) each read and write the index whole, so
         # without it one's entry was written over by the other's (his 11-16: "only one emote at the time")
@@ -103,7 +141,7 @@ class MediaBuffer:
                 with self._files:
                     found = self._good(place, self._index(place), key, days)
             if found is None:
-                found = await self._download(place, url, key, _name_part(name), int(file_mb * MB))
+                found = await fetch(place)
                 entry = {"url": url, "fetched": self._clock(), "used": self._clock(), "size": found.stat().st_size}
             else:
                 entry = None
@@ -177,7 +215,7 @@ class MediaBuffer:
         if entry is None or not path.is_file():
             return None
         days = float(index.get("limits", {}).get("days", 0) or 0)
-        if days and self._clock() - float(entry.get("fetched", 0)) >= days * DAY:
+        if days and self._clock() - _last_use(entry) >= days * DAY:
             return None
         if self._clock() - float(entry.get("used", 0)) >= USED_EVERY:
             entry["used"] = self._clock()
@@ -213,10 +251,14 @@ class MediaBuffer:
                     data += chunk
                     if len(data) > most:
                         raise ValueError(f"bigger than {most / MB:g} MB")
+        return self._write(place, key, name, ending, bytes(data))
+
+    def _write(self, place: str, key: str, name: str, ending: str, data: bytes) -> Path:
+        """The file in its folder as <code>[_<name>]<ending>; an older one with the same code goes."""
         path = self._folder / place / f"{key}{'_' + name if name else ''}{ending}"
         path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_suffix(path.suffix + ".part")
-        part.write_bytes(bytes(data))
+        part.write_bytes(data)
         part.replace(path)
         for other in [*path.parent.glob(f"{key}.*"), *path.parent.glob(f"{key}_*")]:  # an old name or kind
             if other != path and other.suffix != ".part":
@@ -247,7 +289,7 @@ class MediaBuffer:
         for name in list(files):
             if not (self._folder / place / name).is_file():
                 del files[name]
-            elif days and name != keeping and self._clock() - float(files[name].get("fetched", 0)) >= days * DAY:
+            elif days and name != keeping and self._clock() - _last_use(files[name]) >= days * DAY:
                 self._drop(place, index, name)
         total = sum(int(entry.get("size", 0)) for entry in files.values())
         for name in sorted(files, key=lambda n: float(files[n].get("used", 0))):
@@ -303,6 +345,11 @@ class MediaBuffer:
         write_whole(self._folder / BOXES, json.dumps(mapped, ensure_ascii=False, indent=1))
 
 
+def _last_use(entry: dict[str, Any]) -> float:
+    """When the file was last kept or asked for ("used" is written at most once an hour)."""
+    return max(float(entry.get("used", 0) or 0), float(entry.get("fetched", 0) or 0))
+
+
 def _own(box: tuple[str, str]) -> str:
     return f"{BOX_PLACE}/{box[0]}/{box[1]}"
 
@@ -323,6 +370,20 @@ def _check_folder(folder: str) -> str:
     if not FOLDER.fullmatch(folder):
         raise ValueError(f"the folder name {folder!r} may only have letters, digits, _ and - (40 at most)")
     return folder
+
+
+def _check_file(path: str) -> Path:
+    """A picture or video on this PC, by its ending (quotes from Windows' "Copy as path" are left out)."""
+    text = str(path or "").strip().strip('"').strip()
+    if not text:
+        raise ValueError("which file? (it is empty)")
+    source = Path(text).expanduser()
+    if not source.is_absolute():
+        raise ValueError(f"the file needs its whole path, e.g. C:\\Pictures\\mod.png, not {text[:80]!r}")
+    if source.suffix.casefold() not in FILE_KINDS:
+        raise ValueError(f"only pictures and videos are given an address ({', '.join(sorted(FILE_KINDS))}), "
+                         f"not {source.name[:80]!r}")
+    return source
 
 
 def _check_url(url: str) -> None:

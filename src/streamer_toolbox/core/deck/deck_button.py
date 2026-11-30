@@ -6,6 +6,10 @@ COLORS = ("#6d5dfc", "#1e88e5", "#00897b", "#43a047", "#f9a825", "#ef6c00", "#e5
 TEXT_COLOR = "#ffffff"
 GO_TO_PAGE = "deck.page"  # a button that shows another page of the deck (params: page); not an action
 PAGE_ICON = "arrow_forward"
+# what a press does while the button is still busy (his 11-25); "seconds": again_seconds after a press that ran
+AGAIN = {"alongside": "Run every press (side by side)", "finish": "Skip presses until it is finished",
+         "seconds": "Skip presses for a few seconds"}
+AGAIN_SECONDS = 3.0
 
 
 @dataclass
@@ -18,7 +22,9 @@ class DeckButton:
 
     State (his 11-18): `state` names an output of its flow (`active`); while that output's latest value means on
     (DeckStates), the button shows its on look: on_label / on_color / on_icon / on_text_color, each empty = the
-    normal one. confirm: a press asks first (end stream, raid)."""
+    normal one. confirm: a press asks first (end stream, raid). again: a press while it is busy (AGAIN, his
+    11-25; DeckPresses keeps track). no_ask (his 11-28, "don't ask" per field): the fields that go along
+    empty when left empty, instead of the press asking for them (a field without a default)."""
 
     label: str
     action: str
@@ -38,6 +44,9 @@ class DeckButton:
     on_color: str = ""
     on_icon: str = ""
     on_text_color: str = ""
+    again: str = "alongside"
+    again_seconds: float = AGAIN_SECONDS
+    no_ask: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "DeckButton":
@@ -47,11 +56,15 @@ class DeckButton:
                    str(data.get("text_color") or TEXT_COLOR), str(data.get("image") or ""),
                    bool(data.get("fill", False)), bool(data.get("confirm", False)), str(data.get("state") or ""),
                    str(data.get("on_label") or ""), str(data.get("on_color") or ""), str(data.get("on_icon") or ""),
-                   str(data.get("on_text_color") or ""))
+                   str(data.get("on_text_color") or ""),
+                   str(data.get("again")) if data.get("again") in AGAIN else "alongside",
+                   max(0.0, float(data.get("again_seconds", AGAIN_SECONDS))),
+                   [str(n) for n in data.get("no_ask") or []])
 
     def to_dict(self) -> dict[str, Any]:
         return {"label": self.label, "action": self.action, "params": self.params, "color": self.color,
                 "icon": self.icon, "x": self.x, "y": self.y, "w": self.w, "h": self.h,
                 "text_color": self.text_color, "image": self.image, "fill": self.fill, "confirm": self.confirm,
                 "state": self.state, "on_label": self.on_label, "on_color": self.on_color, "on_icon": self.on_icon,
-                "on_text_color": self.on_text_color}
+                "on_text_color": self.on_text_color, "again": self.again, "again_seconds": self.again_seconds,
+                "no_ask": self.no_ask}

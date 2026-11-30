@@ -86,6 +86,40 @@ class FlowLibrary:
             self.move(flow.name, new)
         self.folder_settings.renamed(old, new)
 
+    def in_order(self, flows: list[Flow]) -> list[Flow]:
+        """Flows of one folder in the order they are listed: A-Z until he pasted one in (FlowFolders)."""
+        if not flows:
+            return []
+        by_name = {flow.name: flow for flow in flows}
+        return [by_name[name] for name in self.folder_settings.in_order(flows[0].folder, list(by_name))]
+
+    def duplicate(self, flow: Flow) -> Flow:
+        """A copy next to it, without its triggers (so a redeem doesn't start both)."""
+        made = self._copy_into(flow, flow.folder)
+        if self.folder_settings.has_order(flow.folder):
+            self._place(made.name, flow.name, below=True)
+        return made
+
+    def paste_above(self, copied: Flow, above: str) -> Flow:
+        """A new flow from what was copied, right above the flow `above`, in its folder (his 11-23)."""
+        made = self._copy_into(copied, self._flows[above].folder)
+        self._place(made.name, above)
+        return made
+
+    def _copy_into(self, flow: Flow, folder: str) -> Flow:
+        label, number = f"{flow.label} copy", 2
+        labels = {f.label.casefold() for f in self._flows.values()}
+        while label.casefold() in labels:
+            label, number = f"{flow.label} copy {number}", number + 1
+        made = replace(flow.without_triggers(), name=self.free_name(label), label=label, folder=folder)
+        self.save(made)
+        return made
+
+    def _place(self, name: str, beside: str, below: bool = False) -> None:
+        folder = self._flows[beside].folder
+        names = [f.name for f in self.all() if f.folder == folder]
+        self.folder_settings.place(folder, name, beside, names, below)
+
     def hidden(self, flow: Flow) -> bool:
         """Left out of the Flows page's list: hidden itself, or in a hidden folder."""
         return flow.hidden or self.folder_settings.hidden(flow.folder)
@@ -114,11 +148,13 @@ class FlowLibrary:
         if before is not None:
             self._gone(flow.name, {n.id for n in before.nodes} - {n.id for n in flow.nodes})
         if old_name and old_name != flow.name:
+            self.folder_settings.flow_renamed(old_name, flow.name)
             self.delete(old_name)
         self._register(flow)
-        self._stamps.update({flow.name: s for n, s in self._store.stamps().items() if n == flow.name})
+        self._stamps.update({n: s for n, s in self._store.stamps().items() if n == flow.name})
 
     def delete(self, name: str) -> None:
+        self.folder_settings.flow_gone(name)
         self._store.delete(name)
         self._stamps.pop(name, None)
         flow = self._flows.pop(name, None)

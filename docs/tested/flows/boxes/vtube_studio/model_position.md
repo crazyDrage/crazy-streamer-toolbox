@@ -2,8 +2,8 @@
 
 | What | Name in the code | AI checked | Works | Understandable | Usable | Last change | Note |
 |---|---|---|---|---|---|---|---|
-| Get model position | `vts.get_model_position` | - | - | - | - | - |  |
-| Move model | `vts.move_model` | - | - | - | - | - |  |
+| Get model position | `vts.get_model_position` | - | yes | yes | yes | 2026-11-28 | his 2026-11-28: works, understandable, usable in flow "VTube Studio - default - model position: save/load" |
+| Move model | `vts.move_model` | - | yes | yes | yes | 2026-11-28 | his 2026-11-28: works, understandable, usable in flow "VTube Studio - default - model position: save/load" |
 | Move model by (from where it is) | `vts.move_model_by` | - | - | - | - | - |  |
 | Move model to position | `vts.move_model_to` | - | - | - | - | - |  |
 | Move model to saved position | `vts.move_to_position` | - | - | - | - | - |  |

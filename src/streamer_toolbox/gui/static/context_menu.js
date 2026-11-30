@@ -46,9 +46,22 @@
       window.removeEventListener(name, tbMenuAway, true));
   };
 
-  // a new browser window (not a tab) the size of this one
-  window.tbNewWindow = function (url) {
-    window.open(url, "_blank", `popup,width=${window.outerWidth},height=${window.outerHeight}`);
+  // a new window (not a tab) the size of this one. In the toolbox window (no address bar) a page of the
+  // toolbox opens as one more toolbox window (his round 96: a browser window opened, "with adress bar and
+  // everything"); the toolbox starts it (POST /toolbox/window). Elsewhere, or when it can't: the browser's popup
+  window.tbNewWindow = async function (url) {
+    const width = window.outerWidth, height = window.outerHeight;
+    // an app window (Edge's --app) says "standalone"; its locationbar.visible is true all the same (tried)
+    if (matchMedia("(display-mode: standalone)").matches && url.startsWith(location.origin + "/")) {
+      try {
+        const answer = await fetch("/toolbox/window", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: url.slice(location.origin.length), width, height }),
+        });
+        if (answer.ok && (await answer.json()).opened) return;
+      } catch (e) { /* the browser's popup instead */ }
+    }
+    window.open(url, "_blank", `popup,width=${width},height=${height}`);
   };
 
   // the middle mouse button on a link: the same window as "Open link in new window", not the browser's own

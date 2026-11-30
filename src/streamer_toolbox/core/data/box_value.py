@@ -26,8 +26,9 @@ def to_bool(value: Any) -> bool:
     return bool(value)
 
 
-def same(a: Any, b: Any) -> bool:
-    """Equal the way the If box sees it: numbers by value ("3" is 3), text without caring about upper/lower case."""
+def same(a: Any, b: Any, ignore_case: bool = True) -> bool:
+    """Equal the way the If box sees it: numbers by value ("3" is 3), text without caring about upper/lower case
+    (with ignore_case off it must match: the Switch box's Ignore case, his 11-30)."""
     if isinstance(a, (dict, list)) or isinstance(b, (dict, list)):
         return a == b
     x, y = _whole(a), _whole(b)
@@ -35,7 +36,7 @@ def same(a: Any, b: Any) -> bool:
         x, y = to_number(a), to_number(b)
     if x is not None and y is not None:
         return x == y
-    return str(a).casefold() == str(b).casefold()
+    return str(a).casefold() == str(b).casefold() if ignore_case else str(a) == str(b)
 
 
 def _whole(value: Any) -> int | None:

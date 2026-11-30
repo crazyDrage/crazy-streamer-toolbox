@@ -17,6 +17,9 @@ class AccountsPanel:
     def build(self) -> None:
         ui.separator()
         ui.label("Accounts").classes("font-semibold")
+        # windows are made in here, not in the list: it is drawn again when an account's state changes (a
+        # dropped line, a login that stopped working), and a window made inside it would close (his 11-25)
+        self._windows = ui.element("div")
         self._list()
         with ui.expansion("Add account", icon="person_add").classes("w-full"):
             self._adder.build(self._list.refresh)
@@ -80,7 +83,7 @@ class AccountsPanel:
 
     async def _remove(self, name: str) -> None:
         main = name == self._holder.main_account()
-        with ui.dialog() as dialog, ui.card().classes("w-[30rem] max-w-full gap-3"):
+        with self._windows, ui.dialog() as dialog, ui.card().classes("w-[30rem] max-w-full gap-3"):
             ui.label(f"Remove {name}?").classes("text-lg font-semibold")
             ui.label(f"This deletes the toolbox's login of {name} ({self._holder.where_kept(name)}). The account "
                      f"on {self._holder.title} stays as it is; you can add it again later.").classes("text-sm")

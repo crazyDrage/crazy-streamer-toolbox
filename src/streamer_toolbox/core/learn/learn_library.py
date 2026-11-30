@@ -6,8 +6,9 @@ from pathlib import Path
 from streamer_toolbox.core.learn.learn_topic import LearnTopic
 
 HEAD = "+++"  # a page starts with its settings between two such lines: title, section, order (TOML)
-SECTIONS = ("First steps", "Examples")  # in this order; a section not named here comes after them, A-Z
+SECTIONS = ("First steps", "Practice", "Examples")  # in this order; a section not named here comes after them, A-Z
 TOPICS = Path(__file__).parent / "topics"  # the toolbox's own pages
+LEARN_IMAGES_URL = "/learn-images"  # TOPICS / images: a page shows one as ![what](/learn-images/x.png)
 
 log = logging.getLogger(__name__)
 
@@ -57,4 +58,4 @@ class LearnLibrary:
         flows = file.with_name(f"{file.stem}.flows.toml")
         return LearnTopic(file.stem, str(head.get("title", file.stem.replace("_", " ").capitalize())),
                           str(head.get("section", "More")), text.strip(), int(head.get("order", 0)),
-                          flows if flows.is_file() else None)
+                          flows if flows.is_file() else None, str(head.get("practice", "")))

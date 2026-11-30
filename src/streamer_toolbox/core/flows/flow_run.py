@@ -18,6 +18,7 @@ class FlowRun:
         self.error: Exception | None = None
         self.count = 0
         self.arrivals: dict[str, int] = {}  # box id → wires arrived so far (Wait for all)
+        self.first_in: set[str] = set()  # Wait for any boxes a wire already went through (this round)
         self.values: dict[str, Any] = {}  # box id → its latest result in this run (data wires read it)
         self.pulling: set[str] = set()  # boxes running because a data wire needs them (catches a loop)
         self.outputs: dict[str, Any] = {}  # what its Flow output boxes gave, by name

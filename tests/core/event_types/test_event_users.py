@@ -6,6 +6,7 @@ from pathlib import Path
 
 import httpx
 
+from streamer_toolbox.connections.twitch.boxes.bttv_emote_list import BttvEmoteList
 from streamer_toolbox.connections.twitch.boxes.bttv_emotes import BttvEmotes
 from streamer_toolbox.connections.twitch.boxes.twitch_emotes import EMOTE_PICTURE, TwitchEmotes
 from streamer_toolbox.connections.twitch.boxes.twitch_profile_picture import TwitchProfilePicture
@@ -33,7 +34,6 @@ from streamer_toolbox.core.media.media_actions import MediaActions
 from streamer_toolbox.core.media.media_buffer import MediaBuffer
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.core.widgets.emote_lookup import EmoteLookup
-from streamer_toolbox.core.widgets.kept_answers import KeptAnswers
 from streamer_toolbox.core.widgets.widget import Widget
 from streamer_toolbox.core.widgets.widget_hub import WidgetHub
 from streamer_toolbox.core.widgets.widget_store import WidgetStore
@@ -151,9 +151,10 @@ class TestEventUsers(unittest.IsolatedAsyncioTestCase):
         web.picture(EMOTE_PICTURE.format(id="25", theme="dark"))
         buffer = MediaBuffer(Path(self._dir.name) / "media", web.transport, resolve=web.resolve)
         MediaActions(buffer).add_to(self.actions)
-        self.actions.add_box(TwitchEmotes(buffer), "twitch")
+        self.actions.add_box(TwitchEmotes(), "twitch")
         no_bttv = EmoteLookup(httpx.MockTransport(lambda request: httpx.Response(404)))  # never the real one
-        self.actions.add_box(BttvEmotes(no_bttv, KeptAnswers(), lambda: "11", buffer), "twitch")
+        self.actions.add_box(BttvEmoteList(no_bttv, lambda: "11"), "twitch")
+        self.actions.add_box(BttvEmotes(), "twitch")
         ObjectActions().add_to(self.actions)
         RememberedActions(RememberedValues(Path(self._dir.name) / "remembered.json")).add_to(self.actions)
         TextActions().add_to(self.actions)
@@ -170,7 +171,7 @@ class TestEventUsers(unittest.IsolatedAsyncioTestCase):
                          r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n4/[0-9a-f]{16}_kit\.png$")
         # the emotes as an emoji dictionary, their pictures kept on this PC too (his "we save bandwidth")
         self.assertEqual(["Kappa"], list(told["emoji_dict"]))
-        self.assertRegex(told["emoji_dict"]["Kappa"], r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n6/")
+        self.assertRegex(told["emoji_dict"]["Kappa"], r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n10/")
         await self._event("twitch.chat", {"user": "Kit", "user_login": "kit", "message": "again", "user_id": "11",
                                           "platform": "twitch"})
         self.assertEqual(picture, _next_event(page)["event"]["picture"])  # remembered: Twitch isn't asked again

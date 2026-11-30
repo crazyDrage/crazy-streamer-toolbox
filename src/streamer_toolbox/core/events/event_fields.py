@@ -35,6 +35,7 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     "twitch.online": ("type", "title", "category", "platform"),
     "twitch.offline": ("title", "category", "platform"),
     "twitch.ad_break": ("seconds", "automatic", "platform"),
+    "twitch.ad_coming": ("minutes", "minutes_left", "seconds_left", "length", "platform"),
     # a viewer spent bits on a Power-up; kind = message_effect, celebration or gigantify_an_emote; emote =
     # the emote's name where the Power-up has one
     "twitch.power_up": ("user", "user_login", "user_id", "bits", "kind", "message", "emote", "role", "platform"),
@@ -84,6 +85,14 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     "streamsocket.event": ("event", "event_id", "bits", "user", "user_id", "categories", "test", "role", "platform"),
     # T.I.T.S.: something hit the model (item = what was thrown; x, y, z = the direction it flew, each -1 to 1),
     # a trigger started / ended
+    # a connection got connected or lost (ConnectionWatcher): connection = its id (warudo, obs, ...), title = its
+    # tab's name, status = connected / disconnected
+    "connection.status": ("connection", "title", "status"),
+    # Warudo sent something (its plugin "Send Websocket"): type = the word in its address, text = as it came
+    # (no value read as JSON: his 11-22, JSON text to value does that in the flow)
+    "warudo.message": ("type", "text"),
+    # VNyan sent something (its "WebSocket Message" node): the same values as Warudo's
+    "vnyan.message": ("type", "text"),
     "tits.hit": ("item", "item_id", "trigger", "trigger_id", "strength", "x", "y", "z"),
     "tits.trigger_started": ("trigger", "trigger_id"),
     "tits.trigger_ended": ("trigger", "trigger_id"),

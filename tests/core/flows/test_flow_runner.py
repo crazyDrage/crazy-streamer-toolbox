@@ -297,6 +297,40 @@ class TestFlowRunner(unittest.IsolatedAsyncioTestCase):
         await self.runner.run(Flow("f", "F", nodes, wires))
         self.assertEqual(self.calls, [{"n": "b"}, {"slow": "a"}, {"n": "after all"}])
 
+    async def test_wait_for_any_goes_on_once_at_the_first_wire(self) -> None:
+        nodes = (FlowNode("a", "a.slow", {"label": "a"}), FlowNode("b", "a.record", {"n": "b"}),
+                 FlowNode("any", "logic.wait_for_any"), FlowNode("next", "a.record", {"n": "after any"}))
+        wires = (FlowWire("start", "out", "a"), FlowWire("start", "out", "b"), FlowWire("a", "done", "any"),
+                 FlowWire("b", "done", "any"), FlowWire("any", "done", "next"))
+        await self.runner.run(Flow("f", "F", nodes, wires))
+        self.assertEqual(self.calls, [{"n": "b"}, {"n": "after any"}, {"slow": "a"}])
+
+    async def test_wait_for_any_takes_either_side_so_wait_for_all_is_reached(self) -> None:
+        """His start softwares: each program's 'connected' and 'timed out' into a Wait for any, those into Wait for
+        all. One program timing out doesn't stop the flow any more."""
+        async def connected(up: bool) -> bool:
+            return up
+
+        self.actions.add("a.connected", connected, ports=("connected", "timed_out"))
+        nodes = (FlowNode("up", "a.connected", {"up": True}), FlowNode("late", "a.connected", {"up": False}),
+                 FlowNode("any1", "logic.wait_for_any"), FlowNode("any2", "logic.wait_for_any"),
+                 FlowNode("all", "logic.wait_for_all"), FlowNode("next", "a.record", {"n": "end"}))
+        wires = (FlowWire("start", "out", "up"), FlowWire("start", "out", "late"),
+                 FlowWire("up", "connected", "any1"), FlowWire("up", "timed_out", "any1"),
+                 FlowWire("late", "connected", "any2"), FlowWire("late", "timed_out", "any2"),
+                 FlowWire("any1", "done", "all"), FlowWire("any2", "done", "all"), FlowWire("all", "done", "next"))
+        await self.runner.run(Flow("f", "F", nodes, wires))
+        self.assertEqual(self.calls, [{"n": "end"}])
+
+    async def test_wait_for_any_lets_one_through_in_every_round_of_a_loop(self) -> None:
+        nodes = (FlowNode("r", "logic.repeat", {"times": 3}), FlowNode("a", "a.record", {"n": "a"}),
+                 FlowNode("b", "a.record", {"n": "b"}), FlowNode("any", "logic.wait_for_any"),
+                 FlowNode("next", "a.record", {"n": "after any"}))
+        wires = (FlowWire("start", "out", "r"), FlowWire("r", "each", "a"), FlowWire("r", "each", "b"),
+                 FlowWire("a", "done", "any"), FlowWire("b", "done", "any"), FlowWire("any", "done", "next"))
+        await self.runner.run(Flow("f", "F", nodes, wires))
+        self.assertEqual(self.calls.count({"n": "after any"}), 3)
+
     async def test_a_wire_loop_is_stopped(self) -> None:
         nodes = (FlowNode("a", "a.record", {"n": 1}),)
         wires = (FlowWire("start", "out", "a"), FlowWire("a", "done", "a"))

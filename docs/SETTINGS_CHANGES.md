@@ -28,9 +28,71 @@ Small additions that an older toolbox simply ignores (a new key with a default, 
 need a step; they are listed under "Without a step" in their version's entry.
 
 
-## After version 7, not released yet (no new number)
+## Version 10 (2026-11-30, in v0.6.0)
+
+Step: `RoleIconUpgrade` (`core/upgrades/role_icon_upgrade.py`). His "I did edit `Event: chat · Twitch` and the
+event after. Update the default twitch events for it."
+
+- The chat event type that came with the toolbox gets the value `role_icon` (a picture's address for the
+  chatter's role), at the end. One he made himself, or one that has it already, stays.
+- `Event: chat · Twitch` as the toolbox made it (versions 6 to 9) and nobody changed is made new (its name and on/off
+  stay): Switch on the role (broadcaster, mod, vip, sub, viewer, else none), a `Static file` box per role (None to
+  start with: pick a file of the static folder), Choose → Send chat's `role_icon`. A Twitch flow changed by hand
+  stays as it is, and the main `Event: chat` is never touched by this step.
 
 Without a step:
+- New folder `static/` (Settings → Static files), served at `/toolbox/static/<file>`; made at start. The repo and
+  every download have it (`config/static/.gitkeep`).
+- New folder `practices/`: a flow's practice plan (`practice_of_<flow>.practice.toml`), made when a practice is
+  first opened or recorded. An older toolbox ignores it.
+- Switch's `ignore_case` (on when missing: as before), an event list cell's `hide_empty` (off when missing), the
+  boxes Static file and Local file to web address: an older toolbox doesn't know the boxes (they fail as unknown
+  boxes) and ignores the fields.
+
+
+## Version 9 (2026-11-23, in v0.6.0)
+
+Step: `EmoteBoxesUpgrade` (`core/upgrades/emote_boxes_upgrade.py`). His "the keep media localy should be a seperate
+box" (11-14) and "We shoudl seperate the chache for twitch and BetterTTV emotes" (11-23).
+
+- `Twitch emotes` and `BetterTTV emotes` lose Keep on this PC and Folder. A `Keep media locally` box after each keeps
+  the pictures in the same folder (`twitch_emotes`, `bttv_emotes`; 100 MB, 5 MB a file, 30 days), so nothing is
+  downloaded again. What read their dictionary reads the Keep box's.
+- `BetterTTV emotes` no longer asks BetterTTV. `Remembered value` (6 hours) and the new box `BetterTTV emote list`
+  come in front of it. One that no run wire reaches, or that is off or frozen, gets a note instead.
+- `cache/bttv_emotes.json` is no longer read; it stays on disk. Imported older flows get the same change.
+
+
+## Version 8 (2026-11-22, in v0.6.0)
+
+Step: `BuildObjectUpgrade` (`core/upgrades/build_object_upgrade.py`). His "Build object box needs an update. it
+should look more like the Input box, and adding variables. remove the start input, because we have a combine
+object box".
+
+| Before (version 7) | After (version 8) |
+|---|---|
+| Build object (`object.build`) with `name_1` / `value_1` ... `name_5` / `value_5` | one line per name, `{name = value}` (+ Add value); empty names left out, a later pair with the same name wins (as before) |
+| Build object's `start` (an object to add the pairs to) | gone: a Join objects box (`first` = that object, `second` = Build object) after it, and what read Build object's result reads Join objects' |
+
+Without a step:
+- New file `secrets/warudo_in_key.txt` (in the vault like every secret): the key in the address Warudo's
+  plugin connects to (Connections → Warudo → Warudo → toolbox). Made at the first Copy address. Missing: no
+  line is let in until it is made. An older toolbox ignores it (it has no such address).
+- New file `secrets/vnyan_in_key.txt`: the same for VNyan's WebSocket Message node (Connections → VNyan →
+  VNyan → toolbox). An older toolbox ignores it.
+- VNyan's default address is now `ws://127.0.0.1:8000/vnyan` (was localhost; VNyan's own client turns localhost
+  into ::1, 11-22). Only a default: an address someone saved stays.
+- `[vnyan]` `api` is no longer read (the box Send API message to VNyan went, his 11-22 "outdated now"; Send data
+  to VNyan does it over the websocket). A saved one stays in the file and is ignored. A flow that still has the
+  box `vnyan.api_message` shows it as a box that no longer exists.
+- New file `inbox_types.json`: `{"warudo": ["camera", "default"]}`, the types that connected in once (a
+  trigger's type list, the tab's list; Remove takes one out). Missing or broken: none yet, they come back
+  as they connect. An older toolbox ignores it.
+- New file `alert_backup.log` next to `alert_backup.json` ("Keep alerts through a restart" on): one line per
+  change of the alert line since the picture in `alert_backup.json` (`{"add": alert}`, `{"next": 1}`,
+  `{"clear": 1}`, each with its `number`; next / clear carry `sent` and `files`). `alert_backup.json` gets
+  `number` (the last change it holds). Missing log or number: the picture alone, as before. An older toolbox
+  reads only the picture, so after going back it misses the changes in the log (the last few alerts).
 - `live_deck.json`: a button may have `confirm` (asks before it runs), `state` (the output of its flow it follows)
   and `on_label` / `on_color` / `on_icon` / `on_text_color` (its look while that output means on). Missing: false /
   empty. An older toolbox ignores them (the button just runs and looks the same).

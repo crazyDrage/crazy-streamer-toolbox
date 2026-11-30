@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -238,6 +238,17 @@ class FlowDraft:
         self.wires = [w for w in self.wires if w not in node.frozen.bridged]
         self.wires += [w for w in node.frozen.wires if w.source in ids and w.target in ids and w not in self.wires]
         node.frozen = None
+
+    def remove_fields(self, node_id: str, keep: Collection[str]) -> list[str]:
+        """Takes the box's fields that aren't in keep off it, with what is wired into them; returns their names.
+        A box that runs another flow, when that flow lost an input (his 11-28: the old field confused him)."""
+        node = self.node(node_id)
+        if node is None:
+            return []
+        gone = [k for k in node.params if k not in keep]
+        for key in gone:
+            del node.params[key]
+        return gone
 
     def take_off_run_wires(self, node_id: str) -> None:
         """A box that only gives values sat in the run chain (a flow from before it was one): the boxes before it

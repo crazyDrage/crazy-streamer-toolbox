@@ -63,6 +63,7 @@ class Box(ABC):
     live_hints: dict[str, HintProvider] = {}                 # a hint worked out from the box's values
     variable_fields: tuple[str, ...] = ()                    # fields that hold a variable's name
     capture: str = ""                                        # an action that saves the program's state
+    copies: str = ""                                         # "action:Button text": a button copies its text
 
     # its dots
     outputs: dict[str, str] = {}                             # the keys its result always has: data dots
@@ -79,6 +80,7 @@ class Box(ABC):
     lines_from: str = ""                                     # "action:Button text": a button adds those lines
     data_only: bool = False                                  # no run dots: runs when a wired field needs it
     join: bool = False                                       # runs once every run wire into it arrived
+    first_only: bool = False                                 # runs for the first run wire only (Wait for any)
     freeze: bool | None = False                              # None: it can't be frozen (it gives no answer)
 
     # what it does to its flow

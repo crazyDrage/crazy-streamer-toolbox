@@ -29,7 +29,7 @@ class TestPackager(unittest.TestCase):
     def test_only_the_code_the_example_settings_and_the_user_docs_go_in(self) -> None:
         copied = ListedPackager(self.repo, self.out)._files(self.out)
         files = sorted(p.relative_to(self.out).as_posix() for p in self.out.rglob("*") if p.is_file())
-        self.assertEqual(files, ["README.md", "config/toolbox.example.toml", "docs/WIDGETS.md", "docs/ai/rules.md",
+        self.assertEqual(files, ["README.md", "config/static/.gitkeep", "config/toolbox.example.toml", "docs/WIDGETS.md", "docs/ai/rules.md",
                                  "plugins/hello/main.py", "requirements.txt", "src/streamer_toolbox/__main__.py"])
         self.assertEqual(copied, len(files))
         self.assertEqual((self.out / "README.md").read_text(encoding="utf-8"), "docs/USER_GUIDE.md")  # the guide
