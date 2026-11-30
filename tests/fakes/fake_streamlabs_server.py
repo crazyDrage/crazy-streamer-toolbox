@@ -31,7 +31,11 @@ class FakeStreamlabsServer:
 
     async def __aexit__(self, *exc: Any) -> None:
         self._server.close()
-        await self._server.wait_closed()
+        try:  # a client that went away mid-goodbye must not keep the test waiting (CI hung once, 2026-11-30)
+            await asyncio.wait_for(self._server.wait_closed(), 5)
+        except asyncio.TimeoutError:
+            for client in list(self._clients):
+                client.transport.abort()
 
     async def event(self, payload: dict[str, Any], name: str = "event") -> None:
         await self._clients[-1].send("42" + json.dumps([name, payload]))

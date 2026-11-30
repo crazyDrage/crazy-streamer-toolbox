@@ -43,19 +43,19 @@ class StreamlabsSocket:
                 await self._listen(socket, interval, patience)
             except asyncio.CancelledError:
                 if socket is not None:
-                    await socket.close()
+                    await _close(socket)
                 raise
             except PermissionError as e:
                 self._on_state(str(e))
                 if socket is not None:
-                    await socket.close()
+                    await _close(socket)
                 return
             except Exception as e:
                 reason = str(e).replace(self._token, "<token>") or type(e).__name__
                 log.warning("Streamlabs: %s; connecting again in %.0f s", reason, delay)
                 self._on_state(f"not listening ({reason}); trying again in {delay:.0f} s")
                 if socket is not None:
-                    await socket.close()
+                    await _close(socket)
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 60)
 
@@ -114,3 +114,12 @@ class StreamlabsSocket:
             await self._on_event(payload)
         except Exception:
             log.exception("Streamlabs: an event could not be handled")
+
+
+async def _close(socket: Any) -> None:
+    """Closes the line, but never waits more than 5 s for Streamlabs' goodbye: a line that went quiet may not
+    answer it (a CI run once hung after "no answer to our ping", 2026-11-30)."""
+    try:
+        await asyncio.wait_for(socket.close(), 5)
+    except (asyncio.TimeoutError, OSError):
+        pass
