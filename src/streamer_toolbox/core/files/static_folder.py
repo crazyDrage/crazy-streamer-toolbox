@@ -48,7 +48,8 @@ class StaticFolder:
 
     def add(self, name: str, data: bytes) -> str:
         """An uploaded file, kept under its name (a file with that name is replaced). Gives its path inside."""
-        clean = NOT_IN_NAME.sub("_", Path(str(name or "")).name).strip(" .")
+        # only the name, after a / or a \ on every system (Linux's Path keeps C:\fake\mod.png whole)
+        clean = NOT_IN_NAME.sub("_", str(name or "").replace("\\", "/").rsplit("/", 1)[-1]).strip(" .")
         if not clean:
             raise ValueError("the file has no name")
         if len(data) > MOST_BYTES:
