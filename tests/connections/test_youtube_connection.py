@@ -1,4 +1,5 @@
 import asyncio
+import json
 import socket
 import tempfile
 import time
@@ -108,6 +109,13 @@ class TestYouTubeConnection(unittest.IsolatedAsyncioTestCase):
         for kind in ("tombstone", "userBannedEvent", "giftMembershipReceivedEvent", "chatEndedEvent"):
             self.assertEqual(youtube_events(message(kind)), [])
         self.assertEqual(youtube_events({"snippet": "broken"}), [])
+
+    def test_its_tab_fills_the_fields_from_googles_client_file(self) -> None:
+        connection = YouTubeConnection({"redirect_url": "http://localhost:17564"}, self.store, self.events)
+        self.assertTrue(connection.settings_file())
+        data = json.dumps({"installed": {"client_id": "cid", "client_secret": "sec"}}).encode()
+        self.assertEqual({"client_id": "cid", "client_secret": "sec"}, connection.fields_from_file(data))
+        self.assertLessEqual({"client_id", "client_secret", "redirect_url"}, {f.key for f in connection.fields()})
 
     async def test_it_is_off_until_switched_on_and_start_never_opens_a_browser(self) -> None:
         self.assertFalse(YouTubeConnection({}, self.store, self.events).settings["enabled"])

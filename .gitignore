@@ -8,6 +8,10 @@ __pycache__/
 # settings, tokens, saved positions and flows are his, per PC; only the example is shared
 /config/*
 !/config/toolbox.example.toml
+# the static folder is there in every checkout and build (his 11-30); the files he puts in stay his
+!/config/static/
+/config/static/*
+!/config/static/.gitkeep
 /build/
 /.nicegui/
 # the GUI's own remembered state (theme, open menus), per PC; it changes with every use

@@ -31,6 +31,7 @@ body.body--dark {
 /* a Learn page: a wide drawing scrolls on its own, the page never goes sideways on a phone */
 .tb-learn pre { overflow-x: auto; max-width: 100%; }
 .tb-learn table { display: block; overflow-x: auto; max-width: 100%; }
+.tb-practice-part p { margin: 0; }
 .q-header { background: var(--tb-bar) !important; color: var(--tb-bar-fg); border-bottom: 1px solid #2a323b; }
 .tb-name-line { min-height: 30px; }
 .tb-name { font-size: 12px; letter-spacing: 0.08em; color: var(--tb-bar-soft); white-space: nowrap; }

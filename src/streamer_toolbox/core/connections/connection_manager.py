@@ -61,6 +61,13 @@ class ConnectionManager:
         await asyncio.gather(*(self._keep_alive(c) for c in self.all()
                                if c.settings["enabled"] and not self._paused(c.id)))
 
+    async def check(self, connection_id: str) -> None:
+        """One keep_alive for one connection now, if it is switched on (Wait until connected: it doesn't have to
+        wait for the next round of check_all)."""
+        connection = self.get(connection_id)
+        if connection.settings["enabled"] and not self._paused(connection_id):
+            await self._keep_alive(connection)
+
     async def pause(self, connection_id: str) -> None:
         """Stops it without switching it off (its plugin was switched off); resume starts it again."""
         async with self._busy[connection_id]:

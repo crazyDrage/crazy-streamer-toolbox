@@ -13,6 +13,7 @@ from streamer_toolbox.connections.oauth.account_tokens import AccountTokens
 from streamer_toolbox.connections.oauth.oauth_code_listener import OAuthCodeListener
 from streamer_toolbox.connections.oauth.oauth_token import OAuthToken
 from streamer_toolbox.connections.youtube.boxes.send_chat_message import SendChatMessage
+from streamer_toolbox.connections.youtube.google_client_file import client_fields
 from streamer_toolbox.connections.youtube.youtube_api import YouTubeApi
 from streamer_toolbox.connections.youtube.youtube_api_error import YouTubeApiError
 from streamer_toolbox.connections.youtube.youtube_auth import WRITE, YouTubeAuth
@@ -45,7 +46,8 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
     plus stream online / offline and a Send chat message box.
 
     It needs a Google Cloud project of his own with the "YouTube Data API v3" switched on and an OAuth client
-    (its Client ID and Secret go on the tab). Login only happens on Connect or Add account (a browser tab on this
+    (its Client ID and Secret go on the tab, or its JSON file fills them: fields_from_file). A Desktop app
+    client is the easy one: it may use any address on this PC, so no redirect URI is set up in Google. Login only happens on Connect or Add account (a browser tab on this
     PC asks to allow the app); starting the toolbox never opens it. Reading is all it asks for, unless "May
     write in chat" is on: Google's only permission for sending a chat message is one that may manage the whole
     YouTube account, so that is his switch (a bot account always asks for it: writing is what it is for).
@@ -88,7 +90,8 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
         return [SettingField("client_id", "Client ID", hint="Google Cloud console → your project → Credentials"),
                 SettingField("client_secret", "Client Secret", secret=True),
                 SettingField("redirect_url", "Redirect URL",
-                             hint="must be one of the OAuth client's redirect URIs (default: http://localhost:17564)"),
+                             hint="a Desktop app client takes any address on this PC, keep the default; a Web "
+                                  "application client needs it as one of its redirect URIs"),
                 SettingField("seconds", "Ask the chat every (seconds)",
                              hint="each ask costs quota (10 000 points a day): 10 seconds lasts about 5 hours of "
                                   "stream, 5 seconds half of that"),
@@ -98,6 +101,12 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
                 SettingField("follower_check", "Check for new subscribers every (seconds)",
                              hint="YouTube has no event for them, so the toolbox asks; each ask costs 1 quota point "
                                   "(every 60 seconds: 1 440 a day). Only public subscriptions. 0 = off")]
+
+    def settings_file(self) -> str:
+        return "the client's JSON file from Google (Clients → your client → Download JSON)"
+
+    def fields_from_file(self, data: bytes) -> dict[str, str]:
+        return client_fields(data, str(self._settings.get("redirect_url") or "http://localhost:17564"))
 
     def default_flows(self) -> Path:
         return Path(__file__).parent / "youtube" / "default_flows.flows.toml"
@@ -109,7 +118,7 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
         from streamer_toolbox.gui.components.outside_link import outside_link
         from streamer_toolbox.gui.components.youtube_account_adder import YouTubeAccountAdder
         ui.label("Needs a Google Cloud project of your own: switch on \"YouTube Data API v3\", make an OAuth "
-                 "client (type Web application, redirect URI as above), put its Client ID and Secret here, press "
+                 "client of type Desktop app, load its JSON file above (or type its Client ID and Secret), press "
                  "Connect.").classes("text-sm opacity-80")
         outside_link("Open the Google Cloud console", CONSOLE).classes("text-sm")
         ui.label("What comes in while you are live: chat messages, Super Chats and Super Stickers (both also as "

@@ -17,6 +17,7 @@ class TestFlowsPageSideItems(unittest.TestCase):
         library.folders.return_value = ["Alerts", "Fun", "My games"]
         # his "hide in list": a hidden flow, and the flows of a hidden folder, are left out
         library.hidden.side_effect = lambda flow: flow.hidden or flow.folder == "Alerts"
+        library.in_order.side_effect = lambda flows: flows
         page = FlowsPage(library, Mock(), Mock())
         # "show hidden" off, whatever this PC's own storage says (it is on in his toolbox)
         with patch.object(FlowsPage, "_showing_hidden", return_value=False):
@@ -33,6 +34,7 @@ class TestFlowsPageSideItems(unittest.TestCase):
     def test_no_flows_no_side_list(self) -> None:
         library = Mock(spec=FlowLibrary)
         library.all.return_value = []
+        library.in_order.side_effect = lambda flows: flows
         library.folders.return_value = []
         self.assertEqual(FlowsPage(library, Mock(), Mock()).side_items(), [])
 

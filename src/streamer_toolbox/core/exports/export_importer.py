@@ -8,7 +8,7 @@ from typing import Any
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.alerts.alert_rule import AlertRule
 from streamer_toolbox.core.alerts.alert_store import AlertStore
-from streamer_toolbox.core.deck.deck_button import DeckButton
+from streamer_toolbox.core.deck.deck_button import GO_TO_PAGE, DeckButton
 from streamer_toolbox.core.deck.deck_images import DeckImages
 from streamer_toolbox.core.deck.deck_page import DeckPage
 from streamer_toolbox.core.deck.deck_store import DeckStore
@@ -16,6 +16,7 @@ from streamer_toolbox.core.event_types.event_flows import SEND
 from streamer_toolbox.core.event_types.event_type import EventType
 from streamer_toolbox.core.event_types.event_type_store import EventTypeStore
 from streamer_toolbox.core.exports.export_finder import FLOW
+from streamer_toolbox.core.exports.export_part import KINDS
 from streamer_toolbox.core.exports.import_row import BOTH, NEW, REPLACE, SAME, SKIP, TAKEN, ImportRow
 from streamer_toolbox.core.exports.toolbox_export import ToolboxExport
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
@@ -24,7 +25,7 @@ from streamer_toolbox.core.upgrades.settings_version import SETTINGS_VERSION
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.core.widgets.widget_store import EVENTS, WidgetStore
 
-ORDER = ("event", "variable", "widget", "alert", "flow", "button")  # what a later part may point at comes first
+ORDER = ("event", "variable", "widget", "alert", "flow", "page", "button")  # what a later part may point at comes first
 IMPORTED = "Imported"  # the Live page imported buttons go on
 
 
@@ -122,6 +123,45 @@ class ExportImporter:
         self._after()
         return said
 
+    def replace_settings(self, export: ToolboxExport, kind: str, key: str) -> str:
+        """His round 98, an edit page's Import with "the settings should be replaced": the export's first part
+        of this kind gives the open one its settings; what it is called and what it is connected to stay (an
+        alert's name, event, switch and the values its event gives it; a widget's events; an event's name). What
+        was done, in one line."""
+        if export.settings_version > SETTINGS_VERSION:
+            raise ValueError(f"this export was made by a newer toolbox ({export.app_version}): update this "
+                             "toolbox first")
+        entry = next((e for e in export.entries if e["kind"] == kind), None)
+        if entry is None:
+            raise ValueError(f"there is no {KINDS.get(kind, kind).lower()} in it")
+        if kind == "alert":
+            here = self._alerts.get(key)
+            if here is None:
+                raise ValueError(f"the alert {key} isn't there (any more)")
+            data = _swap(entry.get("data") or {}, self._files(export))
+            rule = AlertRule.from_dict({**data, "id": key})
+            self._alerts.save(replace(rule, name=here.name, event=here.event, on=here.on, inputs=here.inputs))
+        elif kind == "widget":
+            if self._widgets.get(key) is None:
+                raise ValueError(f"the widget {key} isn't there (any more)")
+            files = {name: export.files[place] for name, place in (entry.get("files") or {}).items()
+                     if place in export.files}
+            mine = self._widgets.own_files(key).get(EVENTS)
+            files.pop(EVENTS, None)
+            if mine is not None:
+                files[EVENTS] = mine.read_bytes()
+            self._widgets.put_files(key, files)
+        elif kind == "event":
+            here = self._events.get(key)
+            if here is None:
+                raise ValueError(f"the event {key} isn't there (any more)")
+            self._events.save(key, replace(EventType.from_dict(entry.get("data") or {}), name=key,
+                                           hidden=here.hidden))
+        else:
+            raise ValueError(f"settings of a {KINDS.get(kind, kind).lower()} can't be replaced here")
+        self._after()
+        return f"{KINDS.get(kind, kind)} {key}: settings from {entry.get('title') or entry['key']}"
+
     # ---- what is here ----
 
     def _state(self, kind: str, key: str, entry: dict[str, Any], export: ToolboxExport) -> str:
@@ -147,7 +187,15 @@ class ExportImporter:
             if key not in self._variables.names():
                 return NEW
             return SAME if self._variables.get(key) == data.get("value") else TAKEN
+        if kind == "page":
+            here = self._deck.load().page(key)
+            if here is None:
+                return NEW
+            mine = {k: v for k, v in here.to_dict().items() if k != "buttons"}
+            return SAME if mine == {**mine, **data} and not self._buttons_of(export, key) else TAKEN
         if kind == "button":
+            if ("page", str(data.get("page", ""))) in _ids(export):
+                return NEW  # its page comes along: the page's row decides (new, replaced or kept both)
             page = self._deck.load().page(str(data.get("page", "")))
             buttons = page.buttons if page else []
             same = any(b.label == data.get("label") and b.action == data.get("action") for b in buttons)
@@ -158,6 +206,12 @@ class ExportImporter:
         """A name for a kept-both part that nothing here and no other part of this import has."""
         if kind == "flow":
             return self._flows.free_name(key, taken)
+        if kind == "page":
+            deck = self._deck.load()
+            name, number = key, 2
+            while deck.page(name) is not None or name in taken:
+                name, number = f"{key} {number}", number + 1
+            return name
         here = {"alert": lambda name: self._alerts.get(name) is not None,
                 "widget": lambda name: self._widgets.get(name) is not None,
                 "event": lambda name: self._events.get(name) is not None}[kind]
@@ -198,17 +252,38 @@ class ExportImporter:
             flow = replace(flow.without_triggers(), label=f"{flow.label} (imported)")
         self._flows.save(replace(flow, name=key))
 
+    def _put_page(self, key: str, data: dict[str, Any], entry, export, both: bool, renamed) -> None:
+        """A new page, a kept-both copy under its new name, or his page replaced: its buttons go, the export's
+        come right after (pages come before buttons, ORDER)."""
+        deck = self._deck.load()
+        made = DeckPage.from_dict({**data, "name": key, "buttons": []})
+        here = deck.page(key)
+        if here is None:
+            deck.pages.append(made)
+        else:
+            deck.pages[deck.pages.index(here)] = made
+        self._deck.save(deck)
+
+    def _buttons_of(self, export: ToolboxExport, page: str) -> list[dict[str, Any]]:
+        return [e for e in export.entries if e["kind"] == "button" and (e.get("data") or {}).get("page") == page]
+
     def _put_button(self, key: str, data: dict[str, Any], entry, export, both: bool, renamed) -> None:
         button = DeckButton.from_dict(data)
-        button.x = button.y = -1  # the first free spot of the page
+        with_page = ("page", str(data.get("page", ""))) in _ids(export)
+        if not with_page:
+            button.x = button.y = -1  # the first free spot of the page; with its page it keeps its spot
         flow = button.action.removeprefix(FLOW)
         if button.action.startswith(FLOW) and flow in renamed["flow"]:
             button.action = FLOW + renamed["flow"][flow]
+        target = str(button.params.get("page", ""))
+        if button.action == GO_TO_PAGE and target in renamed["page"]:  # it goes to a page that got a new name
+            button.params = {**button.params, "page": renamed["page"][target]}
         for name, place in (entry.get("files") or {}).items():
             if name == button.image and place in export.files:
                 button.image = self._deck_images.add(name, export.files[place])
         deck = self._deck.load()
         name = str(data.get("page") or IMPORTED)
+        name = renamed["page"].get(name, name)
         page = deck.page(name)
         if page is None:  # its page as it was named where it was made
             page = DeckPage(name)
@@ -260,6 +335,18 @@ def _swap(value: Any, table: dict[str, str]) -> Any:
     if isinstance(value, str):
         return table.get(value, value)
     return value
+
+
+def _ids(export: ToolboxExport) -> set[tuple[str, str]]:
+    return {(e["kind"], str(e["key"])) for e in export.entries}
+
+
+def onto_page(export: ToolboxExport, page: str) -> ToolboxExport:
+    """The export with its buttons put on this page and without pages of its own (his round 98, Live: Import
+    on a page puts the buttons there)."""
+    entries = [{**e, "data": {**(e.get("data") or {}), "page": page}} if e["kind"] == "button" else e
+               for e in export.entries if e["kind"] != "page"]
+    return replace(export, entries=entries)
 
 
 def _widget_events(entry: dict[str, Any], export: ToolboxExport) -> list[str]:

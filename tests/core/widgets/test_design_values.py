@@ -24,7 +24,7 @@ class DesignValuesTest(unittest.TestCase):
         # his 11-13: "the values should be 1to1 the same name as the event values"
         names = [value["name"] for value in DesignValues.list_values("message", list(DEFAULTS))]
         self.assertEqual(["user", "message", "color", "role", "platform", "user_id", "message_id", "picture",
-                          "emoji_dict"], names)
+                          "emoji_dict", "role_icon"], names)
         cheer = {value["name"]: value for value in DesignValues.list_values("cheer", list(DEFAULTS))}
         self.assertEqual(["user", "bits", "message", "platform"], list(cheer))
         self.assertEqual((["amount"], "100"), (cheer["bits"]["aka"], cheer["bits"]["default"]))

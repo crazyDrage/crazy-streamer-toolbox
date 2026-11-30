@@ -40,6 +40,7 @@ class StreamerbotConnection(LineConnection):
     id = "streamerbot"
     title = "Streamer.bot"
     icon = "precision_manufacturing"
+    program = ("Streamer.bot.exe",)  # Start program, Find (his 11-22)
 
     def __init__(self, settings: dict[str, Any], password_path: Path, events: EventBus,
                  connect: Callable[..., Any] = websockets.connect, retry_delay: float = 5.0) -> None:

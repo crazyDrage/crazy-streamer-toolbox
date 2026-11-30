@@ -14,6 +14,10 @@ class FlowChecks:
     def __init__(self, folder: Path) -> None:
         self._store = FlowStore(folder)
 
+    def all(self) -> list[Flow]:
+        """Every flow in the folder."""
+        return self._store.all()
+
     def find(self, names: list[str]) -> tuple[list[Flow], list[str]]:
         """The flows with these names, and the names nothing was found for."""
         flows = self._store.all()

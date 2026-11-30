@@ -77,8 +77,10 @@ class PointsTool:
                 ui.label("Viewers").classes("text-lg font-semibold")
                 search = ui.input(placeholder="search a name").props("dense clearable").classes("w-56")
                 ui.space()
-                ui.button("Add a viewer", icon="person_add", on_click=lambda: self._edit(rows, "", "twitch", 0)) \
+                ui.button("Add a viewer", icon="person_add", on_click=lambda: self._edit(rows, windows, "", "twitch", 0)) \
                     .props("no-caps outline")
+            if self._store.problem:  # a damaged points file at the start (kept aside, never overwritten)
+                ui.label(self._store.problem).classes("text-sm text-negative")
 
             @ui.refreshable
             def rows() -> None:
@@ -93,10 +95,14 @@ class PointsTool:
                         ui.label(viewer["platform"]).classes("w-24 text-xs opacity-60")
                         ui.label(str(viewer["points"])).classes("w-24 text-right font-mono")
                         ui.button(icon="edit", on_click=lambda v=viewer: self._edit(
-                            rows, v["user"], v["platform"], v["points"])).props("flat round dense")
+                            rows, windows, v["user"], v["platform"], v["points"], v["user_id"])) \
+                            .props("flat round dense").tooltip("Change the number, see where the points came from")
                 if len(viewers) > 200:
                     ui.label(f"…and {len(viewers) - 200} more: search to find them.").classes("text-xs opacity-60")
 
+            # the pencil's window is made in here, not in a row: the rows are drawn again every 10 s, and a
+            # window made inside one would close (his 11-25)
+            windows = ui.element("div")
             rows()
             search.on_value_change(rows.refresh)
             ui.timer(10.0, rows.refresh)  # payouts change the numbers without a click here
@@ -129,17 +135,21 @@ class PointsTool:
         if not sure:
             return
         for viewer in viewers:
-            self._store.set(viewer["user"], viewer["points"], viewer["platform"])
+            self._store.set(viewer["user"], viewer["points"], viewer["platform"], viewer.get("user_id", ""),
+                            "from Mix It Up")
         rows.refresh()
         ui.notify(f"{len(viewers)} viewers' amounts are in the toolbox now", type="positive")
 
-    async def _edit(self, rows: ui.refreshable, user: str, platform: str, points: int) -> None:
-        with ui.dialog() as dialog, ui.card().classes("w-96 gap-3"):
+    async def _edit(self, rows: ui.refreshable, windows: ui.element, user: str, platform: str, points: int,
+                    user_id: str = "") -> None:
+        with windows, ui.dialog() as dialog, ui.card().classes("w-[28rem] gap-3"):
             ui.label(f"Points of {user}" if user else "Add a viewer").classes("text-lg font-semibold")
             name = ui.input("Name", value=user).props("dense" + (" readonly" if user else "")).classes("w-full")
             where = ui.select(["twitch", "youtube", "rumble"], value=platform, label="Platform") \
                 .props("dense" + (" readonly" if user else "")).classes("w-full")
             amount = ui.number("Points", value=points, min=0, precision=0).props("dense").classes("w-full")
+            if user:
+                self._history(platform, user, user_id)
             with ui.row().classes("w-full justify-end"):
                 if user:
                     ui.button("Remove", on_click=lambda: dialog.submit("remove")).props("flat no-caps color=negative")
@@ -149,7 +159,19 @@ class PointsTool:
         dialog.delete()
         who = (name.value or "").strip()
         if chosen == "remove":
-            self._store.remove(user, platform)
+            self._store.remove(user, platform, user_id, "removed by hand")
         elif chosen == "save" and who:
-            self._store.set(who, int(amount.value or 0), where.value)
+            self._store.set(who, int(amount.value or 0), where.value, user_id if user else "", "by hand")
         rows.refresh()
+
+    def _history(self, platform: str, user: str, user_id: str) -> None:
+        """The viewer's last changes, newest first: when, how many, why, and the number after it."""
+        changes = self._store.history.of(platform, user, user_id)
+        ui.label("Last changes" if changes else "No changes written down yet.").classes("text-sm font-medium")
+        with ui.column().classes("w-full gap-0 max-h-56 overflow-auto"):
+            for change in changes:
+                with ui.row().classes("w-full no-wrap gap-3 text-xs"):
+                    ui.label(str(change.get("at", "")).replace("T", " ")[:16]).classes("w-28 opacity-60")
+                    ui.label(f"{int(change.get('change', 0)):+d}").classes("w-14 text-right font-mono")
+                    ui.label(str(change.get("why") or "")).classes("flex-1")
+                    ui.label(f"= {change.get('points', '')}").classes("w-16 text-right font-mono opacity-60")

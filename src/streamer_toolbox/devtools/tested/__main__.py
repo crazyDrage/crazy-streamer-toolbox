@@ -10,6 +10,9 @@
         [--only warudo,connection] (only rows whose name starts so: "the Warudo ones")
         his way (11-21): every box and trigger in the named flows (file name or label) gets his checks, all three
         unless --checks says which; the note says which flow. Flows from config/flows unless --flows says.
+    ... -m streamer_toolbox.devtools.tested open ["Flow name" ...] [--flows <folder>]
+        only what is still open (Works, Understandable, Usable, WIP) on the boxes and triggers of these flows, or of
+        all his flows. Reads, changes nothing, starts nothing: the cheap way to see what to ask him (his 11-23).
     ... -m streamer_toolbox.devtools.tested window [port] [--no-open] [--toolbox <settings folder>]
         the test window (see TestWindow; docs/tested/test-window.bat / .sh start it): a small page of its own
         on port 8849, opened in the browser (not with --no-open), to tick next to the running toolbox. It only reads and writes
@@ -87,6 +90,24 @@ def from_flows(tested, known: set[str], arguments: list[str]) -> None:
         print(f"  {key}: {', '.join(checks)}")
 
 
+def show_open(arguments: list[str]) -> None:
+    """Prints what is still open in the named flows (OpenChecks)."""
+    from streamer_toolbox.core.actions.wip_boxes import WIP_BOXES
+    from streamer_toolbox.core.testing.test_list import TestList
+    from streamer_toolbox.devtools.tested.flow_checks import FlowChecks
+    from streamer_toolbox.devtools.tested.open_checks import OpenChecks
+
+    folder, names = REPO / "config" / "flows", []
+    rest = iter(arguments)
+    for argument in rest:
+        if argument == "--flows":
+            folder = Path(next(rest, ""))
+        else:
+            names.append(argument)
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    print("\n".join(OpenChecks(TestList(), FlowChecks(folder), WIP_BOXES).report(names)))
+
+
 def show_window(port: int, open_it: bool, toolbox: Path | None = None) -> None:
     from nicegui import app, ui
 
@@ -105,7 +126,9 @@ def show_window(port: int, open_it: bool, toolbox: Path | None = None) -> None:
     ui.run(host="127.0.0.1", port=port, title="Test window", show=open_it, reload=False)
 
 
-if __name__ in {"__main__", "__mp_main__"}:
+if __name__ in {"__main__", "__mp_main__"} and sys.argv[1:2] == ["open"]:
+    show_open(sys.argv[2:])
+elif __name__ in {"__main__", "__mp_main__"}:
     with tempfile.TemporaryDirectory() as folder:
         os.environ["NICEGUI_STORAGE_PATH"] = folder  # before NiceGUI is loaded: not the toolbox's own .nicegui
         if sys.argv[1:2] == ["window"]:

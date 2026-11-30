@@ -84,7 +84,7 @@ all** at the bottom of the menu gives every item an eye: click it to hide what y
 
 | Page | What it is for |
 |---|---|
-| **Live** | Your button deck: buttons that run a flow, on pages. The pencil switches to edit mode: drag a button to where you want it, drag its corner to change its size, click it to change what it runs, its colour, text colour, icon or picture. Each page has its own number of columns and rows and its own background colour. |
+| **Live** | Your button deck: buttons that run a flow, on pages. The pencil switches to edit mode: drag a button to where you want it, drag its corner to change its size, click it to change what it runs, its colour, text colour, icon or picture. Each page has its own number of columns and rows and its own background colour. In full screen (view menu) the arrow on the left edge slides in a bar (the buttons make room for it): last / next page, every page, and Leave full screen. Open Live pages on other devices show a change within a second. |
 | **Flows** | What the toolbox does: boxes connected by wires, started by a trigger (a redeem, a follow, a key, a timer, a button). |
 | **Variables** | Values the flows remember (counters, texts, lists). |
 | **Overlay** | What shows on stream through a Browser source in OBS: **Alerts** and **Widgets**. |
@@ -92,7 +92,7 @@ all** at the bottom of the menu gives every item an eye: click it to hide what y
 | **Connections** | One entry per program or service. Fill it in, press **Connect**. |
 | **Plugins** | Which plugins are loaded. |
 | **Learn** | How the toolbox works, step by step, and examples: **Add to my flows** copies one into the folder Examples (switched off). |
-| **Settings** | Theme, restart, opening the toolbox from other devices. |
+| **Settings** | Theme, restart, opening the toolbox from other devices. About: the version and links. |
 
 ## First steps
 
@@ -334,7 +334,20 @@ a bonus. Switch **Give out points** on, set the numbers, give the currency a nam
 
 In flows, the **Points** boxes do the rest: *Add points*, *Spend points* (gives `ok`: put an **If** on it for a
 command that costs points), *Get points*, *Give points to a viewer*, *Top points*. Wire the Start box's
-`user_login` into `viewer`.
+`user_login` into `viewer` and its `user_id` into `user_id`: with the id, a viewer who changes their name
+keeps their points (without it the box finds them by name).
+
+**Renames:** points belong to the viewer's Twitch id, not their name. Someone who changes their name keeps
+their points, and the list shows the new name the next time they chat or watch.
+
+**Where points came from:** press the pencil next to a viewer. Under the number you see their last changes:
+when, how many, why (*time*, *follow*, *sub*, *raid*, *cheer*, *flow*, *by hand*, *from Mix It Up*) and the
+number after it. A wrong number is set back right there. The changes are kept in `points\history.jsonl` in
+your settings folder (at most about 10 MB, the oldest are dropped).
+
+**A damaged points file** never wipes the points. The toolbox copies it next to the old one as
+`points.damaged-<date>.json`, keeps everyone it could read, and the Points page says so in red. A file it
+can't read at all (another program holds it) isn't written to until the next start.
 
 Points are per platform (a name on Twitch and the same name on YouTube are two viewers). On Twitch, viewers
 who only watch earn too (**Lurkers earn too**); that needs the Twitch login's "who is in chat" permission:
@@ -343,7 +356,8 @@ get nothing, and neither do you unless you switch **I earn points too** on.
 
 **Mix It Up**: if your points live there, pick **Use Mix It Up's points** under "Where the points live": the
 boxes and the chat command then work on Mix It Up's currency, and Mix It Up keeps giving them out. Or press
-**Move the amounts over from Mix It Up** to copy everyone's amount into the toolbox once.
+**Move the amounts over from Mix It Up** to copy everyone's amount into the toolbox once (with their
+Twitch id, so a later rename doesn't lose them).
 
 ## History (what happened on your channel)
 

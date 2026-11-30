@@ -1,6 +1,7 @@
 import unittest
 
 from streamer_toolbox.gui.components.app_shell import AppShell
+from streamer_toolbox.gui.components.header_notice import HeaderNotice
 from streamer_toolbox.gui.services.open_pages import OpenPages
 from streamer_toolbox.gui.services.ui_registry import UiRegistry
 
@@ -29,6 +30,17 @@ class TestAppShellAreas(unittest.TestCase):
         self.assertEqual(shell.area("/flows/edit"), "/flows")  # an open flow keeps the Flows side list
         self.assertEqual(shell.area("/"), "/")
         self.assertEqual(shell._below("/plugins"), [("Hello", "/plugins/hello", "waving_hand")])
+
+    def test_an_open_page_sees_a_notice_come_go_or_its_banner_closed(self) -> None:
+        before = self.shell._seen()
+        self.shell.notices["update"] = HeaderNotice("Update 0.6.0", "", banner="Version 0.6.0 is out.")
+        added = self.shell._seen()
+        self.assertNotEqual(before, added)  # the check at the start found it after the window opened
+        self.shell._not_now.add(("update", "Update 0.6.0"))
+        self.assertNotEqual(added, self.shell._seen())  # "Not now" on one page closes it on the others
+        self.shell.notices.pop("update")
+        self.shell._not_now.clear()
+        self.assertEqual(before, self.shell._seen())
 
 
 if __name__ == "__main__":

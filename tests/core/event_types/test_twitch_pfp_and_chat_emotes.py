@@ -4,6 +4,7 @@ from pathlib import Path
 
 import httpx
 
+from streamer_toolbox.connections.twitch.boxes.bttv_emote_list import BttvEmoteList
 from streamer_toolbox.connections.twitch.boxes.bttv_emotes import BttvEmotes
 from streamer_toolbox.connections.twitch.boxes.twitch_emotes import EMOTE_PICTURE, TwitchEmotes
 from streamer_toolbox.connections.twitch.boxes.twitch_profile_picture import TwitchProfilePicture
@@ -19,7 +20,6 @@ from streamer_toolbox.core.media.media_actions import MediaActions
 from streamer_toolbox.core.media.media_buffer import MediaBuffer
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.core.widgets.emote_lookup import EmoteLookup
-from streamer_toolbox.core.widgets.kept_answers import KeptAnswers
 from tests.fakes.fake_helix import FakeHelix
 from tests.fakes.fake_media_web import FakeMediaWeb
 
@@ -49,10 +49,13 @@ class TestTwitchPfpAndChatEmotes(unittest.IsolatedAsyncioTestCase):
         RememberedActions(RememberedValues(folder / "remembered.json")).add_to(actions)
         MediaActions(buffer).add_to(actions)
         actions.add_box(TwitchProfilePicture(TwitchPictureLookup(self.helix, wait=0)), "twitch")
-        actions.add_box(TwitchEmotes(buffer), "twitch")
+        actions.add_box(TwitchEmotes(), "twitch")
         self.bttv_asked: list[str] = []
         lookup = EmoteLookup(httpx.MockTransport(self._bttv))
-        actions.add_box(BttvEmotes(lookup, KeptAnswers(), lambda: "42", buffer), "twitch")
+        actions.add_box(BttvEmoteList(lookup, lambda: "42"), "twitch")
+        actions.add_box(BttvEmotes(), "twitch")
+        self.buffer = buffer
+        self.bttv_down = False
         ObjectActions().add_to(actions)
         self.web.picture(LURK)
         self.runner = FlowRunner(actions, variables)
@@ -60,6 +63,8 @@ class TestTwitchPfpAndChatEmotes(unittest.IsolatedAsyncioTestCase):
 
     def _bttv(self, request: httpx.Request) -> httpx.Response:
         self.bttv_asked.append(request.url.path)
+        if self.bttv_down:
+            raise httpx.ConnectError("not reachable")
         return httpx.Response(200, json=BTTV[request.url.path]) if request.url.path in BTTV else httpx.Response(404)
 
     def tearDown(self) -> None:
@@ -74,15 +79,17 @@ class TestTwitchPfpAndChatEmotes(unittest.IsolatedAsyncioTestCase):
                               message="hi Kappa crazyLurk")
         self.assertRegex(out["picture"], r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n4/")
         self.assertEqual({"Kappa", "crazyLurk"}, set(out["emoji_dict"]))
-        # his 11-16: a dictionary of each, joined; Kappa is Twitch's own (n6), crazyLurk BetterTTV's (n8)
-        self.assertRegex(out["emoji_dict"]["Kappa"], r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n6/")
-        self.assertRegex(out["emoji_dict"]["crazyLurk"],
-                         r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n8/")
+        # his 11-16: a dictionary of each, joined; his 11-23: each kept by its own box, in its own folder
+        kappa, lurk = out["emoji_dict"]["Kappa"], out["emoji_dict"]["crazyLurk"]
+        self.assertRegex(kappa, r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n10/")
+        self.assertRegex(lurk, r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n13/")
+        self.assertIsNotNone(self.buffer.find_shared("twitch_emotes", kappa.rsplit("/", 1)[1]))
+        self.assertIsNotNone(self.buffer.find_shared("bttv_emotes", lurk.rsplit("/", 1)[1]))
+        self.assertIsNone(self.buffer.find_shared("bttv_emotes", kappa.rsplit("/", 1)[1]))
 
     async def test_nothing_given_nothing_fails(self) -> None:
         self.assertEqual({"picture": "", "emoji_dict": {}}, await self._out())
         self.assertEqual([], self.helix.calls)  # no user id: Twitch isn't asked
-        self.assertEqual([], self.bttv_asked)  # no message: BetterTTV isn't asked
 
     async def test_only_emotes(self) -> None:
         out = await self._out(user_id="", emotes=[{"name": "Kappa", "id": "25"}])
@@ -93,6 +100,16 @@ class TestTwitchPfpAndChatEmotes(unittest.IsolatedAsyncioTestCase):
         out = await self._out(user_id="11", user_login="kit")
         self.assertTrue(out["picture"])
         self.assertEqual({}, out["emoji_dict"])
+
+    async def test_bettertv_is_asked_once_and_being_down_isnt_remembered(self) -> None:
+        """His 11-23: the same idea as the profile picture, with Remembered value in front of the question."""
+        self.bttv_down = True
+        self.assertEqual({}, (await self._out(message="crazyLurk"))["emoji_dict"])  # a chat goes on
+        self.bttv_down = False
+        self.bttv_asked.clear()
+        self.assertEqual(["crazyLurk"], list((await self._out(message="crazyLurk"))["emoji_dict"]))
+        await self._out(message="crazyLurk again")
+        self.assertEqual(2, len(self.bttv_asked))  # the global list and the channel's, once
 
     async def test_an_emote_is_downloaded_once(self) -> None:
         """His "we save bandwidth even with a few emotes"."""

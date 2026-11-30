@@ -70,6 +70,7 @@ class VtsConnection(ConnectionBase, ModelMover):
     id = "vtube_studio"
     title = "VTube Studio"
     icon = "face"
+    program = ("VTube Studio.exe",)  # Start program, Find (his 11-22)
     retry_when_down = True  # VTS started after the toolbox gets connected by itself (token only, no popup)
 
     def __init__(self, settings: dict[str, Any], token_path: Path, positions: VtsPositionStore,

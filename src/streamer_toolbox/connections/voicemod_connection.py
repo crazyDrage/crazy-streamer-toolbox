@@ -37,6 +37,7 @@ class VoicemodConnection(LineConnection):
     id = "voicemod"
     title = "Voicemod"
     icon = "record_voice_over"
+    program = ("Voicemod.exe", "VoicemodDesktop.exe")  # Start program, Find (his 11-22)
 
     def __init__(self, settings: dict[str, Any], key_path: Path,
                  connect: Callable[..., Any] = websockets.connect, retry_delay: float = 5.0,

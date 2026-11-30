@@ -51,8 +51,27 @@ This page is made from the test record (`docs/tested/` in the source) and is nev
 
 | What | Where | Works | Understandable | Usable |
 |---|---|---|---|---|
+| End | Flows > Boxes > Logic > Flow | yes | yes | yes |
+| Choose value | Flows > Boxes > Logic > If | yes | yes | yes |
+| If | Flows > Boxes > Logic > If | yes | yes | yes |
+| Wait for all | Flows > Boxes > Logic > Wait | yes | yes | yes |
+| Wait for any | Flows > Boxes > Logic > Wait | yes | yes | yes |
+| Wait until connected | Flows > Boxes > Logic > Wait | yes | yes | yes |
+| Object values | Flows > Boxes > Objects > Read | yes | yes | yes |
+| Get current scene | Flows > Boxes > OBS > Scenes | yes | yes | yes |
 | Switch scene | Flows > Boxes > OBS > Scenes | yes | yes | yes |
+| Start program | Flows > Boxes > Programs > Programs | yes | yes | yes |
+| Build text | Flows > Boxes > Text > Text | yes | yes | yes |
+| Change case | Flows > Boxes > Text > Text | yes | yes | yes |
+| Clean text | Flows > Boxes > Text > Text | yes | yes | yes |
+| Get variable | Flows > Boxes > Variables > Variables | yes | yes | yes |
+| Set variable | Flows > Boxes > Variables > Variables | yes | yes | yes |
+| Get loaded model | Flows > Boxes > VTube Studio > Model | yes | yes | yes |
+| Load model | Flows > Boxes > VTube Studio > Model | yes | yes | yes |
+| Get model position | Flows > Boxes > VTube Studio > Model position | yes | yes | yes |
+| Move model | Flows > Boxes > VTube Studio > Model position | yes | yes | yes |
 | Send action to Warudo | Flows > Boxes > Warudo | yes | yes | yes |
+| Send raw message to Warudo | Flows > Boxes > Warudo | yes | - | - |
 | Warudo input address | Flows > Boxes > Warudo | yes | yes | yes |
 
 ## Connections
@@ -72,3 +91,4 @@ This page is made from the test record (`docs/tested/` in the source) and is nev
 | veadotube mini | Connections > veadotube mini | yes | - | - |
 | VNyan | Connections > VNyan | yes | - | - |
 | VTube Studio | Connections > VTube Studio | yes | - | - |
+| Warudo | Connections > Warudo | yes | - | - |

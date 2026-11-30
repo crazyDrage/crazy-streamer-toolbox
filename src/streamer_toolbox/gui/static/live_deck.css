@@ -16,6 +16,10 @@
 .tb-running .tb-deck-face { outline: 3px solid rgba(255, 255, 255, 0.9); outline-offset: -6px;
   animation: tb-pulse 1.2s infinite; }
 @keyframes tb-pulse { 50% { outline-color: rgba(255, 255, 255, 0.25); } }
+/* a press the button skipped (pressed again while busy, his 11-25): one short shake */
+.tb-skipped { animation: tb-shake 0.35s ease; }
+@keyframes tb-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
 
 /* editing: the cells show, a button is dragged, its corner changes its size */
 .tb-deck-edit { background-image: linear-gradient(to right, var(--tb-line) 1px, transparent 1px),
@@ -26,30 +30,37 @@
 .tb-deck-grip { position: absolute; right: 3px; bottom: 3px; width: 16px; height: 16px; cursor: nwse-resize;
   border-radius: 3px 0 3px 0; background: linear-gradient(135deg, transparent 50%, rgba(255, 255, 255, 0.85) 50%); }
 
-/* the view menu (round 63): full screen shows only the buttons, with a dim corner button to leave it */
-.tb-deck-exit { display: none !important; }
+/* the view menu (round 63): full screen shows only the buttons; the bar behind the lip leaves it (his 11-24) */
 html:fullscreen .tb-deck-bar { display: none !important; }
 html:fullscreen .q-header, html:fullscreen .q-drawer, html:fullscreen .q-drawer__backdrop,
 html:fullscreen .q-footer { display: none !important; }
 html:fullscreen .q-page-container { padding: 0 !important; }
-html:fullscreen .tb-deck-exit { display: inline-flex !important; position: fixed; top: 6px; right: 6px; z-index: 3000;
-  background: rgba(0, 0, 0, 0.45); color: #fff; opacity: 0.6; }
-html:fullscreen .tb-deck-exit:hover { opacity: 1; }
 html:fullscreen .nicegui-content, html:fullscreen .tb-main { padding: 0 !important; max-width: none !important; }
 /* full screen: the grid fills the whole screen, whatever size the view menu has (the cells stretch, no strip
    is left over when the screen has another shape than the grid) */
 html:fullscreen .tb-deck { width: 100vw !important; min-width: 0 !important; height: 100vh;
-  aspect-ratio: auto !important; border: none; border-radius: 0; }
-/* full screen: a small lip on the left edge opens the list of pages over the buttons */
+  aspect-ratio: auto !important; border: none; border-radius: 0; margin-left: 0;
+  transition: width 0.2s ease, margin-left 0.2s ease; }
+/* full screen: a small lip on the left edge slides in a full-height bar (his 11-24: "a full higth bar moving in,
+   pushing the rest ... and make the buttons a bit smaller"): Leave full screen on top, the pages (they scroll when
+   there are many), small last / next page arrows at the bottom (his 11-25). The grid moves over and gets narrower
+   while it is open. */
+:root { --tb-side-bar: clamp(150px, 22vw, 230px); }
 .tb-deck-lip, .tb-deck-drawer { display: none !important; }
-html:fullscreen .tb-deck-lip { display: inline-flex !important; position: fixed; left: 0; top: 50%; z-index: 3000;
-  transform: translateY(-50%); min-width: 0; width: 18px; height: 56px; padding: 0; border-radius: 0 6px 6px 0;
-  background: rgba(0, 0, 0, 0.45); color: #fff; opacity: 0.6; }
+html:fullscreen .tb-deck-lip { display: inline-flex !important; position: fixed; left: 0; top: 50%; z-index: 3001;
+  transform: translateY(-50%); min-width: 0; width: 22px; height: 64px; padding: 0; border-radius: 0 6px 6px 0;
+  background: rgba(0, 0, 0, 0.45); color: #fff; opacity: 0.6; transition: left 0.2s ease; }
 html:fullscreen .tb-deck-lip:hover { opacity: 1; }
-html:fullscreen .tb-deck-drawer.open { display: flex !important; flex-direction: column; gap: 2px; position: fixed;
-  left: 22px; top: 50%; transform: translateY(-50%); z-index: 3000; max-height: 90vh; overflow-y: auto;
-  min-width: 160px; max-width: 60vw; padding: 6px; border-radius: 6px; background: var(--tb-panel);
-  border: 1px solid var(--tb-line); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); }
+html:fullscreen .tb-deck-drawer { display: flex !important; flex-direction: column; gap: 4px; position: fixed;
+  left: 0; top: 0; bottom: 0; width: var(--tb-side-bar); z-index: 3000; padding: 8px 6px;
+  background: var(--tb-panel); border-right: 1px solid var(--tb-line); box-shadow: 2px 0 12px rgba(0, 0, 0, 0.4);
+  transform: translateX(-100%); visibility: hidden; transition: transform 0.2s ease, visibility 0.2s; }
+html:fullscreen .tb-deck-drawer.open { transform: none; visibility: visible; }
+html:fullscreen:has(.tb-deck-drawer.open) .tb-deck { width: calc(100vw - var(--tb-side-bar)) !important;
+  margin-left: var(--tb-side-bar); }
+html:fullscreen:has(.tb-deck-drawer.open) .tb-deck-lip { left: var(--tb-side-bar); }
+html:fullscreen .tb-deck-drawer-pages { flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  border-top: 1px solid var(--tb-line); border-bottom: 1px solid var(--tb-line); padding: 4px 0; }
 
 /* a button whose state is on (its flow's output, DeckStates): its on look, and a small light in the corner so
    on shows even without an on look (his 11-18) */

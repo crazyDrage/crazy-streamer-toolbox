@@ -47,6 +47,7 @@ class ObsConnection(ConnectionBase):
     id = "obs"
     title = "OBS"
     icon = "videocam"
+    program = ("obs64.exe", "obs")  # Start program, Find, Close program (his 11-22); "obs": its Linux file
     retry_when_down = True
 
     def __init__(self, config: ObsConfig, probe: VideoProbe,

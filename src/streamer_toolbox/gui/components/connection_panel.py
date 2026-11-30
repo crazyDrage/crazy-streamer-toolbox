@@ -7,7 +7,9 @@ from nicegui import ui
 from streamer_toolbox.core.event_types.event_flows import EventFlows
 from streamer_toolbox.core.flows.default_flows import DefaultFlows
 from streamer_toolbox.core.flows.flow_pack import FlowPack
+from streamer_toolbox.core.system.connection_programs import ConnectionPrograms
 from streamer_toolbox.gui.components.default_flows_dialog import DefaultFlowsDialog
+from streamer_toolbox.gui.components.program_row import ProgramRow
 from streamer_toolbox.core.interfaces.connection import Connection
 from streamer_toolbox.core.connections.connection_manager import ConnectionManager
 from streamer_toolbox.core.connections.connection_state import ConnectionState
@@ -37,11 +39,13 @@ class ConnectionPanel:
     "Add default flows" when it has some (his round 66)."""
 
     def __init__(self, connection: Connection, manager: ConnectionManager,
-                 default_flows: DefaultFlows | None = None, event_flows: EventFlows | None = None) -> None:
+                 default_flows: DefaultFlows | None = None, event_flows: EventFlows | None = None,
+                 programs: ConnectionPrograms | None = None) -> None:
         self._connection = connection
         self._manager = manager
         self._default_flows = default_flows
         self._event_flows = event_flows  # its events' own flows come with the default flows (his 11-14)
+        self._programs = programs  # its program: where it is, Find, Start (his 11-22)
 
     def build(self) -> None:
         connection = self._connection
@@ -102,6 +106,8 @@ class ConnectionPanel:
                     inputs[field.key] = ui.input(field.label, value=str(saved.get(field.key, ""))).classes("w-full")
                 if field.hint:
                     ui.label(field.hint).classes("text-xs opacity-60 -mt-2")
+            if connection.settings_file():
+                self._settings_file_upload(inputs)
 
             async def connect() -> None:
                 button.props("loading")
@@ -123,8 +129,33 @@ class ConnectionPanel:
                 button = ui.button("Connect", icon="cable", on_click=connect).props("no-caps unelevated")
             ui.label("Connect tests what you typed first. Only if that works is it saved and used, no restart "
                      "needed.").classes("text-xs opacity-60")
+            if self._programs is not None and connection.program:
+                ProgramRow(self._programs, connection).build()
             connection.add_gui_settings()
             self._default_flows_part()
+
+    def _settings_file_upload(self, inputs: dict) -> None:
+        """Fills the fields from the file the connection names (Connection.settings_file); Connect still tests
+        and saves them."""
+        connection = self._connection
+
+        async def uploaded(e) -> None:
+            try:
+                values = connection.fields_from_file(await e.file.read())
+            except ValueError as error:
+                ui.notify(f"Not filled in: {error}", type="negative", multi_line=True)
+                return
+            finally:
+                e.sender.reset()
+            filled = [field.label for field in connection.fields() if field.key in values]
+            for field in connection.fields():
+                if field.key in values:
+                    inputs[field.key].value = values[field.key]
+            ui.notify(f"Filled in: {', '.join(filled)}. Press Connect.", type="positive")
+
+        ui.upload(on_upload=uploaded, auto_upload=True, max_files=1) \
+            .props(f'flat bordered label="Or load {connection.settings_file()}: press + or drop it '
+                   f'here"').classes("w-full")
 
     def _default_flows_part(self) -> None:
         file = self._connection.default_flows()

@@ -45,3 +45,20 @@ class TestDeckStore(unittest.TestCase):
             deck.pages[0].buttons[0].state = "active"
             store.save(deck)
             self.assertEqual(store.followed(), {("mic", "active")})  # read again after the save
+
+    def test_a_change_to_the_file_from_outside_counts_as_a_save(self) -> None:
+        """His 11-24: a page Hex wrote into live_deck.json didn't show on the open Live pages."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live_deck.json"
+            store = DeckStore(path, lambda: [Flow("sway", "Sway")])
+            self.assertEqual(store.version, 0)
+            deck = store.load()
+            store.save(deck)
+            self.assertEqual(store.version, 1)  # its own save counts once
+            self.assertEqual(store.version, 1)  # and asking again changes nothing
+            text = path.read_text(encoding="utf-8").replace('"Sway"', '"Sway from outside"')
+            path.write_text(text, encoding="utf-8")
+            self.assertEqual(store.version, 2)
+            self.assertEqual(store.load().pages[0].buttons[0].label, "Sway from outside")
+            path.unlink()  # gone: made from the flows again
+            self.assertEqual(store.version, 3)

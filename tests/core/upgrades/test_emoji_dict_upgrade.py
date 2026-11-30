@@ -83,8 +83,13 @@ class TestEmojiDictUpgrade(unittest.TestCase):
         """dev.6 / dev.7's settings: step 5 made Event: chat · Twitch while the type had no emoji_dict yet."""
         chat = self.events.get("chat")
         self.events.save("chat", replace(chat, values=(*chat.values, EventValue("picture"))))
-        self.event_flows.update_default("chat")  # what step 5 does
-        twitch = next(f for f in self.flows.all() if f.label == "Event: chat · Twitch")
+        self.event_flows.update_default("chat")  # what step 5 does; then the flow as step 5 made it back then
+        made = next(f for f in self.flows.all() if f.label == "Event: chat · Twitch")
+        send = made.nodes[-1]
+        twitch = replace(made, nodes=(made.nodes[0], replace(send, params={
+            k: v for k, v in send.params.items() if k not in ("emoji_dict", "role_icon")})),
+                         wires=(FlowWire("t1", "out", "n2"), FlowWire("n2", "done", "n1")))
+        self.flows.save(twitch, made.name)
         self.assertNotIn("emoji_dict", twitch.nodes[-1].params)
         self.upgrade.run()
         again = self.flows.get(twitch.name)

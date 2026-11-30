@@ -31,9 +31,10 @@ class TestMixItUpPointBank(unittest.IsolatedAsyncioTestCase):
 
     async def test_everyone_with_an_amount_for_moving_it_over_and_the_top(self) -> None:
         viewers = await self.bank.viewers()
-        self.assertEqual(viewers, [{"user": "Kit", "platform": "twitch", "points": 40},
-                                   {"user": "Vex", "platform": "twitch", "points": 7},
-                                   {"user": "VexTube", "platform": "youtube", "points": 7}])  # nobody with 0
+        self.assertEqual(viewers, [{"user": "Kit", "platform": "twitch", "points": 40, "user_id": "twitch-u1"},
+                                   {"user": "Vex", "platform": "twitch", "points": 7, "user_id": "twitch-u2"},
+                                   {"user": "VexTube", "platform": "youtube", "points": 7, "user_id": "youtube-u2"}])
+        # nobody with 0; user_id is the platform's id, so a moved-over viewer keeps the points through a rename
         self.assertEqual([one["user"] for one in await self.bank.top(2)], ["Kit", "Vex"])
 
 

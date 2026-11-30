@@ -15,6 +15,7 @@ from streamer_toolbox.core.flows.boxes.switch import Switch
 from streamer_toolbox.core.flows.boxes.value import Value
 from streamer_toolbox.core.flows.boxes.wait import Wait
 from streamer_toolbox.core.flows.boxes.wait_for_all import WaitForAll
+from streamer_toolbox.core.flows.boxes.wait_for_any import WaitForAny
 from streamer_toolbox.core.variables.boxes.delete_variable import DeleteVariable
 from streamer_toolbox.core.variables.boxes.get_variable import GetVariable
 from streamer_toolbox.core.variables.boxes.math_on_variable import MathOnVariable
@@ -26,7 +27,7 @@ from streamer_toolbox.core.variables.variable_store import VariableStore
 
 class LogicActions:
     """The boxes that aren't a service, one Box class each (core/flows/boxes/, core/variables/boxes/): If,
-    Switch, Choose value, Repeat, For each, Loop, Wait, Wait for all, Random number, Calculate, Round, Clamp,
+    Switch, Choose value, Repeat, For each, Loop, Wait, Wait for all, Wait for any, Random number, Calculate, Round, Clamp,
     Colour from numbers, Value, End, Flow output; and Set / Get / Delete variable, Math on variable, Set field,
     Wait until variable."""
 
@@ -34,8 +35,8 @@ class LogicActions:
         self._variables = variables
 
     def add_to(self, actions: ActionRegistry) -> None:
-        for box in (IfBox(), Repeat(), ForEach(self._variables), Loop(), Wait(), WaitForAll(), RandomNumber(),
-                    Calculate(), RoundNumber(), Clamp(), ColorFromNumbers(), Switch(), Value(), ChooseValue(), End(),
+        for box in (IfBox(), Repeat(), ForEach(self._variables), Loop(), Wait(), WaitForAll(), WaitForAny(),
+                    RandomNumber(), Calculate(), RoundNumber(), Clamp(), ColorFromNumbers(), Switch(), Value(), ChooseValue(), End(),
                     FlowOutput()):
             actions.add_box(box, "logic")
         for box in (SetVariable(self._variables), MathOnVariable(self._variables), GetVariable(self._variables),

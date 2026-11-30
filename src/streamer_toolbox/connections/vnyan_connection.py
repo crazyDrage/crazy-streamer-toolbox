@@ -34,6 +34,7 @@ class VNyanConnection(VisitConnection):
     id = "vnyan"
     title = "VNyan"
     icon = "pets"
+    program = ("VNyan.exe",)  # Start program, Find (his 11-22)
 
     def __init__(self, settings: dict[str, Any], sender: SocketMessageSender | None = None,
                  again_after: float = 0.5, events: EventBus | None = None, in_key: SecretFile | None = None,

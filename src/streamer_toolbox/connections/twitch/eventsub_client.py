@@ -8,6 +8,9 @@ from typing import Any
 import websockets
 
 EVENTSUB_URL = "wss://eventsub.wss.twitch.tv/ws"
+# how long a close waits for Twitch's goodbye: Twitch takes about 5.2 s (measured 11-25), so with the
+# library's 10 s every stop of the toolbox ran past its 5 s limit ("didn't stop within 5.0 s")
+CLOSE_WAIT = 1.0
 log = logging.getLogger(__name__)
 
 
@@ -39,14 +42,14 @@ class EventSubClient:
         while True:
             ws = None
             try:
-                ws = await self._connect(self._url)
+                ws = await self._connect(self._url, close_timeout=CLOSE_WAIT)
                 session_id, keepalive = await self._welcome(ws)
                 await self._on_welcome(session_id)
                 self._on_state("listening")
                 delay = self._retry_delay
                 while True:
                     next_url = await self._listen(ws, keepalive)
-                    new_ws = await self._connect(next_url)
+                    new_ws = await self._connect(next_url, close_timeout=CLOSE_WAIT)
                     _, keepalive = await self._welcome(new_ws)
                     await ws.close()
                     ws = new_ws

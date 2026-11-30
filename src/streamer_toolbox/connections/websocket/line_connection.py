@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -22,6 +23,7 @@ class LineConnection(SocketConnection):
 
     id_key = "id"  # where this program's requests carry their id
     gone_errors = (ConnectionError, websockets.ConnectionClosed)
+    longest_retry = 60.0  # the most seconds between two tries while the program isn't there
 
     def __init__(self, defaults: dict[str, Any], settings: dict[str, Any],
                  connect: Callable[..., Any] = websockets.connect, retry_delay: float = 5.0,
@@ -31,7 +33,8 @@ class LineConnection(SocketConnection):
         self._retry_delay = retry_delay
         self._line = RequestSocket(self.title, lambda: self._url(self._settings), self._message, self._opened,
                                    self._state, self.id_key, self._reply_id, connect, retry_delay, beat=beat,
-                                   hide=self._hide, again_after=again_after)
+                                   hide=self._hide, again_after=again_after, write=self._write, read=self._read,
+                                   longest_retry=self.longest_retry)
         self._tasks: list[asyncio.Task] = []
 
     def _url(self, settings: dict[str, Any]) -> str:
@@ -50,6 +53,14 @@ class LineConnection(SocketConnection):
     def _hide(self, text: str) -> str:
         """`text` without this connection's secret."""
         return text
+
+    def _write(self, message: dict[str, Any]) -> str:
+        """A message as the frame this program reads."""
+        return json.dumps(message, ensure_ascii=False)
+
+    def _read(self, frame: Any) -> Any:
+        """A frame from this program as a message; ValueError or TypeError for one that can't be read."""
+        return json.loads(frame)
 
     def _facts(self) -> tuple[tuple[str, str], ...]:
         return ()

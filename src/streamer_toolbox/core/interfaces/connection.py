@@ -21,6 +21,9 @@ class Connection(ABC):
     id: str      # toml table name and tab id, e.g. "obs"
     title: str   # tab text
     icon: str    # Material icon name
+    # its program's file names on the PC ("obs64.exe"): its tab gets Program (path, Find, Start) and the Start
+    # program box offers it (his 11-22). (): a web service, nothing to start
+    program: tuple[str, ...] = ()
 
     @abstractmethod
     def fields(self) -> list[SettingField]:
@@ -68,6 +71,17 @@ class Connection(ABC):
         """A file of ready-made flows for it (the format of Flows → Export folder, `*.flows.toml`): its tab's
         "Add default flows" puts them into the folder the file names, switched off. None: it has none."""
         return None
+
+    def settings_file(self) -> str:
+        """A file that fills its fields, in words for the tab (e.g. "the JSON file Google gives for the
+        client"): its tab gets an upload that puts fields_from_file() into the fields; Connect still tests and
+        saves them. "": it has none."""
+        return ""
+
+    def fields_from_file(self, data: bytes) -> dict[str, str]:
+        """The field values (key → value) in such a file. ValueError with words for the streamer when the file
+        isn't one."""
+        raise ValueError(f"{self.title} fills nothing from a file")
 
     def event_types(self) -> tuple[str, ...]:
         """The default event types (Overlay → Events) its events fill: "Add default flows" adds them with their

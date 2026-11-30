@@ -80,6 +80,7 @@ class Box(ABC):
     lines_from: str = ""                                     # "action:Button text": a button adds those lines
     data_only: bool = False                                  # no run dots: runs when a wired field needs it
     join: bool = False                                       # runs once every run wire into it arrived
+    first_only: bool = False                                 # runs for the first run wire only (Wait for any)
     freeze: bool | None = False                              # None: it can't be frozen (it gives no answer)
 
     # what it does to its flow

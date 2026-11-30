@@ -8,6 +8,7 @@ from streamer_toolbox.core.event_types.event_type_store import EventTypeStore
 from streamer_toolbox.core.event_types.event_users import EventUsers
 from streamer_toolbox.core.event_types.event_value import KINDS, EventValue, names_in
 from streamer_toolbox.gui.components.app_shell import SHOW_ALL_KEY
+from streamer_toolbox.gui.components.item_exchange import ItemExchange
 
 FIELD = "outlined dense options-dense"
 # what the default field shows for each kind while it is empty
@@ -22,7 +23,9 @@ class EventsTool:
     hidden until something uses them; "Show everything" (top right) shows them, each with its eye. Every change
     is saved at once."""
 
-    def __init__(self, store: EventTypeStore, users: EventUsers, flows: EventFlows) -> None:
+    def __init__(self, store: EventTypeStore, users: EventUsers, flows: EventFlows,
+                 exchange: ItemExchange | None = None) -> None:
+        self._exchange = exchange  # Export / Import (his round 98): right-click on a block, buttons inside it
         self._store = store
         self._users = users
         self._flows = flows
@@ -85,6 +88,8 @@ class EventsTool:
     def _block(self, kind: EventType) -> None:
         name = kind.name
         with ui.card().props("flat bordered").classes("w-full p-0 gap-0" + (" opacity-70" if kind.hidden else "")):
+            if self._exchange is not None:
+                self._exchange.context_menu("event", name, name)
             fold = ui.expansion(value=name in self._open,
                                 on_value_change=lambda e: (self._open.add if e.value else self._open.discard)(name)) \
                 .classes("w-full")
@@ -101,6 +106,9 @@ class EventsTool:
                 ui.button(icon="delete").props("flat round dense") \
                     .on("click.stop.prevent", lambda: self._delete(name)).tooltip("Delete this event")
             with fold, ui.column().classes("w-full gap-2"):
+                if self._exchange is not None:
+                    with ui.row().classes("w-full justify-end gap-2"):
+                        self._exchange.buttons("event", name, name, self._list.refresh)
                 self._fields(kind)
 
     def _fields(self, kind: EventType) -> None:

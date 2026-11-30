@@ -139,6 +139,10 @@ class TestLogicBoxes(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await Switch().run(5, **cases), "case_4")
         self.assertEqual(await Switch().run("tail", **cases), "else")
         self.assertEqual(await Switch().run("", **cases), "else")  # empty cases never match
+        # his 11-30: "`Logic · Switch` needs an ignore case flag"
+        self.assertEqual(await Switch().run("RA", ignore_case=False, **cases), "else")
+        self.assertEqual(await Switch().run("ra", ignore_case=False, **cases), "case_1")
+        self.assertEqual(await Switch().run(5, ignore_case=False, **cases), "case_4")  # numbers stay numbers
 
     async def test_colour_from_numbers(self) -> None:
         self.assertEqual(await ColorFromNumbers().run(255, "128", 0), "#FF8000")

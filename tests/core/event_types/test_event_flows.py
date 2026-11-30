@@ -42,32 +42,43 @@ class TestEventFlows(unittest.TestCase):
                          set(main.wires))
         self.assertNotIn("picture", send.params)  # only Twitch's flow gives them
         self.assertNotIn("emoji_dict", send.params)
+        self.assertNotIn("role_icon", send.params)
         self.assertEqual(["twitch"], self.variables.get("event_chat_platforms_with_own_flow"))
 
         twitch = next(f for f in self.flows.all() if f.label == "Event: chat · Twitch")
         self.assertEqual("twitch.chat", twitch.triggers[0].kind)
-        helper, send = twitch.nodes  # his 11-16: the picture and the emotes in a flow of their own, as a box
+        helper, switch, *icons, choose, send = twitch.nodes  # his 11-16: the picture and the emotes in a flow
+        # of their own, as a box; his 11-30: a role icon per role (Switch, a Static file each, Choose)
         self.assertEqual("flow.twitch_pfp_and_chat_emotes", helper.action)
         self.assertEqual({"user_id": "${box.t1.user_id}", "user_login": "${box.t1.user_login}",
                           "emotes": "${box.t1.emotes}", "message": "${box.t1.message}"}, helper.params)
         self.assertEqual(("${box.n2.picture}", "${box.n2.emoji_dict}"),
                          (send.params["picture"], send.params["emoji_dict"]))
-        self.assertEqual({FlowWire("t1", "out", "n2"), FlowWire("n2", "done", "n1")}, set(twitch.wires))
+        self.assertEqual("${box.n5}", send.params["role_icon"])
+        self.assertEqual(("logic.switch", "${box.t1.role}", ["broadcaster", "mod", "vip", "sub", "viewer"]),
+                         (switch.action, switch.params["value"], [switch.params[f"case_{i}"] for i in range(1, 6)]))
+        self.assertEqual([("media.static_file", {})] * 5, [(i.action, i.params) for i in icons])  # None to start
+        self.assertEqual(("logic.choose", "${box.n3.address}"), (choose.action, choose.params["value_2"]))
+        self.assertTrue({FlowWire("t1", "out", "n2"), FlowWire("n2", "done", "n8"), FlowWire("n8", "case_2", "n9"),
+                         FlowWire("n9", "done", "n5", "value_3"), FlowWire("n8", "else", "n5", "value_1"),
+                         FlowWire("n5", "done", "n1")} <= set(twitch.wires))
+        self.assertEqual(14, len(twitch.wires))
 
         made = self.flows.get("twitch_pfp_and_chat_emotes")
         self.assertEqual(("Twitch pfp and chat emotes", True), (made.label, made.as_box))
         self.assertEqual([("user_id", ""), ("user_login", ""), ("emotes", ""), ("message", "")],
                          [(i.name, i.default) for i in made.inputs])  # none of them needed
         self.assertEqual(["logic.if", "cache.value", "twitch.profile_picture", "media.keep_locally", "logic.choose",
-                          "twitch.emotes", "twitch.bttv_emotes", "object.join", "logic.end"],
+                          "twitch.emotes", "media.keep_locally", "cache.value", "twitch.bttv_emote_list",
+                          "twitch.bttv_emotes", "media.keep_locally", "object.join", "logic.end"],
                          [node.action for node in made.nodes])
         # his 11-16: a dictionary of each, then the two together
-        self.assertEqual({"first": "${box.n8.emoji_dict}", "second": "${box.n6.emoji_dict}"}, made.nodes[-2].params)
+        self.assertEqual({"first": "${box.n13.emoji_dict}", "second": "${box.n10.emoji_dict}"}, made.nodes[-2].params)
         self.assertEqual({"picture": "${box.n5}", "emoji_dict": "${box.n9}"}, made.nodes[-1].params)
         self.assertIn(FlowWire("n1", "else", "n5", "value_2"), made.wires)  # no user id: no picture, no failure
         self.assertIn(FlowWire("n4", "done", "n2", "set"), made.wires)
         # his 11-16: the emote pictures in folders of their own name, shared with any other flow that names them
-        self.assertEqual(("twitch_emotes", "bttv_emotes"), (made.nodes[5].params["folder"], made.nodes[6].params["folder"]))
+        self.assertEqual(("twitch_emotes", "bttv_emotes"), (made.nodes[6].params["folder"], made.nodes[10].params["folder"]))
         for flow in (main, twitch, made):  # rule 36: every field a plain value or one whole wire
             for node in flow.nodes:
                 for value in node.params.values():
@@ -87,7 +98,7 @@ class TestEventFlows(unittest.TestCase):
     def test_a_chat_type_from_before_the_picture_gets_no_twitch_flow(self) -> None:
         """His "only the default that will get added": settings from before get no picture flow."""
         chat = self.events.get("chat")
-        older = replace(chat, values=tuple(v for v in chat.values if v.name not in ("picture", "emoji_dict")))
+        older = replace(chat, values=tuple(v for v in chat.values if v.name not in ("picture", "emoji_dict", "role_icon")))
         flow = self.flows.get(self.event_flows.make(older))
         self.assertEqual(["var.set", "list.contains", action_name("chat")], [node.action for node in flow.nodes])
         self.assertEqual(["Event: chat"], [f.label for f in self.flows.all()])

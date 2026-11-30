@@ -13,9 +13,12 @@ class TestSammiConnection(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.requests: list[httpx.Request] = []
         self.password_needed = ""
+        self.fails_with: Exception | None = None
 
     def _sammi(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if self.fails_with:
+            raise self.fails_with
         if self.password_needed and request.headers.get("Authorization") != self.password_needed:
             return httpx.Response(401, json={"error": "Unauthorized"})
         return httpx.Response(200, json={"data": "x64" if request.method == "GET" else "Ok."})
@@ -29,6 +32,53 @@ class TestSammiConnection(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(connection.status.state, ConnectionState.CONNECTED)
         self.assertEqual(str(self.requests[0].url),
                          "http://127.0.0.1:9450/api?request=getVariable&name=Architecture")
+
+    async def test_a_closed_sammi_is_seen_at_the_next_look_and_comes_back(self) -> None:
+        """His 11-23: "I don't know when SAMMI disconnected because it is a REST API"."""
+        connection = self._connection()
+        await connection.start()
+        self.fails_with = httpx.ConnectError("refused")
+        await connection.keep_alive()
+        self.assertEqual((connection.status.state, connection.status.detail),
+                         (ConnectionState.ERROR, "can't reach SAMMI: is it running, with the Local API on?"))
+        self.fails_with = None
+        await connection.keep_alive()
+        self.assertEqual(connection.status.state, ConnectionState.CONNECTED)
+
+    async def test_a_busy_sammi_stays_connected_until_it_missed_three_looks_in_a_row(self) -> None:
+        connection = self._connection()
+        await connection.start()
+        self.fails_with = httpx.ReadTimeout("busy")
+        await connection.keep_alive()
+        await connection.keep_alive()
+        self.assertEqual(connection.status.state, ConnectionState.CONNECTED)
+        self.fails_with = None
+        await connection.keep_alive()  # it answered: the count starts over
+        self.fails_with = httpx.ReadTimeout("busy")
+        await connection.keep_alive()
+        await connection.keep_alive()
+        self.assertEqual(connection.status.state, ConnectionState.CONNECTED)
+        await connection.keep_alive()
+        self.assertEqual((connection.status.state, connection.status.detail),
+                         (ConnectionState.ERROR, "SAMMI doesn't answer: is it stuck?"))
+
+    async def test_a_changed_password_is_seen_at_the_next_look(self) -> None:
+        connection = self._connection()
+        await connection.start()
+        self.password_needed = "new"
+        await connection.keep_alive()
+        self.assertEqual((connection.status.state, connection.status.detail),
+                         (ConnectionState.ERROR, "SAMMI wants a password (or the password is wrong)"))
+
+    async def test_the_look_only_reads_and_a_switched_off_sammi_gets_none(self) -> None:
+        connection = self._connection()
+        await connection.start()
+        await connection.keep_alive()
+        self.assertEqual({(r.method, r.url.params["request"]) for r in self.requests}, {("GET", "getVariable")})
+        self.requests.clear()
+        off = self._connection(enabled=False)
+        await off.keep_alive()
+        self.assertEqual(self.requests, [])
 
     async def test_wrong_password_is_explained(self) -> None:
         self.password_needed = "secret"

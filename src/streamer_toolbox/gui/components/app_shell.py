@@ -18,12 +18,14 @@ AREAS = [
     ("Tools", "/tools", "handyman"),
     ("Connections", "/connections", "hub"),
     ("Plugins", "/plugins", "extension"),
+    ("Templates", "/templates", "auto_awesome_mosaic"),  # his round 98: before Learn
     ("Learn", "/learn", "school"),
     ("Settings", "/settings", "tune"),
 ]
 PLUGINS = "/plugins"  # the area a plugin's own pages (/plugins/<id>...) are shown in
 HIDDEN_KEY = "menu_hidden"  # app.storage.general: the addresses of the menu items he hid
 SHOW_ALL_KEY = "menu_show_all"  # app.storage.general: the menu shows the hidden ones too, with their eyes
+NOTICE_LOOK = 2.0  # seconds: how often an open page looks for a notice added or removed since it was drawn
 OPEN_KEY = "menu_open"  # app.storage.general: side row address → its sub rows are shown (True) or folded (False)
 # (title, address, icon) per side row; a 4th value True makes it a sub row, drawn in under the row before it
 SubItems = list[tuple[str, str, str] | tuple[str, str, str, bool]]
@@ -86,16 +88,39 @@ class AppShell:
     every tab and item an eye to hide it or bring it back; with it off the hidden ones are gone, on the
     phone's bottom tabs too. The page being shown is always there.
 
-    `notices` (key → HeaderNotice) are shown next to the app name on every page."""
+    `notices` (key → HeaderNotice) are shown next to the app name on every page; one with a banner is also a
+    wide bar on top of the page. An open page picks up a notice added or removed later (the update check at the
+    start runs after the window opened) within a few seconds (NOTICE_LOOK)."""
 
     def __init__(self, ui_registry: UiRegistry, pages: OpenPages) -> None:
         self._ui = ui_registry
         self._pages = pages
         self.sub_items: dict[str, SubItems | Callable[[], SubItems]] = {PLUGINS: lambda: list(ui_registry.pages)}
         self.side_tools: dict[str, SideTool] = {}
+        self.side_menus: dict[str, Callable[[str], None]] = {}  # area → draws the right click menu of a sub row
         self.no_overview: set[str] = set()  # areas whose side list has no Overview row (Live: only its pages)
         self.notices: dict[str, HeaderNotice] = {}
         self.info_bar: Callable[[], None] | None = None  # draws the bar at the bottom (InfoBar, his round 81)
+        self._not_now: set[tuple[str, str]] = set()  # banners closed with "Not now" until the next start
+
+    def _seen(self) -> tuple:
+        """What the header and the banners show: they are drawn again when this changes."""
+        return tuple((key, n.text, n.banner) for key, n in self.notices.items()), frozenset(self._not_now)
+
+    def _banner(self, key: str, notice: HeaderNotice, redraw: Callable[[], None]) -> None:
+        """The big bar on top of the page (his 11-22: "It should be bigger")."""
+        def not_now() -> None:
+            self._not_now.add((key, notice.text))
+            redraw()
+
+        with ui.row().classes(f"tb-banner w-full items-center gap-3 rounded-lg px-4 py-3 bg-{notice.color} "
+                              f"{'text-black' if notice.color == 'warning' else 'text-white'}"):
+            ui.icon(notice.icon).classes("text-3xl")
+            ui.label(notice.banner).classes("text-lg font-semibold grow min-w-[12rem]")
+            with ui.row().classes("items-center gap-2"):
+                ui.button(notice.button or notice.text, on_click=notice.on_press)                     .props(f"unelevated no-caps color=white text-color={notice.color}")
+                ui.button("Not now", on_click=not_now).props("flat no-caps color=white" if notice.color != "warning"
+                                                             else "flat no-caps color=black")                     .tooltip("Hides this bar until the next start. The button next to the name stays.")
 
     @staticmethod
     def _notice(notice: HeaderNotice) -> None:
@@ -144,6 +169,28 @@ class AppShell:
             menu.refresh()
 
         @ui.refreshable
+        def notice_buttons() -> None:
+            for notice in self.notices.values():
+                self._notice(notice)
+
+        @ui.refreshable
+        def banners() -> None:
+            for key, notice in self.notices.items():
+                if notice.banner and (key, notice.text) not in self._not_now:
+                    self._banner(key, notice, redraw_notices)
+
+        shown = [self._seen()]
+
+        def redraw_notices() -> None:
+            shown[0] = self._seen()
+            notice_buttons.refresh()
+            banners.refresh()
+
+        def look() -> None:
+            if self._seen() != shown[0]:
+                redraw_notices()
+
+        @ui.refreshable
         def tabs() -> None:
             self._tabs(area, redraw)
 
@@ -167,8 +214,7 @@ class AppShell:
                     .classes("" if side else "lg:hidden").tooltip("Menu (slides the side list away and back)")
                 ui.icon("construction").classes("text-sm opacity-70")
                 ui.label(APP_NAME).classes("tb-name")
-                for notice in self.notices.values():
-                    self._notice(notice)
+                notice_buttons()
                 ui.space()
                 ui.label(title).classes("text-sm opacity-80 lg:hidden")
                 # with words (his round 78: "Show everything"), so it says what a press does
@@ -202,6 +248,8 @@ class AppShell:
         ui.add_body_html(f"<script>{KEEP_MENU_SCROLL}{HEADER_HEIGHT}</script>")
 
         with ui.column().classes("tb-main w-full p-4 gap-4"):
+            banners()
+            ui.timer(NOTICE_LOOK, look)
             if heading:
                 ui.label(title).classes("text-2xl font-semibold max-lg:hidden")
             builder()
@@ -263,7 +311,7 @@ class AppShell:
                 if area and path not in self.no_overview:
                     self._nav_item("Overview", path, area[2], here == path)
                 for row, subs in _groups(below):
-                    self._side_row(row, subs, here, hidden, show_all, redraw)
+                    self._side_row(row, subs, here, hidden, show_all, redraw, self.side_menus.get(path))
             if path in self.side_tools:
                 self.side_tools[path](redraw)
         with ui.list().classes("w-full lg:hidden"):
@@ -273,7 +321,7 @@ class AppShell:
                 self._nav_item(title, page_path, icon, page_path == path, show_all=show_all, redraw=redraw)
 
     def _side_row(self, row: tuple, subs: list[tuple], here: str, hidden: list[str], show_all: bool,
-                  redraw: Callable[[], None]) -> None:
+                  redraw: Callable[[], None], menu: Callable[[str], None] | None = None) -> None:
         """A side row and, unless folded, its sub rows."""
         def active(address: str) -> bool:
             # a plugin's further pages (/plugins/<id>/...) belong to its row
@@ -294,7 +342,8 @@ class AppShell:
                        fold=(opened, fold) if shown_subs else None)
         if opened:
             for sub in shown_subs:
-                self._nav_item(sub[0], sub[1], sub[2], active(sub[1]), sub=True, show_all=show_all, redraw=redraw)
+                self._nav_item(sub[0], sub[1], sub[2], active(sub[1]), sub=True, show_all=show_all, redraw=redraw,
+                               menu=menu)
 
     def _below(self, path: str) -> SubItems:
         """An area's sub items."""
@@ -304,8 +353,10 @@ class AppShell:
     @staticmethod
     def _nav_item(title: str, path: str, icon: str, active: bool, sub: bool = False, show_all: bool = False,
                   redraw: Callable[[], None] | None = None,
-                  fold: tuple[bool, Callable[[], None]] | None = None) -> None:
-        """A side row; fold: (open, flip) gives it the arrow that shows or folds away its sub rows."""
+                  fold: tuple[bool, Callable[[], None]] | None = None,
+                  menu: Callable[[str], None] | None = None) -> None:
+        """A side row; fold: (open, flip) gives it the arrow that shows or folds away its sub rows; menu: draws its
+        right click menu."""
         is_hidden = path in _hidden()
         with ui.item().props(f"clickable href={path}" + (" active active-class=bg-primary/20" if active else "")
                              + (" dense" if sub else "")) \
@@ -321,6 +372,8 @@ class AppShell:
                 with ui.item_section().props("side"):
                     ui.button(icon="expand_less" if fold[0] else "expand_more").props("flat round dense size=sm") \
                         .on("click.stop.prevent", fold[1]).tooltip("Fold away" if fold[0] else "Show what is in it")
+            if menu:
+                menu(path)
 
 
 def _groups(items: SubItems) -> list[tuple[tuple, list[tuple]]]:

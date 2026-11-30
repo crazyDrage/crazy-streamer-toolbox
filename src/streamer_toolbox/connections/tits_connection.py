@@ -35,6 +35,7 @@ class TitsConnection(LineConnection):
     id = "tits"
     title = "T.I.T.S."
     icon = "sports_baseball"
+    program = ("Twitch Integrated Throwing System.exe",)  # Start program, Find (his 11-22)
     id_key = "requestID"
 
     def __init__(self, settings: dict[str, Any], events: EventBus,

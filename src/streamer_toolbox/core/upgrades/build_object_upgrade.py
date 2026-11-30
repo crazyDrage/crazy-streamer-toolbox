@@ -4,6 +4,7 @@ from typing import Any
 from streamer_toolbox.core.flows.flow import Flow
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
 from streamer_toolbox.core.flows.flow_node import FlowNode
+from streamer_toolbox.core.upgrades.box_references import free_id, point_at
 from streamer_toolbox.core.upgrades.settings_upgrade import SettingsUpgrade
 
 BUILD, JOIN = "object.build", "object.join"
@@ -49,9 +50,9 @@ class BuildObjectUpgrade(SettingsUpgrade):
             nodes[at] = replace(build, params=_lines(build.params), outputs={})
             if start in (None, "", {}):
                 continue
-            join_id = _free_id(taken)
+            join_id = free_id(taken)
             taken.add(join_id)
-            nodes = [replace(node, params=_point(node.params, build.id, join_id)) for node in nodes]
+            nodes = [replace(node, params=point_at(node.params, build.id, join_id)) for node in nodes]
             x, y = build.box or (0.0, 0.0)
             nodes.append(FlowNode(join_id, JOIN, {"first": start, "second": f"${{box.{build.id}}}"},
                                   box=(x + 300.0, y)))
@@ -71,20 +72,3 @@ def _lines(params: dict[str, Any]) -> dict[str, Any]:
             lines[name] = params.get(f"value_{n}", "")
     return lines
 
-
-def _point(value: Any, old: str, new: str) -> Any:
-    """`value` with every reference to box `old`'s result (${box.old}, ${box.old.key}) pointing at `new`."""
-    if isinstance(value, str):
-        return value.replace(f"${{box.{old}}}", f"${{box.{new}}}").replace(f"${{box.{old}.", f"${{box.{new}.")
-    if isinstance(value, dict):
-        return {key: _point(item, old, new) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_point(item, old, new) for item in value]
-    return value
-
-
-def _free_id(taken: set[str]) -> str:
-    number = 1
-    while f"n{number}" in taken:
-        number += 1
-    return f"n{number}"

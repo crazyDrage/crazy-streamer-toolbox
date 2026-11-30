@@ -20,10 +20,11 @@
 
   // where a picture or video cell's address (filled in) is loaded from: a web address as it is, a path on this
   // PC through the widget's own route (opts.local; the toolbox gives only what its addresses make), a kept file
-  // (/toolbox/media/...) from the toolbox
+  // (/toolbox/media/...) or a file of the static folder (/toolbox/static/...) from the toolbox
   function source(address, opts) {
-    // the media buffer's files (box "Keep media locally") are on the toolbox's own address
-    if (/^(https?:|data:|blob:)/i.test(address) || address.startsWith("/toolbox/media/")) return address;
+    // the media buffer's files (box "Keep media locally") and the static folder's (box "Static file", his 11-30:
+    // a mod icon) are on the toolbox's own address; through opts.local they were a 404
+    if (/^(https?:|data:|blob:)/i.test(address) || /^\/toolbox\/(media|static)\//.test(address)) return address;
     return opts.local ? opts.local + encodeURIComponent(address) : "";
   }
 
@@ -114,19 +115,24 @@
       box.style.overflowWrap = "anywhere";
       box.style.whiteSpace = "pre-wrap";
       Object.assign(box.style, filled(cell.style, data));
+      // "Remove when empty" (his 11-30): a cell whose text or picture comes out empty isn't drawn, no gap
       if (cell.kind === "text") {
+        const text = fill(cell.text, data);
+        if (cell.hide_empty && !text.trim()) continue;
         const emoji = cell.emoji_dict ? dictionary(data[cell.emoji_dict]) : null;
-        if (emoji) withEmoji(box, fill(cell.text, data), emoji, Number(cell.emoji_size) || 0, opts);
-        else box.textContent = fill(cell.text, data);
+        if (emoji) withEmoji(box, text, emoji, Number(cell.emoji_size) || 0, opts);
+        else box.textContent = text;
       } else {
         // the first lists' own kind "picture": the {picture} value (a flow can give it)
         const src = sourceOf(cell.kind === "picture" ? {address: "{picture}"} : cell, data, opts);
+        if (!src && cell.hide_empty) continue;
         if (src) {
           const seen = document.createElement(cell.kind === "video" ? "video" : "img");
           seen.style.cssText = "display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit";
           seen.draggable = false;
           if (cell.kind === "video") Object.assign(seen, {muted: true, autoplay: true, loop: true, playsInline: true});
-          seen.onerror = () => seen.remove();  // no picture for them: the cell stays empty
+          // no picture for them: the cell stays empty, or goes with "Remove when empty"
+          seen.onerror = () => (cell.hide_empty ? box : seen).remove();
           seen.src = src;
           box.append(seen);
         }

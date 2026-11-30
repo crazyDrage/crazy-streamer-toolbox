@@ -51,6 +51,7 @@ TRIGGER_KINDS = {  # every platform at once (CommonEvents); the platform's own o
                  # no field: Twitch says nothing about a stream that ended (its "type" was always empty)
                  "twitch.offline": ("sensors_off", "Stream offline", "", ""),
                  "twitch.ad_break": ("timer", "Ad break", "seconds", "*"),
+                 "twitch.ad_coming": ("timer", "Ad break coming soon", "minutes", "5"),
                  "twitch.power_up": ("auto_awesome", "Power-up used", "kind", "*"),
                  "twitch.suspicious_user": ("gpp_maybe", "Suspicious user wrote", "reason", "*"),
                  "timer": ("timer", "Timer (seconds)", "every", "10"),
@@ -103,6 +104,7 @@ TRIGGER_INFO: dict[str, str] = {
     "twitch.online": "Your Twitch stream went live; with its title and category (the game)",
     "twitch.offline": "Your Twitch stream ended; with its title and category (the game)",
     "twitch.ad_break": "An ad break started; seconds = how long",
+    "twitch.ad_coming": "Twitch's next ad break comes in this many minutes (5 = a warning 5 minutes before, like Mix It Up's); minutes_left and seconds_left = how long until it starts, length = how long it runs (s). Twitch is asked once a minute while a flow has this trigger",
     "twitch.power_up": "A viewer spent bits on a Power-up: a message effect, a celebration or a gigantified "
                        "emote (kind); with the bits and the emote's name",
     "twitch.suspicious_user": "A chatter Twitch or a mod flagged as suspicious wrote in chat; reason = why "

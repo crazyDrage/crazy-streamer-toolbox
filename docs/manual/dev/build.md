@@ -56,6 +56,20 @@ git push origin v0.1.0
 
 The tag's run does not run the tests: tag a commit whose run on `main` was green.
 
+
+## Licences
+
+Every download has `THIRD-PARTY-LICENSES.txt` at its top: each library with its version, licence, source and where
+its licence text is. The build makes it and **stops** when a library has no licence file or a text is missing.
+
+What the libraries' own packages leave out is kept in `licenses/`: the web libraries inside NiceGUI, the Rust
+libraries compiled into four packages, the Linux Python's parts and a few others. When NiceGUI or cryptography (pinned)
+changes, the build stops and asks for this; a library that came along with another one only gets a warning:
+
+```
+$env:PYTHONPATH = "src"; .venv\Scripts\python.exe -m streamer_toolbox.devtools.licences <site-packages of a build> <unpacked Linux wheels>
+```
+
 ## The docs
 
 ```

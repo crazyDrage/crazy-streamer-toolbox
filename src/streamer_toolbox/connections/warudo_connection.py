@@ -1,14 +1,19 @@
 from pathlib import Path
 from typing import Any
 
+import websockets
 from nicegui import ui
 
 from streamer_toolbox.connections.warudo.warudo_actions import WarudoActions
 from streamer_toolbox.connections.warudo.warudo_copy_texts import WarudoCopyTexts
+from streamer_toolbox.connections.websocket.ipv4_local import ipv4_local
+from streamer_toolbox.connections.websocket.port_look import PortLook
 from streamer_toolbox.connections.websocket.socket_inbox import SocketInbox
 from streamer_toolbox.connections.websocket.socket_message_sender import SocketMessageSender
 from streamer_toolbox.connections.websocket.visit_connection import VisitConnection
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
+from streamer_toolbox.core.connections.connection_state import ConnectionState
+from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.inbox_address import inbox_address
 from streamer_toolbox.core.connections.inbox_types import InboxTypes
 from streamer_toolbox.core.connections.not_connected_error import NotConnectedError
@@ -21,6 +26,7 @@ from streamer_toolbox.gui.components.outside_link import outside_link
 
 DOCS = "https://docs.warudo.app/docs/blueprints/overview"
 PLUGIN = "https://steamcommunity.com/sharedfiles/filedetails/?id=3226193710"  # "Send Websocket" by veasu
+SLOW_LOOKS = 3  # looks in a row without an answer before a Warudo that may be busy counts as gone (about 15 s)
 
 
 class WarudoConnection(VisitConnection):
@@ -38,15 +44,40 @@ class WarudoConnection(VisitConnection):
     id = "warudo"
     title = "Warudo"
     icon = "view_in_ar"
+    program = ("Warudo.exe",)  # Start program, Find (his 11-22)
 
     def __init__(self, settings: dict[str, Any], sender: SocketMessageSender | None = None,
                  events: EventBus | None = None, in_key: SecretFile | None = None, port: int = 8850,
-                 in_types: InboxTypes | None = None, again_after: float = 0.5) -> None:
+                 in_types: InboxTypes | None = None, again_after: float = 0.5,
+                 port_look: PortLook | None = None) -> None:
+        # Warudo listens on IPv4 only: "localhost" would cost 2 s per message (ipv4_local)
+        sender = sender or SocketMessageSender(lambda url: websockets.connect(ipv4_local(url)))
         super().__init__({"url": "ws://localhost:19190"}, settings, sender, again_after)
+        self._port_look = port_look or PortLook()
+        self._slow = 0  # looks in a row that Warudo didn't answer in time
         self._port = port  # the toolbox's own, for the address Warudo connects to
         self._inbox = SocketInbox(self.id, self.title, in_key, events, lambda: bool(self._settings["enabled"]),
                                   in_types) \
             if events is not None and in_key is not None and in_types is not None else None
+
+    async def keep_alive(self) -> None:
+        """Nothing stays open to Warudo, so every round looks whether its port is still there. His 11-23: "make sure,
+        that we [make] a connection which is not triggering something": the look opens no websocket and sends
+        nothing (PortLook). Green again only after a real websocket visit (start)."""
+        if not (self._settings["enabled"] and self.status.ok):
+            self._slow = 0
+            await super().keep_alive()
+            return
+        try:
+            await self._port_look.look(ipv4_local(str(self._settings["url"])))
+        except TimeoutError as e:  # before OSError, which it is too
+            self._slow += 1
+            if self._slow >= SLOW_LOOKS:
+                self._set_status(ConnectionStatus(ConnectionState.ERROR, self._reason(e)))
+        except OSError as e:
+            self._set_status(ConnectionStatus(ConnectionState.ERROR, self._reason(e)))
+        else:
+            self._slow = 0
 
     def inbox(self) -> MessageInbox | None:
         return self._inbox

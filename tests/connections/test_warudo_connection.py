@@ -12,6 +12,7 @@ from streamer_toolbox.core.events.event_bus import EventBus
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.not_connected_error import NotConnectedError
 from tests.fakes.fake_failing_sender import FakeFailingSender
+from tests.fakes.fake_port_look import FakePortLook
 from tests.fakes.fake_text_socket_server import FakeTextSocketServer
 
 
@@ -27,6 +28,39 @@ class TestWarudoConnection(unittest.IsolatedAsyncioTestCase):
         connection = WarudoConnection({})
         self.assertFalse(connection.settings["enabled"])
         self.assertEqual(connection.settings["url"], "ws://localhost:19190")
+
+    async def test_the_look_sees_a_closed_warudo_and_sends_it_nothing(self) -> None:
+        look = FakePortLook()
+        async with FakeTextSocketServer() as server:
+            connection = WarudoConnection({"enabled": True, "url": server.url}, port_look=look)
+            await connection.start()
+            await connection.keep_alive()
+            self.assertEqual((connection.status.state, look.urls), (ConnectionState.CONNECTED, [server.url]))
+            self.assertEqual(server.received, [])
+            look.fails_with = ConnectionRefusedError("refused")
+            await connection.keep_alive()
+            self.assertEqual((connection.status.state, connection.status.detail),
+                             (ConnectionState.ERROR, "can't reach Warudo: is it running?"))
+            await connection.keep_alive()  # down: the usual real visit, not the look
+            self.assertEqual((connection.status.state, len(look.urls)), (ConnectionState.CONNECTED, 2))
+
+    async def test_a_busy_warudo_stays_connected_until_it_missed_three_looks(self) -> None:
+        look = FakePortLook()
+        async with FakeTextSocketServer() as server:
+            connection = WarudoConnection({"enabled": True, "url": server.url}, port_look=look)
+            await connection.start()
+            look.fails_with = TimeoutError()
+            await connection.keep_alive()
+            await connection.keep_alive()
+            self.assertEqual(connection.status.state, ConnectionState.CONNECTED)
+            look.fails_with = None
+            await connection.keep_alive()  # it answered: the count starts over
+            look.fails_with = TimeoutError()
+            await connection.keep_alive()
+            await connection.keep_alive()
+            self.assertEqual(connection.status.state, ConnectionState.CONNECTED)
+            await connection.keep_alive()
+            self.assertEqual(connection.status.state, ConnectionState.ERROR)
 
     async def test_an_action_goes_as_json_with_a_typed_number_as_a_number(self) -> None:
         async with FakeTextSocketServer() as server:

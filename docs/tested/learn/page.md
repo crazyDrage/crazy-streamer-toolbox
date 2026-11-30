@@ -7,6 +7,8 @@
 | Your first flow | `/learn?show=your_first_flow` | - | - | - | - | - |  |
 | Run wires and value wires | `/learn?show=run_and_value_wires` | 2026-10-29 | - | - | - | - |  |
 | Ready-made flows | `/learn?show=ready_made_flows` | - | - | - | - | - |  |
+| Practice | `/learn?show=Practice` | - | - | - | - | - |  |
+| Roll a dice (try it yourself) | `/learn?show=practice_dice` | - | - | - | - | - |  |
 | Examples | `/learn?show=Examples` | - | - | - | - | - |  |
 | A counter in chat | `/learn?show=chat_counter` | 2026-10-29 | - | - | - | - |  |
 | A sound on a redeem | `/learn?show=sound_on_redeem` | - | - | - | - | - |  |

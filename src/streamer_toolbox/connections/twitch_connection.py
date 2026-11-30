@@ -278,25 +278,26 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         """Writes in the chat of the account's channel (a bot account: the main account's) as that account."""
         await self._api().send_chat(self._channel_token().user_id, self._need_token().user_id, message)
 
-    async def viewers(self) -> list[str]:
-        """The login names of everyone in his chat right now, also those who never write (for the points'
+    async def viewers(self) -> list[tuple[str, str]]:
+        """(login, user_id) of everyone in his chat right now, also those who never write (for the points'
         lurkers). Needs the "chatters" permission: PermissionError says to press Connect once."""
         token = self._need_token()
         channel = self._channel_token()
         if "moderator:read:chatters" not in token.scopes:
             raise PermissionError("Twitch: seeing who is in chat needs one more permission. Press Connect once "
                                   "under Connections → Twitch")
-        found: list[str] = []
+        found: list[tuple[str, str]] = []
         cursor = ""
         for _ in range(20):  # 20 000 viewers
             answer = await self._api().helix("GET", "chat/chatters", params={
                 "broadcaster_id": channel.user_id, "moderator_id": token.user_id, "first": 1000,
                 **({"after": cursor} if cursor else {})})
-            found += [str(one.get("user_login") or "") for one in answer.get("data") or []]
+            found += [(str(one.get("user_login") or ""), str(one.get("user_id") or ""))
+                      for one in answer.get("data") or []]
             cursor = str((answer.get("pagination") or {}).get("cursor") or "")
             if not cursor:
                 break
-        return [login for login in found if login]
+        return [(login, user_id) for login, user_id in found if login]
 
     async def is_live(self) -> bool:
         """Whether his stream is on right now, as Twitch says."""

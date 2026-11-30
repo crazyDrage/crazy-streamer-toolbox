@@ -35,6 +35,7 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     "twitch.online": ("type", "title", "category", "platform"),
     "twitch.offline": ("title", "category", "platform"),
     "twitch.ad_break": ("seconds", "automatic", "platform"),
+    "twitch.ad_coming": ("minutes", "minutes_left", "seconds_left", "length", "platform"),
     # a viewer spent bits on a Power-up; kind = message_effect, celebration or gigantify_an_emote; emote =
     # the emote's name where the Power-up has one
     "twitch.power_up": ("user", "user_login", "user_id", "bits", "kind", "message", "emote", "role", "platform"),

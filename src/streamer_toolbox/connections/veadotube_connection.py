@@ -6,10 +6,12 @@ import websockets
 from nicegui import ui
 
 from streamer_toolbox.connections.veadotube.veadotube_actions import VeadotubeActions
-from streamer_toolbox.connections.veadotube.veadotube_client import PUSH_TO_TALK, STATE_CHANGED, VeadotubeClient, url
+from streamer_toolbox.connections.veadotube.veadotube_client import (PUSH_TO_TALK, STATE_CHANGED, VeadotubeClient,
+                                                                     frame_of, parse, url)
 from streamer_toolbox.connections.veadotube.veadotube_instances import VeadotubeInstances
+from streamer_toolbox.connections.websocket.line_connection import LineConnection
+from streamer_toolbox.connections.websocket.request_socket import RequestSocket
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
-from streamer_toolbox.core.connections.connection_base import ConnectionBase
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.setting_field import SettingField
@@ -19,7 +21,7 @@ from streamer_toolbox.gui.components.outside_link import outside_link
 DOCS = "https://veado.tube/docs/tech/api/"
 
 
-class VeadotubeConnection(ConnectionBase):
+class VeadotubeConnection(LineConnection):
     """veadotube mini (PNG avatar program): its avatar's states over its websocket. The toolbox switches
     states (boxes in VeadotubeActions) and gets told when the shown state changes (`veadotube.state`, trigger
     "veadotube state changed"), and when push-to-talk (its microphone) goes on or off
@@ -32,16 +34,15 @@ class VeadotubeConnection(ConnectionBase):
     id = "veadotube"
     title = "veadotube mini"
     icon = "face_retouching_natural"
+    program = ("veadotube-mini.exe", "veadotube.exe")  # Start program, Find (his 11-22)
+    longest_retry = 30.0  # as before the move onto LineConnection
 
     def __init__(self, settings: dict[str, Any], events: EventBus, instances: VeadotubeInstances | None = None,
                  connect: Callable[..., Any] = websockets.connect, retry_delay: float = 5.0) -> None:
-        super().__init__({"address": ""}, settings)
         self._events = events
         self._instances = instances or VeadotubeInstances()
-        self._connect = connect
-        self._client = VeadotubeClient(self._address, self._changed, self._state, connect, retry_delay,
-                                       self._talked)
-        self._listener: asyncio.Task | None = None
+        self._client = VeadotubeClient(self._changed, self._send_safely, self._talked)
+        super().__init__({"address": ""}, settings, connect, retry_delay)
 
     def fields(self) -> list[SettingField]:
         return [SettingField("address", "Address",
@@ -52,18 +53,6 @@ class VeadotubeConnection(ConnectionBase):
         ui.label("In veadotube mini the websocket server must be on (it is by default). The toolbox shows up "
                  "there as \"streamer-toolbox\".").classes("text-sm opacity-80")
         outside_link("veadotube's page about it", DOCS).classes("text-sm")
-
-    async def start(self) -> None:
-        await self.stop()
-        self._set_status(ConnectionStatus(ConnectionState.CONNECTING, "connecting"))
-        self._listener = asyncio.create_task(self._client.run())
-
-    async def stop(self) -> None:
-        if self._listener is not None:
-            self._listener.cancel()
-            await asyncio.gather(self._listener, return_exceptions=True)
-            self._listener = None
-        self._set_status(ConnectionStatus(ConnectionState.OFF))
 
     async def test(self, settings: dict[str, Any]) -> ConnectionStatus:
         """Connects once: says whether a veadotube is there. Changes nothing in it."""
@@ -87,11 +76,26 @@ class VeadotubeConnection(ConnectionBase):
     def _address(self) -> str:
         return str(self._settings.get("address") or "").strip() or self._instances.address()
 
-    def _state(self, text: str) -> None:
-        if text == "connected":
-            self._set_status(ConnectionStatus(ConnectionState.CONNECTED, "", (("Address", self._address()),)))
-        else:
-            self._set_status(ConnectionStatus(ConnectionState.ERROR, text))
+    def _url(self, settings: dict[str, Any]) -> str:
+        address = str(settings.get("address") or "").strip() or self._instances.address()
+        if not address:
+            raise ValueError("no running veadotube mini found")
+        return url(address)
+
+    def _write(self, message: dict[str, Any]) -> str:
+        return frame_of(message)
+
+    def _read(self, frame: Any) -> dict[str, Any]:
+        return parse(frame)
+
+    def _facts(self) -> tuple[tuple[str, str], ...]:
+        return (("Address", self._address()),)
+
+    async def _opened(self, line: RequestSocket) -> None:
+        await self._client.opened(line)
+
+    async def _message(self, message: dict[str, Any]) -> None:
+        await self._client.handle(message)
 
     async def _changed(self, data: dict[str, Any]) -> None:
         self._events.publish(STATE_CHANGED, data)

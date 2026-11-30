@@ -34,6 +34,8 @@
 .tb-drawflow .tb-row { display: flex; gap: 8px; height: 24px; line-height: 24px; font-size: 12px; white-space: nowrap; }
 .tb-drawflow .tb-row.tb-head { font-size: 14px; }
 .tb-drawflow .tb-title { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* a box nobody has said works yet: the Add box window's flask after its title (his 11-25) */
+.tb-drawflow .tb-untested { flex: none; font-size: 16px; line-height: 24px; color: #d97706; }
 /* the box's id in front of its title, as errors and ${box.n3.url} name it (his round 83) */
 .tb-drawflow .tb-box-id { flex: none; font-size: 11px; font-weight: 600; opacity: 0.6; }
 .tb-drawflow .tb-in { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

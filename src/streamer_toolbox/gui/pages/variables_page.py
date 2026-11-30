@@ -20,8 +20,11 @@ class VariablesPage:
                  "in any box field (source: Variable). They're kept in a file, so they survive a restart.") \
             .classes("text-sm opacity-80")
         with ui.row().classes("items-center gap-2"):
-            ui.button("New variable", icon="add", on_click=lambda: self._edit("", "")).props("no-caps unelevated")
+            ui.button("New variable", icon="add", on_click=lambda: self._edit(windows, "", "")).props("no-caps unelevated")
             search = ui.input(placeholder="Search").props("dense clearable").classes("w-60")
+        # windows are made in here, not in the table: it is drawn again whenever a variable changes (on stream
+        # that can be every second), and a window made inside it would close (his 11-25)
+        windows = ui.element("div")
         shown = {"values": None}
 
         @ui.refreshable
@@ -42,7 +45,7 @@ class VariablesPage:
                                 ui.label(_type(value)).classes("text-xs opacity-60")
                             ui.code(json.dumps(value, indent=1, ensure_ascii=False), language="json") \
                                 .classes("flex-[2] min-w-0 text-xs")
-                            ui.button(icon="edit", on_click=lambda n=name, v=value: self._edit(n, v)) \
+                            ui.button(icon="edit", on_click=lambda n=name, v=value: self._edit(windows, n, v)) \
                                 .props("flat round dense").tooltip("Change")
                             ui.button(icon="delete", on_click=lambda n=name: self._delete(n)) \
                                 .props("flat round dense").tooltip("Delete")
@@ -56,8 +59,8 @@ class VariablesPage:
 
         ui.timer(1.0, refresh_if_changed)
 
-    async def _edit(self, name: str, value: Any) -> None:
-        with ui.dialog() as dialog, ui.card().classes("w-[32rem] max-w-full gap-3"):
+    async def _edit(self, windows: ui.element, name: str, value: Any) -> None:
+        with windows, ui.dialog() as dialog, ui.card().classes("w-[32rem] max-w-full gap-3"):
             ui.label("Change variable" if name else "New variable").classes("text-lg font-semibold")
             name_input = ui.input("Name", value=name).classes("w-full").props("autofocus" if not name else "")
             text = value if isinstance(value, str) else json.dumps(value, indent=1, ensure_ascii=False)

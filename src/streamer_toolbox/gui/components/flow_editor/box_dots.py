@@ -1,4 +1,5 @@
 import inspect
+from collections.abc import Callable
 from typing import Any
 
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
@@ -13,6 +14,7 @@ from streamer_toolbox.core.flows.box_wire import WIRE_IN, box_ref, box_source, f
 from streamer_toolbox.core.flows.flow_runner import PLACEHOLDER, FlowRunner
 from streamer_toolbox.core.flows.flow_trigger import ID_KEYS, FlowTrigger
 from streamer_toolbox.core.flows.flow_wire import DONE, INPUT, START
+from streamer_toolbox.core.testing.test_inventory import OWN_FLOWS
 from streamer_toolbox.gui.components.flow_editor.flow_draft import FlowDraft
 from streamer_toolbox.gui.components.flow_editor.node_draft import NodeDraft
 from streamer_toolbox.gui.components.flow_editor.param_input import LIVE, field_label
@@ -28,13 +30,21 @@ class BoxDots:
     wires a field may take and the warnings for a wrong kind, and the one line that sums the box up. NodeEditor
     (the form) and the two views of the flow ask it."""
 
-    def __init__(self, actions: ActionRegistry, runner: FlowRunner, draft: FlowDraft) -> None:
+    def __init__(self, actions: ActionRegistry, runner: FlowRunner, draft: FlowDraft,
+                 trigger_works: Callable[[str], bool] | None = None) -> None:
+        self._trigger_works = trigger_works  # a trigger kind has a yes under Works (None: not known, no flask)
         self._actions = actions
         self._runner = runner
         self._draft = draft
 
     def action(self, name: str) -> RegisteredAction | None:
         return self._actions.get(name) if name in self._actions else None
+
+    def untested(self, node: NodeDraft) -> bool:
+        """A box without a yes under Works in the test record: the flask, like in the Add box window (his
+        11-25). His own flows as boxes never have one."""
+        action = self.action(node.action)
+        return bool(action and not action.is_tested and action.category != OWN_FLOWS)
 
     def data_only(self, node: NodeDraft) -> bool:
         """A box that only gives values: no run dots, no run wire (Value, Get variable; a frozen box)."""
@@ -184,6 +194,11 @@ class BoxDots:
         own = str(trigger.match.get(key, "")).strip() if key else ""
         others = [f"{k}: {v}" for k, v in trigger.match.items() if k != key and k not in ID_KEYS and str(v).strip()]
         return start_title(trigger.kind, name), ", ".join(([own] if own else []) + others)
+
+    def start_untested(self, node_id: str) -> bool:
+        """A Start box whose trigger nobody has said works yet: the flask, like a box (his 11-25)."""
+        trigger = self._trigger(node_id)
+        return bool(trigger and self._trigger_works and not self._trigger_works(trigger.kind))
 
     def _trigger(self, node_id: str) -> FlowTrigger | None:
         return next((t for t in self._draft.triggers if t.id == node_id), None)

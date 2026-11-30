@@ -242,6 +242,18 @@ class TestEntryTable(unittest.TestCase):
         self.assertEqual(0, EntryTable.of({**table.data, "cells": [{**moved, "emoji_size": "big"}]})
                          .cell(0)["emoji_size"])
 
+    def test_remove_when_empty_is_kept_and_moves_with_the_cell(self):
+        """His 11-30: "We need an `remove on empty` flag" (a mod icon only mods have leaves no gap)."""
+        table = EntryTable.new("{role_icon}")
+        self.assertFalse(table.cell(0)["hide_empty"])
+        table.set_cell(0, hide_empty=True)
+        table.add(0, "left")
+        table.move(0, "left")
+        moved = next(c for c in table.cells() if c["text"] == "{role_icon}")
+        self.assertTrue(moved["hide_empty"])
+        self.assertTrue(any(c["hide_empty"] for c in EntryTable.of(table.data).cells()))  # saved and read again
+        self.assertFalse(EntryTable.of({**table.data, "cells": [{**moved, "hide_empty": "yes"}]}).cell(0)["hide_empty"])
+
     def test_an_older_cell_has_no_emoji_dictionary(self):
         table = EntryTable.of({"columns": 1, "rows": 1, "cells": [cell(0, 0, 1, 1)]})
         self.assertEqual(("", 0), (table.cell(0)["emoji_dict"], table.cell(0)["emoji_size"]))

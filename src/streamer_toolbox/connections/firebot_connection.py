@@ -26,6 +26,7 @@ class FirebotConnection(ConnectionBase):
     id = "firebot"
     title = "Firebot"
     icon = "local_fire_department"
+    program = ("Firebot v5.exe",)  # Start program, Find (his 11-22)
     retry_when_down = True
 
     def __init__(self, settings: dict[str, Any], transport: httpx.AsyncBaseTransport | None = None) -> None:

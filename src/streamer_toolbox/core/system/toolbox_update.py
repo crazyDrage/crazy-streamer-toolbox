@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import shutil
 import sys
 import tarfile
@@ -141,10 +142,43 @@ class ToolboxUpdate:
                 raise RuntimeError(f"the download failed ({web_error(e)})") from None
             finally:
                 archive.unlink(missing_ok=True)
-            if self._settings is not None:  # no copy, no update: a failed copy stops it here
-                await asyncio.to_thread(self.back_up, release.version)
-            self._write(READY, {"version": release.version, "new": str(new)})
-            return new
+            return await self._ready(release.version, new)
+
+    async def prepare_file(self, archive: Path) -> str:
+        """A toolbox download from a file on this PC instead of GitHub (Settings → Dev, his 11-24: "update a
+        version with a dev version which isn't releassed yet"). The same steps as an update after the download:
+        unpacked, the settings backed up, ready.json; the file itself stays where it is. The version it holds."""
+        if not self.installable:
+            raise RuntimeError("this toolbox runs from its code, not from a download: only a downloaded toolbox "
+                               "can install a file")
+        if not archive.is_file() or not archive.name.endswith((".zip", ".tar.gz", ".tgz")):
+            raise RuntimeError(f"{archive} is not a .zip or .tar.gz file")
+        async with self._busy:
+            target = self._folder / "from-file"
+            try:
+                new = await asyncio.to_thread(self._unpack, archive, target)
+            except (OSError, zipfile.BadZipFile, tarfile.TarError) as e:
+                shutil.rmtree(target, ignore_errors=True)
+                raise RuntimeError(f"{archive.name} can't be unpacked ({e})") from None
+            version = self._version_in(new)
+            await self._ready(version, new)
+            return version
+
+    async def _ready(self, version: str, new: Path) -> Path:
+        if self._settings is not None:  # no copy, no update: a failed copy stops it here
+            await asyncio.to_thread(self.back_up, version)
+        self._write(READY, {"version": version, "new": str(new)})
+        return new
+
+    @staticmethod
+    def _version_in(new: Path) -> str:
+        """APP_VERSION as the unpacked toolbox has it ("unknown" when it can't be read)."""
+        try:
+            text = (new / "src" / "streamer_toolbox" / "core" / "app_version.py").read_text(encoding="utf-8")
+        except OSError:
+            return "unknown"
+        found = re.search(r'^APP_VERSION\s*=\s*"([^"]+)"', text, re.M)
+        return found.group(1) if found else "unknown"
 
     def back_up(self, version: str) -> Path:
         """The settings folder as it is now, in backups/before-<version>-<date and time>.zip (SettingsBackup:

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.data.boxes.add_to_list import AddToList
+from streamer_toolbox.core.data.boxes.build_list import BuildList
 from streamer_toolbox.core.data.boxes.field_from_each import FieldFromEach
 from streamer_toolbox.core.data.boxes.find_in_list import FindInList
 from streamer_toolbox.core.data.boxes.get_from_list import GetFromList
@@ -76,6 +77,16 @@ class TestListActions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await SortList().run(top, "true", "value"), [top[1], top[0]])
         self.assertEqual(sorted(await ShuffleList().run(names)), sorted(names))
         self.assertEqual(await GetFromList().run(["ll"], 2, default=5), 5)
+
+    async def test_build_list_keeps_the_order_of_its_lines(self) -> None:
+        bots = await BuildList().run(value_1="nightbot", value_2="", value_3=["kept", "whole"], value_4=None, x=0)
+        self.assertEqual(bots, ["nightbot", ["kept", "whole"], 0])
+        self.assertEqual(await BuildList().run(), [])
+        self.assertTrue(BuildList.named_lines)
+        self.assertTrue(BuildList.data_only)
+        actions = ActionRegistry()
+        self.lists.add_to(actions)
+        self.assertEqual(actions.get("list.build").group, "New list")
 
     async def test_field_from_each(self) -> None:
         sources = '[{"source": "so-event", "visible": false, "kind": "browser_source"}, {"source": "cam"}, {"x": 1}, 7]'

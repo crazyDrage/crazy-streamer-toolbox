@@ -27,8 +27,9 @@ class ActionPicker:
 
     def __init__(self, actions: ActionRegistry, exclude: str = "", filters: BoxFilterStore | None = None,
                  switched_off: SwitchedOff | None = None, view: TestView | None = None,
-                 flow_only: bool = True) -> None:
+                 flow_only: bool = True, shown: frozenset[str] = frozenset()) -> None:
         self._actions = actions
+        self._shown = shown  # boxes shown whatever Settings → What you see hides (a practice's boxes)
         self._flow_only = flow_only
         self._exclude = exclude  # the flow being edited, so it can't call itself
         self._filters = filters
@@ -47,7 +48,8 @@ class ActionPicker:
         hide = () if self._show_off else tuple(self._off)
         everything = ActionCatalog(self._actions, self._exclude, box_filter, hide, flow_only=self._flow_only)
         self._catalog = everything if self._view is None or self._show_unchecked else ActionCatalog(
-            self._actions, self._exclude, box_filter, hide, self._view.shows_box, self._flow_only)
+            self._actions, self._exclude, box_filter, hide,
+            lambda action: action.name in self._shown or self._view.shows_box(action), self._flow_only)
         self._unchecked = everything.count() - self._catalog.count()  # how many his checks hide
         self._category = next(iter(self._catalog.categories()), ("", "", 0))[0]
 

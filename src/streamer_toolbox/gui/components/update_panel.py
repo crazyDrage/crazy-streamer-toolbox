@@ -155,8 +155,12 @@ class UpdatePanel:
         if release is None:
             self._notices.pop("update", None)
             return
+        # his 11-22: "starting the toolbox should show an update available ... It should be bigger": a bar on
+        # top of every page as well as the button next to the name
         self._notices["update"] = HeaderNotice(f"Update {release.version}", "", icon="system_update",
-                                               on_press=lambda: self.dialog(release), color="primary")
+                                               on_press=lambda: self.dialog(release), color="primary",
+                                               banner=f"Version {release.version} is out (this is {APP_VERSION}).",
+                                               button="What's new and update")
 
     def _set_check(self, on: bool) -> None:
         self._check = on

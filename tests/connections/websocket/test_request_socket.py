@@ -124,6 +124,20 @@ class TestRequestSocket(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(AnswerLostError, "closed the line before it answered"):
                 await waiting
 
+    async def test_a_program_that_stays_off_is_written_once_at_the_longest_wait(self) -> None:
+        """His log 11-28: T.I.T.S. off wrote two lines a minute all evening."""
+        async def refused(url: str) -> None:
+            raise ConnectionRefusedError("refused")
+
+        line = RequestSocket("Program", lambda: "ws://nowhere", connect=refused, on_state=self.states.append,
+                             retry_delay=0.01, longest_retry=0.04)
+        with self.assertLogs("streamer_toolbox.connections.websocket.request_socket", "INFO") as logs:
+            await self._run(line)
+            await until(lambda: len(self.states) >= 8)
+        self.assertEqual([m.split("Program: refused; ")[1] for m in logs.output],
+                         ["trying again in 0 s", "trying again in 0 s",
+                          "trying again every 0 s (not written again until that changes)"])
+
 
 if __name__ == "__main__":
     unittest.main()

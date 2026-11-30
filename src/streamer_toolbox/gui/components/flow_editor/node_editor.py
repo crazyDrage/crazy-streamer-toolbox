@@ -9,6 +9,7 @@ from nicegui import ui
 
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.actions.box_filter_store import BoxFilterStore
+from streamer_toolbox.core.testing.test_item import TRIGGER
 from streamer_toolbox.core.testing.test_view import TestView
 from streamer_toolbox.core.actions.numbered_fields import count_field, numbered_fields
 from streamer_toolbox.core.actions.registered_action import RegisteredAction
@@ -50,14 +51,16 @@ class NodeEditor:
         self._box_filters = box_filters
         self._switched_off = switched_off
         self._test_view = test_view
-        self.dots = BoxDots(actions, runner, draft)
+        self.dots = BoxDots(actions, runner, draft,
+                            (lambda kind: test_view.works(f"{TRIGGER}:{kind}")) if test_view else None)
         draft.named_lines = lambda node: (self.dots.action(node.action).lines_named(node.params)
                                           if self.dots.action(node.action) else [])
         self._lines_now: dict[str, dict[str, str]] = {}  # lines_from: box id → {line: what it is now}
+        self.shown: frozenset[str] = frozenset()  # Add box shows these even when untested (a practice's boxes)
 
     def picker(self) -> ActionPicker:
         return ActionPicker(self._actions, f"flow.{self._draft.name}" if self._draft.name else "",
-                            self._box_filters, self._switched_off, self._test_view)
+                            self._box_filters, self._switched_off, self._test_view, shown=self.shown)
 
     def prepare(self, node: NodeDraft) -> None:
         """A new box: a Switch and Choose value with two cases / lines; a Value box with one line."""

@@ -209,6 +209,11 @@ class EntryTableDialog:
             picked = self._picked
             self._file_choice(cell, lambda t, f: t.set_cell(picked, file=f, address="") if f
                               else t.set_cell(picked, file=""))
+        ui.checkbox("Remove when empty", value=bool(cell.get("hide_empty")),
+                    on_change=lambda e: self._edit("hide_empty", lambda t: t.set_cell(
+                        self._picked, hide_empty=e.value), whole=False)) \
+            .tooltip("When its text or picture is empty for an event (a mod icon only mods have), the cell isn't "
+                     "there at all: no gap. A picture that can't be loaded counts as empty too")
         ui.label("Its look").classes("text-sm font-semibold pt-1")
         with ui.row().classes("w-full no-wrap gap-2"):
             for key, label in (("width", "Width"), ("height", "Height")):

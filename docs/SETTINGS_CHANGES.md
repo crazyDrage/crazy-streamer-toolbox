@@ -28,6 +28,41 @@ Small additions that an older toolbox simply ignores (a new key with a default, 
 need a step; they are listed under "Without a step" in their version's entry.
 
 
+## Version 10 (2026-11-30, in v0.6.0-dev.2)
+
+Step: `RoleIconUpgrade` (`core/upgrades/role_icon_upgrade.py`). His "I did edit `Event: chat · Twitch` and the
+event after. Update the default twitch events for it."
+
+- The chat event type that came with the toolbox gets the value `role_icon` (a picture's address for the
+  chatter's role), at the end. One he made himself, or one that has it already, stays.
+- `Event: chat · Twitch` as the toolbox made it (versions 6 to 9) and nobody changed is made new (its name and on/off
+  stay): Switch on the role (broadcaster, mod, vip, sub, viewer, else none), a `Static file` box per role (None to
+  start with: pick a file of the static folder), Choose → Send chat's `role_icon`. A Twitch flow changed by hand
+  stays as it is, and the main `Event: chat` is never touched by this step.
+
+Without a step:
+- New folder `static/` (Settings → Static files), served at `/toolbox/static/<file>`; made at start. The repo and
+  every download have it (`config/static/.gitkeep`).
+- New folder `practices/`: a flow's practice plan (`practice_of_<flow>.practice.toml`), made when a practice is
+  first opened or recorded. An older toolbox ignores it.
+- Switch's `ignore_case` (on when missing: as before), an event list cell's `hide_empty` (off when missing), the
+  boxes Static file and Local file to web address: an older toolbox doesn't know the boxes (they fail as unknown
+  boxes) and ignores the fields.
+
+
+## Version 9 (2026-11-23)
+
+Step: `EmoteBoxesUpgrade` (`core/upgrades/emote_boxes_upgrade.py`). His "the keep media localy should be a seperate
+box" (11-14) and "We shoudl seperate the chache for twitch and BetterTTV emotes" (11-23).
+
+- `Twitch emotes` and `BetterTTV emotes` lose Keep on this PC and Folder. A `Keep media locally` box after each keeps
+  the pictures in the same folder (`twitch_emotes`, `bttv_emotes`; 100 MB, 5 MB a file, 30 days), so nothing is
+  downloaded again. What read their dictionary reads the Keep box's.
+- `BetterTTV emotes` no longer asks BetterTTV. `Remembered value` (6 hours) and the new box `BetterTTV emote list`
+  come in front of it. One that no run wire reaches, or that is off or frozen, gets a note instead.
+- `cache/bttv_emotes.json` is no longer read; it stays on disk. Imported older flows get the same change.
+
+
 ## Version 8 (2026-11-22, not released yet)
 
 Step: `BuildObjectUpgrade` (`core/upgrades/build_object_upgrade.py`). His "Build object box needs an update. it

@@ -5,6 +5,7 @@ from streamer_toolbox.core.interfaces.box import Box
 from streamer_toolbox.core.interfaces.point_bank import PointBank
 
 PLATFORMS = {"twitch": "Twitch", "youtube": "YouTube", "rumble": "Rumble"}
+ID_HINT = "Start's user_id: the points stay when the viewer changes their name (empty = by name)"
 
 
 class PointBox(Box):

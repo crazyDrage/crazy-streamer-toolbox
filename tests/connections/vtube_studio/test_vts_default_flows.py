@@ -75,6 +75,13 @@ class TestVtsDefaultFlows(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.moves, [{"x": 0.1, "y": -0.4, "rotation": 5.0, "size": -20.0, "seconds": 2.0}])
         self.assertEqual(self.loaded, [])
 
+    async def test_a_spot_takes_another_name_as_its_input(self) -> None:
+        """His 11-28: pos_value_name is an input of the spot flow (it was a Value box); its default stays desktop."""
+        self._add_and_switch_on()
+        await self.actions.run("flow.vts_model_position_desktop", do_save="True", pos_value_name="VTS_pos_chat")
+        self.assertEqual(self.variables.get("VTS_pos_chat")["x"], 0.1)
+        self.assertIsNone(self.variables.get("VTS_pos_desktop"))
+
     async def test_moving_back_loads_the_right_model_first_and_saving_skips_another(self) -> None:
         self._add_and_switch_on()
         self.variables.set("VTS_pos_human", dict(self.position))
