@@ -28,7 +28,7 @@ Small additions that an older toolbox simply ignores (a new key with a default, 
 need a step; they are listed under "Without a step" in their version's entry.
 
 
-## Version 10 (2026-11-30, in v0.6.0-dev.2)
+## Version 10 (2026-11-30, in v0.6.0)
 
 Step: `RoleIconUpgrade` (`core/upgrades/role_icon_upgrade.py`). His "I did edit `Event: chat · Twitch` and the
 event after. Update the default twitch events for it."
@@ -50,7 +50,7 @@ Without a step:
   boxes) and ignores the fields.
 
 
-## Version 9 (2026-11-23)
+## Version 9 (2026-11-23, in v0.6.0)
 
 Step: `EmoteBoxesUpgrade` (`core/upgrades/emote_boxes_upgrade.py`). His "the keep media localy should be a seperate
 box" (11-14) and "We shoudl seperate the chache for twitch and BetterTTV emotes" (11-23).
@@ -63,7 +63,7 @@ box" (11-14) and "We shoudl seperate the chache for twitch and BetterTTV emotes"
 - `cache/bttv_emotes.json` is no longer read; it stays on disk. Imported older flows get the same change.
 
 
-## Version 8 (2026-11-22, not released yet)
+## Version 8 (2026-11-22, in v0.6.0)
 
 Step: `BuildObjectUpgrade` (`core/upgrades/build_object_upgrade.py`). His "Build object box needs an update. it
 should look more like the Input box, and adding variables. remove the start input, because we have a combine
