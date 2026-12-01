@@ -37,7 +37,7 @@ class TestLocalFileAddress(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_box_gives_its_own_address_and_the_toolbox_serves_the_copy(self) -> None:
         out = await self._run(path=f'"{self.icon}"', name="mod")  # as Windows' "Copy as path" gives it
-        self.assertRegex(out["address"], r"^/toolbox/media/flows/box/event_chat/n5/[0-9a-f]{16}_mod\.png$")
+        self.assertRegex(out["address"], r"^/toolbox/media/flow/event_chat/n5/[0-9a-f]{16}_mod\.png$")
         file = out["address"].rsplit("/", 1)[1]
         served = self.buffer.find_for_box("event_chat", "n5", file)
         self.assertEqual(b"\x89PNG one", served.read_bytes())

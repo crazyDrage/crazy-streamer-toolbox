@@ -8,7 +8,7 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     # the same on every platform (CommonEvents): each platform's own event below also comes as one of these,
     # with `platform` = where it came from and `source` = the platform's event
     "chat": ("user", "user_login", "message", "command", "args", "role", "user_id", "message_id", "color",
-             "emotes", "platform", "source"),
+             "emotes", "channel", "channel_login", "channel_id", "shared", "platform", "source"),
     "follow": ("user", "user_login", "user_id", "followed_at", "role", "platform", "source"),
     "sub": ("user", "user_login", "user_id", "tier", "gift", "role", "platform", "source"),
     "resub": ("user", "user_login", "user_id", "tier", "months", "message", "role", "platform", "source"),
@@ -21,8 +21,18 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     "offline": ("title", "category", "platform", "source"),
     "twitch.redeem": ("user", "user_login", "user_id", "reward", "input", "cost", "reward_id", "redemption_id",
                       "role", "platform"),
+    # shared chat (a collab): channel / channel_login = the channel it was written in (yours, or the other one's),
+    # shared = it came from another channel; triggers leave those out unless they say so
     "twitch.chat": ("user", "user_login", "message", "command", "args", "message_id", "role", "user_id", "color",
-                    "emotes", "platform"),
+                    "emotes", "channel", "channel_login", "channel_id", "shared", "platform"),
+    # a shared chat (a collab): this channel started or joined one, the channels in it changed, it ended or left.
+    # channels / channel_logins = the other channels in it; active = false at the end (then no channels, no host)
+    "twitch.shared_chat_start": ("active", "channels", "channel_logins", "host", "host_login", "session_id",
+                                 "platform"),
+    "twitch.shared_chat_change": ("active", "channels", "channel_logins", "host", "host_login", "session_id",
+                                  "platform"),
+    "twitch.shared_chat_end": ("active", "channels", "channel_logins", "host", "host_login", "session_id",
+                               "platform"),
     # a chat message was removed: one (message_id), all of one chatter's (a ban / timeout: no message_id), or
     # the whole chat (no user either)
     "twitch.chat_deleted": ("user", "user_login", "user_id", "message_id", "role", "platform"),
@@ -107,6 +117,8 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     # Crowd Control: a viewer asked for an effect in the game (status: requested, succeeded, failed)
     "crowdcontrol.effect": ("status", "effect", "effect_id", "game", "user", "target", "seconds", "request_id"),
     "timer": ("every",),
+    # the toolbox has started (ToolboxStarted, his 12-01): once; version = the toolbox's
+    "toolbox.started": ("version",),
     "vts.model_loaded": ("model", "model_id"),
     "vts.tracking": ("face", "left_hand", "right_hand"),
     "vts.background": ("background",),

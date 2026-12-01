@@ -1,7 +1,9 @@
-# Twitch's default flows: its tab's "Add default flows" puts them, switched off, into the folder "Twitch - default"
+# Twitch's default flows: its tab's "Add default flows" puts them, switched off (but those in switched_on), into the folder "Twitch - default"
 # (DefaultFlows). The same format as Flows → Export folder.
 toolbox_flows = 1
 folder = "Twitch - default"
+# switched on when added (the others come switched off): his 12-01 "enable it by default"
+switched_on = ["Twitch - default - shared chat status"]
 
 [[flows]]
 name = "twitch_thank_follow"
@@ -243,3 +245,128 @@ id = "tell"
 action = "twitch.send_chat"
 box = [920, 40]
 params = {message = "Marker set."}
+
+[[flows]]
+name = "twitch_shared_chat_status"
+label = "Twitch - default - shared chat status"
+description = "Keeps the variable twitch_shared_chat_<channel> (e.g. twitch_shared_chat_crazydrage) true while that channel's chat is shared with other channels (a collab), false when not; a variable per channel, for when several Twitch accounts listen. Twitch says when a shared chat starts and ends; when Twitch connects (also again after a lost connection), the Shared chat box asks how it is right now (a toolbox started in the middle of a collab). Each way makes an object {active, account} (Create object, Set in object); Choose value passes on the one that came, Set variable keeps its active under its account's name. On from the start."
+start_box = [-209, -116]
+input_box = [-212, 820]
+wires = [
+    {from = "ask", port = "done", to = "n7"},
+    {from = "pick", port = "done", to = "keep"},
+    {from = "n1", port = "done", to = "n2"},
+    {from = "n2", port = "done", to = "pick", entry = "value_1"},
+    {from = "n3", port = "done", to = "n1"},
+    {from = "n4", port = "done", to = "n5"},
+    {from = "n5", port = "done", to = "n6"},
+    {from = "n6", port = "done", to = "pick", entry = "value_2"},
+    {from = "n7", port = "done", to = "n8"},
+    {from = "n8", port = "done", to = "n9"},
+    {from = "n9", port = "done", to = "pick", entry = "value_3"},
+    {from = "start", port = "out", to = "n3"},
+    {from = "end", port = "out", to = "n4"},
+    {from = "connected", port = "out", to = "ask"},
+]
+
+[[flows.triggers]]
+kind = "twitch.shared_chat_start"
+id = "start"
+box = [20, 40]
+
+[[flows.triggers]]
+kind = "twitch.shared_chat_end"
+id = "end"
+box = [-218, 176]
+
+[[flows.triggers]]
+kind = "connection.status"
+id = "connected"
+connection = "twitch"
+status = "connected"
+box = [-215, 467]
+
+[[flows.nodes]]
+id = "ask"
+action = "twitch.shared_chat"
+box = [353, 545]
+params = {}
+
+[[flows.nodes]]
+id = "pick"
+action = "logic.choose"
+box = [941, 59]
+params = {values = 3, value_1 = "${box.n3}", value_2 = "${box.n4}", value_3 = "${box.n9}"}
+
+[[flows.nodes]]
+id = "keep"
+action = "var.set"
+box = [1707, 29]
+params = {name = "${box.named}", only_if_new = false, value = "${box.n10.active}"}
+
+[[flows.nodes]]
+id = "named"
+action = "text.build"
+box = [1450, 140]
+params = {text = "twitch_shared_chat_{account}", account = "${box.n10.account}"}
+
+[[flows.nodes]]
+id = "n1"
+action = "object.set"
+box = [207, -89]
+params = {key = "active", value = "true", object = "${box.n3}"}
+
+[[flows.nodes]]
+id = "n2"
+action = "object.set"
+box = [335, 23]
+params = {key = "account", value = "${box.start.account}", object = "${box.n3}"}
+
+[[flows.nodes]]
+id = "n3"
+action = "object.create"
+box = [57, -166]
+params = {}
+
+[[flows.nodes]]
+id = "n4"
+action = "object.create"
+box = [71, 185]
+params = {}
+
+[[flows.nodes]]
+id = "n5"
+action = "object.set"
+box = [235, 244]
+params = {key = "active", value = "false", object = "${box.n4}"}
+
+[[flows.nodes]]
+id = "n6"
+action = "object.set"
+box = [398, 367]
+params = {key = "account", value = "${box.end.account}", object = "${box.n4}"}
+
+[[flows.nodes]]
+id = "n7"
+action = "object.create"
+box = [661, 539]
+params = {}
+
+[[flows.nodes]]
+id = "n8"
+action = "object.set"
+box = [689, 683]
+params = {key = "active", value = "${box.ask.active}", object = "${box.n7}"}
+
+[[flows.nodes]]
+id = "n9"
+action = "object.set"
+box = [710, 871]
+params = {key = "account", value = "${box.ask.account}", object = "${box.n7}"}
+
+[[flows.nodes]]
+id = "n10"
+action = "object.values"
+box = [1191, 93]
+params = {object = "${box.pick}"}
+outputs = {active = "yes/no", account = "text"}

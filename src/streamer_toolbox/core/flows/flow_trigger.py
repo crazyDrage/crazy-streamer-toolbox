@@ -12,6 +12,9 @@ ROLES = "roles"  # {"roles": "viewer, sub, vip"}: the "role" must be one of thes
 ACCOUNTS = "accounts"  # {"accounts": "crazydrage, second"}: heard by one of these accounts (its "account")
 MAIN = "main account"  # in "accounts": the main account at the time (no login has a space, so no name clash)
 ALL = "all accounts"  # in "accounts": every account that listens
+# {"shared": "*"}: shared chat counts too (a collab: messages written in the other channel); {"shared": "true"}: only
+# those. Without the key an event with shared = true doesn't match (his 12-01: own chat only, like SAMMI's)
+SHARED = "shared"
 # an id key stands in for its name key: a redeem trigger with reward_id matches by id (a renamed reward still fits)
 ID_KEYS = {"reward_id": "reward"}
 REWARDS = "twitch.rewards"  # the toolbox's own event when Twitch connects: {"rewards": [{"id", "title"}, ...]}
@@ -36,6 +39,8 @@ class FlowTrigger:
     "all accounts" (his ask of 2026-11-05: names can change, so a finer check goes in the flow).
     A number in the event can be compared: {"bpm": ">120"} matches a heart rate above 120 ("<" lower, "=" equal;
     ">>" / "<<" only when it rises above / falls below, by the event's previous_bpm).
+    Shared chat: an event with "shared" true (a message from the other channel in a collab) only matches a
+    trigger whose match names "shared" ({"shared": "*"} both, {"shared": "true"} only those).
     A redeem trigger saved with reward_id matches by that id only (its "reward" name is kept for showing and is
     updated when the reward is renamed on Twitch).
     """
@@ -48,6 +53,8 @@ class FlowTrigger:
     def matches(self, kind: str, data: dict[str, Any]) -> bool:
         skipped = {ID_KEYS[k] for k, v in self.match.items() if k in ID_KEYS and v}
         if "." not in self.kind and ACCOUNTS not in self.match and not _fits(ACCOUNTS, MAIN, data):
+            return False
+        if data.get(SHARED) is True and SHARED not in self.match:
             return False
         return kind == self.kind and all(_fits(k, str(v), data) for k, v in self.match.items()
                                          if k not in skipped and (k not in ID_KEYS or v))

@@ -52,6 +52,9 @@ class RegisteredAction:
     what a new start of the flow does while the box runs ("nothing", "restart", "add"; Wait's
     if_started_again): the handler gets the Retrigger (PluginContext.retrigger). `variable_fields` hold a
     variable's own name (Set variable's name): renaming the variable renames them too.
+    A `keeps` box (Create object, his 12-01) gives the same value for the rest of a run, read or run; a
+    `writes_back` box run on a wire (Set in object) puts its result into the `keeps` box its field
+    `writes_back` names whole (${box.<id>}), so a For each builds up one object round by round.
     `copies` ("other.action:Button text") gives the box's form a button with that text: it runs the other action
     with the box's matching fields (a wired field as the keys the editor knows of it) and copies the text it gives
     (Send data to VNyan's "Copy VNyan block", his 11-22).
@@ -143,6 +146,8 @@ class RegisteredAction:
     starts: dict[str, tuple[str, ...]] = field(default_factory=dict)
     copies: str = ""
     first_only: bool = False
+    keeps: bool = False  # Create object: its value is made once per run and kept (Set in object changes it)
+    writes_back: str = ""  # Set in object: run on a wire, its result goes into the keeping box this field reads
     # set by the registry for a connection with several accounts (ActionRegistry.accounts_for): is its Multiple
     # accounts switch on; the box then has an Account field (AccountHandler)
     accounts: Callable[[], bool] | None = None

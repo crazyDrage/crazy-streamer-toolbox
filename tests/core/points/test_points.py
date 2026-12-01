@@ -57,6 +57,8 @@ class TestPoints(unittest.IsolatedAsyncioTestCase):
         await earner.handle("twitch.chat", {"user": "Kit", "user_login": "kit", "platform": "twitch"})
         await earner.handle("twitch.chat", {"user": "Kit", "user_login": "kit", "platform": "twitch"})
         await earner.handle("youtube.chat", {"user": "Ann", "platform": "youtube"})
+        await earner.handle("twitch.chat", {"user": "Guest", "user_login": "guest", "platform": "twitch",
+                                            "shared": True})  # shared chat: the other channel's viewer
         self.assertEqual(await earner.pay(), 2)
         self.assertEqual((self.store.get("kit"), self.store.get("Ann", "youtube")), (10, 10))
         self.assertEqual(await earner.pay(), 0)  # nobody wrote since

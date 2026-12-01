@@ -18,7 +18,8 @@ from streamer_toolbox.connections.twitch.boxes.send_chat_message import SendChat
 from streamer_toolbox.connections.twitch.boxes.stream_marker import StreamMarker
 from streamer_toolbox.connections.twitch.boxes.twitch_profile_picture import TwitchProfilePicture
 from streamer_toolbox.connections.twitch.eventsub_client import EVENTSUB_URL, EventSubClient
-from streamer_toolbox.connections.twitch.eventsub_events import subscriptions, to_event
+from streamer_toolbox.connections.twitch.eventsub_events import SHARED_CHAT, subscriptions, to_event
+from streamer_toolbox.connections.twitch.shared_chat_lookup import SharedChatLookup
 from streamer_toolbox.connections.twitch.twitch_api import TwitchApi
 from streamer_toolbox.connections.twitch.twitch_api_error import TwitchApiError
 from streamer_toolbox.connections.twitch.twitch_auth import (BOT_NEEDS, BOT_SCOPES, BUILT_IN_CLIENT_ID, EXTRA_SCOPES,
@@ -107,8 +108,10 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         self._follower_checks: dict[str, asyncio.Task] = {}  # account → its follower check (the failsafe)
         self._seen: dict[str, SeenFollowers] = {}  # account → the followers it has had
         self._announce: asyncio.Task | None = None  # keeps the reward list task alive
+        self._shared_check: asyncio.Task | None = None  # keeps the shared chat question alive
         self._listening = "not yet"
         self._missing_events: list[str] = []
+        self._shared_chat = ""  # the tab's line "Shared chat" (his 12-01): "" = not asked yet, "off", "on, with ..."
         self._refresh_locks: dict[str, asyncio.Lock] = {}
 
     def fields(self) -> list[SettingField]:  # nothing else to type: Connect logs in with the toolbox's own app
@@ -140,6 +143,21 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         self._start_follower_checks()
         self._show_connected()
         self._announce = asyncio.get_running_loop().create_task(self._announce_rewards())
+        self._shared_check = asyncio.get_running_loop().create_task(self._ask_shared_chat())
+
+    async def _ask_shared_chat(self) -> None:
+        """Whether the chat is shared right now, for the tab (a toolbox started in the middle of a collab hasn't
+        seen the start event); the events keep it up to date after that."""
+        try:
+            self._show_shared_chat(await SharedChatLookup(self._helix).now(self._need_token().user_id))
+        except Exception as e:  # only a line on the tab depends on it
+            log.info("Twitch: shared chat not asked (%s)", e)
+
+    def _show_shared_chat(self, data: dict[str, Any]) -> None:
+        with_whom = ", ".join(data.get("channels") or [])
+        self._shared_chat = (f"on, with {with_whom}" if with_whom else "on") if data.get("active") else "off"
+        if self._logins:
+            self._show_connected()
 
     async def _announce_rewards(self) -> None:
         """Tells the flows the rewards as they are now (id + title), so triggers of a renamed reward update."""
@@ -157,6 +175,7 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         await asyncio.gather(*tasks, return_exceptions=True)
         self._eventsubs, self._follower_checks = {}, {}
         self._listening = "not yet"
+        self._shared_chat = ""
         self._logins = {}
         self._set_status(ConnectionStatus(ConnectionState.OFF))
 
@@ -371,6 +390,10 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
     def default_flows(self) -> Path:
         return Path(__file__).parent / "twitch" / "default_flows.flows.toml"
 
+    def default_widgets(self) -> Path:
+        """His 12-01: his chat widget "testing" as twitch_chat, with the shared chat's channel icon."""
+        return Path(__file__).parent / "twitch" / "default_widgets"
+
     def event_types(self) -> tuple[str, ...]:
         return ("chat", "chat_deleted", "follow", "sub", "resub", "gift", "community_gift", "cheer", "raid",
                 "redeem")
@@ -579,6 +602,8 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
                 data = {**data, **await self._stream_topic()}
             if name == FOLLOW and not self._seen_by(self._account()).fresh(data.get("user_id", "")):
                 return  # the follower check had it already
+            if name in SHARED_CHAT.values() and self._account() == self.main_account():
+                self._show_shared_chat(data)
             if self._raw is not None:
                 self._raw(name, event)
             self._publish(name, data)
@@ -613,7 +638,8 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         others = [name for name in self._logins if name != self.main_account()]
         more = (("Other accounts", ", ".join(others)),) if others else ()
         self._set_status(ConnectionStatus(ConnectionState.CONNECTED, "", (
-            ("Account", main.login if main else ""), *more, ("Events", self._listening), *missing)))
+            ("Account", main.login if main else ""), *more, ("Events", self._listening), *missing,
+            *((("Shared chat", self._shared_chat),) if self._shared_chat else ()))))
 
 
 def _saved_as(token: OAuthToken, name: str) -> str:

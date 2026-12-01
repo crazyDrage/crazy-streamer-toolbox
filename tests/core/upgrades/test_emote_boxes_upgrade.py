@@ -22,6 +22,7 @@ from streamer_toolbox.core.flows.logic_actions import LogicActions
 from streamer_toolbox.core.media.media_actions import MediaActions
 from streamer_toolbox.core.media.media_buffer import MediaBuffer
 from streamer_toolbox.core.upgrades.emote_boxes_upgrade import NEEDS_LIST, EmoteBoxesUpgrade
+from streamer_toolbox.core.upgrades.keep_emotes_upgrade import KeepEmotesUpgrade
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.core.widgets.emote_lookup import EmoteLookup
 from tests.fakes.fake_media_web import FakeMediaWeb
@@ -92,16 +93,19 @@ class TestEmoteBoxesUpgrade(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("${box.n6.emoji_dict}", keeps["twitch_emotes"].params["emoji_dict"])
         self.assertEqual("${box.n8.emoji_dict}", keeps["bttv_emotes"].params["emoji_dict"])
         self.assertEqual((100, 5, 30), tuple(keeps["bttv_emotes"].params[k] for k in ("max_mb", "file_mb", "days")))
+        flow = KeepEmotesUpgrade(self.flows).flow(flow)  # then version 12: a For each loop keeps each emote
+        keeps = {n.params["folder"]: n for n in flow.nodes if n.action == "media.keep_locally"}
         emojis = await self._emojis(flow)
         self.assertEqual({"Kappa", "crazyLurk"}, set(emojis))
         for word, keep in (("Kappa", keeps["twitch_emotes"]), ("crazyLurk", keeps["bttv_emotes"])):
-            self.assertIn(f"/f/{keep.id}/", emojis[word])
+            self.assertIn(f"/group/{keep.params['folder']}/", emojis[word])
             self.assertIsNotNone(self.buffer.find_shared(keep.params["folder"], emojis[word].rsplit("/", 1)[1]))
 
     async def test_bettertv_is_asked_once_for_many_messages(self) -> None:
         self.flows.save(old_flow())
         self.upgrade.run()
         flow = self.flows.get("f")
+        flow = KeepEmotesUpgrade(self.flows).flow(flow)  # then version 12: a For each loop keeps each emote
         await self._emojis(flow)
         await self._emojis(flow, "crazyLurk again")
         self.assertEqual(2, len(self.asked))  # the global list and the channel's, once

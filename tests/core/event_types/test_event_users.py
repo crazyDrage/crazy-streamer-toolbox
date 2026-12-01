@@ -168,10 +168,10 @@ class TestEventUsers(unittest.IsolatedAsyncioTestCase):
         picture = told["picture"]
         # kept on this PC, at the keep box of "Twitch pfp and chat emotes" (his 11-16), named after the chatter
         self.assertRegex(picture,
-                         r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n4/[0-9a-f]{16}_kit\.png$")
+                         r"^/toolbox/media/box/keep_locally/group/twitch_pfp/[0-9a-f]{16}_kit\.png$")
         # the emotes as an emoji dictionary, their pictures kept on this PC too (his "we save bandwidth")
         self.assertEqual(["Kappa"], list(told["emoji_dict"]))
-        self.assertRegex(told["emoji_dict"]["Kappa"], r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n10/")
+        self.assertRegex(told["emoji_dict"]["Kappa"], r"^/toolbox/media/box/keep_locally/group/twitch_emotes/")
         await self._event("twitch.chat", {"user": "Kit", "user_login": "kit", "message": "again", "user_id": "11",
                                           "platform": "twitch"})
         self.assertEqual(picture, _next_event(page)["event"]["picture"])  # remembered: Twitch isn't asked again

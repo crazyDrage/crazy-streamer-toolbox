@@ -28,7 +28,10 @@ TEST_EVENTS: dict[str, tuple[str, dict[str, Any]]] = {
 
 
 def se_event(kind: str, data: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
-    """(listener, event) for a toolbox event, None for one StreamElements has no word for."""
+    """(listener, event) for a toolbox event, None for one StreamElements has no word for (and shared chat: the
+    other channel's messages, his 12-01; a flow can still send them to a widget)."""
+    if data.get("shared") is True:
+        return None
     if kind in COMMON:  # a common event from another platform, in the words of Twitch's (never both)
         if data.get("platform") == "twitch":
             return None
@@ -177,4 +180,5 @@ def input_event(kind: str, values: dict[str, Any]) -> dict[str, Any]:
 def _mapped(kind: str, values: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     if kind not in INPUT_EVENTS:
         return None
-    return se_event(INPUT_EVENTS[kind], {key: value for key, value in values.items() if value not in (None, "")})
+    return se_event(INPUT_EVENTS[kind], {key: value for key, value in values.items()  # a flow's send: shared or not
+                                         if value not in (None, "") and key != "shared"})

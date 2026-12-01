@@ -1,5 +1,6 @@
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.data.boxes.build_object import BuildObject
+from streamer_toolbox.core.data.boxes.create_object import CreateObject
 from streamer_toolbox.core.data.boxes.compare_objects import CompareObjects
 from streamer_toolbox.core.data.boxes.get_from_object import GetFromObject
 from streamer_toolbox.core.data.boxes.join_objects import JoinObjects
@@ -20,5 +21,5 @@ class ObjectActions:
 
     def add_to(self, actions: ActionRegistry) -> None:
         for box in (GetFromObject(), ObjectHasKey(), ObjectKeys(), ObjectValues(), SetInObject(),
-                    RemoveFromObject(), BuildObject(), CompareObjects(), JoinObjects()):
+                    RemoveFromObject(), BuildObject(), CreateObject(), CompareObjects(), JoinObjects()):
             actions.add_box(box, "object")

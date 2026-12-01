@@ -56,8 +56,10 @@ class TestProfilePictureUpgrade(unittest.TestCase):
         twitch = next(f for f in self.flows.all() if f.label == "Event: chat · Twitch")
         helper = next(f for f in self.flows.all() if f.label == "Twitch pfp and chat emotes")  # his 11-16
         self.assertEqual([f"flow.{helper.name}", "event.send.chat"], [twitch.nodes[0].action, twitch.nodes[-1].action])
-        self.assertIn(FlowWire("n4", "done", "n2", "set"), helper.wires)
-        picture = next(node for node in helper.nodes if node.action == "twitch.profile_picture")
+        pfp = next(f for f in self.flows.all() if f.label == "Twitch pfp")  # his 12-01: a flow of its own
+        self.assertIn(f"flow.{pfp.name}", [node.action for node in helper.nodes])
+        self.assertIn(FlowWire("n4", "done", "n2", "set"), pfp.wires)
+        picture = next(node for node in pfp.nodes if node.action == "twitch.profile_picture")
         self.assertEqual({"user_id": "${box.input.user_id}"}, picture.params)
         self.assertFalse(self.cache.exists())
         self.assertEqual(2, len(said))
@@ -68,7 +70,8 @@ class TestProfilePictureUpgrade(unittest.TestCase):
         them."""
         chat = self.events.get("chat")
         self.events.save("chat", replace(chat, values=tuple(v for v in chat.values
-                                                            if v.name not in ("picture", "emoji_dict", "role_icon"))))
+                                                            if v.name not in ("picture", "emoji_dict", "role_icon",
+                                                                              "channel", "shared", "channel_icon"))))
         self._old_chat()
         self.upgrade.run()
         flow = self.flows.get("event_chat")

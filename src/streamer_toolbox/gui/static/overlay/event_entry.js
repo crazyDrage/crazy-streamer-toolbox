@@ -105,9 +105,27 @@
     entry.style.gridTemplateColumns = columns > 1 ? `repeat(${columns - 1}, auto) 1fr` : "auto";
     entry.style.columnGap = entry.style.rowGap = "6px";
     Object.assign(entry.style, filled(table.style, data));
+    const drawn = [];  // [cell, box] of each cell drawn, and the cells removed when empty
+    const removed = [];
+    // his 12-01: "{channel_icon} has the flag to remove when empty, but the message doesn't move to the left": a
+    // cell takes the place of the removed cells left of it in its rows (one next to the other, as far as they go)
+    const place = () => {
+      for (const [cell, box] of drawn) {
+        let col = cell.col;
+        for (let moved = true; moved;) {
+          moved = false;
+          for (const gone of removed) {
+            if (gone.col + gone.cols === col && gone.row <= cell.row && gone.row + gone.rows >= cell.row + cell.rows) {
+              col = gone.col;
+              moved = true;
+            }
+          }
+        }
+        box.style.gridColumn = `${col + 1} / span ${cell.cols + cell.col - col}`;
+      }
+    };
     for (const cell of table.cells || []) {
       const box = document.createElement("div");
-      box.style.gridColumn = `${cell.col + 1} / span ${cell.cols}`;
       box.style.gridRow = `${cell.row + 1} / span ${cell.rows}`;
       box.style.minWidth = "0";
       box.style.position = "relative";
@@ -118,27 +136,35 @@
       // "Remove when empty" (his 11-30): a cell whose text or picture comes out empty isn't drawn, no gap
       if (cell.kind === "text") {
         const text = fill(cell.text, data);
-        if (cell.hide_empty && !text.trim()) continue;
+        if (cell.hide_empty && !text.trim()) { removed.push(cell); continue; }
         const emoji = cell.emoji_dict ? dictionary(data[cell.emoji_dict]) : null;
         if (emoji) withEmoji(box, text, emoji, Number(cell.emoji_size) || 0, opts);
         else box.textContent = text;
       } else {
         // the first lists' own kind "picture": the {picture} value (a flow can give it)
         const src = sourceOf(cell.kind === "picture" ? {address: "{picture}"} : cell, data, opts);
-        if (!src && cell.hide_empty) continue;
+        if (!src && cell.hide_empty) { removed.push(cell); continue; }
         if (src) {
           const seen = document.createElement(cell.kind === "video" ? "video" : "img");
           seen.style.cssText = "display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit";
           seen.draggable = false;
           if (cell.kind === "video") Object.assign(seen, {muted: true, autoplay: true, loop: true, playsInline: true});
           // no picture for them: the cell stays empty, or goes with "Remove when empty"
-          seen.onerror = () => (cell.hide_empty ? box : seen).remove();
+          seen.onerror = () => {
+            if (!cell.hide_empty) return seen.remove();
+            box.remove();
+            drawn.splice(drawn.findIndex(([c]) => c === cell), 1);
+            removed.push(cell);
+            place();
+          };
           seen.src = src;
           box.append(seen);
         }
       }
       entry.append(box);
+      drawn.push([cell, box]);
     }
+    place();
     const layers = table.layers || {};
     for (const [side, z] of [["back", 0], ["front", 2]]) {
       const seen = layers[side] && layer(layers[side], z, data, opts);

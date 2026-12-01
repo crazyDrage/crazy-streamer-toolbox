@@ -81,6 +81,8 @@ class ThingActions:
 | `data_only=True` | no run dots: it runs whenever a wired field needs its value (Value, Get variable, Get viewer value, Calculate, Round, Clamp, Get from list / object, the text / list / object / JSON boxes, Build text). Only for the toolbox's own values and pure calculations: a box that asks a program keeps its run wire, and so does anything random (Random number), anything that changes a variable, reads the time or a file |
 | `join=True` | runs once every run wire into it has arrived (Wait for all) |
 | `first_only=True` | runs for the first run wire only, the later ones end there; again in the next round of a loop around it (Wait for any) |
+| `keeps=True` | its value is made once per run (on its run wire, or the first time a field reads it) and kept for the rest of the run (Create object) |
+| `writes_back="object"` | run on a wire, its result goes into the `keeps` box that field reads whole (`${box.<id>}`), so a For each builds up one value (Set in object → Create object) |
 | `ends_flow=True` | reaching it lets the flow's box in another flow go on; the dict it gives (its `named_lines`) becomes that box's orange dots (End) |
 | `gives_back="name"` | its result is given back by the flow under the text in that field (Flow output) |
 | `once_per_flow=True` | a flow takes one of it; Add box, paste and duplicate say no to a second (End) |

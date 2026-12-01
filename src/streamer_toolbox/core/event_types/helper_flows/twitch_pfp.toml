@@ -1,0 +1,61 @@
+label = "Twitch pfp"
+folder = "Twitch - default - media"
+description = "A Twitch user's profile picture, as a box for the Twitch flows that need it (Event: chat · Twitch). In: user_id, user_login. Gives picture: kept on this PC (group twitch_pfp) and remembered 10 minutes; \"\" without a user id. Made by the toolbox; change it like any flow."
+start_box = [22, 40]
+input_box = [15, 284]
+wires = [
+    {from = "start", port = "out", to = "n1"},
+    {from = "n1", port = "then", to = "n2"},
+    {from = "n1", port = "else", to = "n5", entry = "value_2"},
+    {from = "n2", port = "found", to = "n5", entry = "value_1"},
+    {from = "n2", port = "no_value", to = "n3"},
+    {from = "n3", port = "done", to = "n4"},
+    {from = "n4", port = "done", to = "n2", entry = "set"},
+    {from = "n5", port = "done", to = "n7"},
+]
+
+[[inputs]]
+name = "user_id"
+default = ""
+
+[[inputs]]
+name = "user_login"
+default = ""
+
+[[nodes]]
+id = "n1"
+action = "logic.if"
+note = "no user id: no picture"
+box = [320, 40]
+params = {left = "${box.input.user_id}", op = "!="}
+
+[[nodes]]
+id = "n2"
+action = "cache.value"
+box = [637, 45]
+params = {key = "${box.input.user_id}", value = "${box.n4.address}", max_age = "10", most = "1000", group = "twitch_pfp_cache"}
+
+[[nodes]]
+id = "n3"
+action = "twitch.profile_picture"
+box = [647, 399]
+params = {user_id = "${box.input.user_id}"}
+
+[[nodes]]
+id = "n4"
+action = "media.keep_locally"
+box = [911, 307]
+params = {url = "${box.n3.picture}", name = "${box.input.user_login}", folder = "twitch_pfp"}
+
+[[nodes]]
+id = "n5"
+action = "logic.choose"
+note = "the picture, or none"
+box = [1176, -22]
+params = {values = 2, value_1 = "${box.n2.value}"}
+
+[[nodes]]
+id = "n7"
+action = "logic.end"
+box = [1590, -22]
+params = {picture = "${box.n5}"}

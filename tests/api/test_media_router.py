@@ -39,8 +39,19 @@ class TestMediaRouter(unittest.IsolatedAsyncioTestCase):
     async def test_a_boxs_address_and_its_latest(self) -> None:
         kept = await self.buffer.keep(PIC, box=("event_chat", "n3"))
         self.assertEqual(PNG, self.client.get(kept.address).content)
-        latest = self.client.get("/toolbox/media/flows/box/event_chat/n3/latest.png")
+        latest = self.client.get("/toolbox/media/flow/event_chat/n3/latest.png")
         self.assertEqual((200, PNG, "no-cache"), (latest.status_code, latest.content, latest.headers["cache-control"]))
+
+    async def test_a_groups_address_and_the_addresses_from_before(self) -> None:
+        """His 12-01: a group has its own path, /toolbox/media/box/<box>/group/<folder>/<file>, and the flow's
+        box /toolbox/media/flow/<flow>/<box>/...; the old addresses (a Remembered value has them) still work."""
+        kept = await self.buffer.keep(PIC, folder="bttv_emotes", box=("event_chat", "n3"))
+        name = kept.file.name
+        self.assertEqual(f"/toolbox/media/box/keep_locally/group/bttv_emotes/{name}", kept.address)
+        for path in (kept.address, f"/toolbox/media/shared/bttv_emotes/{name}",
+                     f"/toolbox/media/flows/box/event_chat/n3/{name}", "/toolbox/media/flow/event_chat/n3/latest.png",
+                     f"/toolbox/media/flows/box/gone_flow/n25/{name}"):  # a box moved away: its file still found
+            self.assertEqual((200, PNG), (self.client.get(path).status_code, self.client.get(path).content), path)
 
     async def test_anything_else_is_not_found(self) -> None:
         await self.buffer.keep(PIC)
@@ -48,7 +59,9 @@ class TestMediaRouter(unittest.IsolatedAsyncioTestCase):
         for path in ("/toolbox/media/shared/media/index.json", "/toolbox/media/shared/media/" + "0" * 16 + ".png",
                      "/toolbox/media/shared/other/latest.png", "/toolbox/media/flows/box/event_chat/n4/latest.png",
                      "/toolbox/media/flows/box/Event/n3/latest.png", "/toolbox/media/flows/box/event_chat/n3/index.json",
-                     "/toolbox/media/../../secrets/x.png", "/media/kept/media/latest.png"):
+                     "/toolbox/media/../../secrets/x.png", "/media/kept/media/latest.png",
+                     "/toolbox/media/box/Keep/group/media/latest.png", "/toolbox/media/box/keep_locally/group/x/latest.png",
+                     "/toolbox/media/box/keep_locally/group/media/index.json"):
             self.assertEqual(404, self.client.get(path).status_code, path)
 
 

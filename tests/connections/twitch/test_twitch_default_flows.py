@@ -1,9 +1,11 @@
+import tomllib
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
+from streamer_toolbox.core.data.object_actions import ObjectActions
 from streamer_toolbox.core.data.text_actions import TextActions
 from streamer_toolbox.core.flows.flow_pack import FlowPack
 from streamer_toolbox.core.flows.flow_runner import FlowRunner
@@ -28,12 +30,16 @@ class TestTwitchDefaultFlows(unittest.IsolatedAsyncioTestCase):
         LogicActions(variables).add_to(actions)
         TimeActions().add_to(actions)
         TextActions().add_to(actions)
+        ObjectActions().add_to(actions)
         actions.add("twitch.send_chat", self._say, "")
         actions.add("twitch.shoutout", self._shout, "")
         actions.add("twitch.get_user", self._user, "")
         actions.add("twitch.get_channel", self._channel, "")
         actions.add("twitch.create_clip", self._clip, "")
         actions.add("twitch.create_marker", self._marker, "")
+        actions.add("twitch.shared_chat", self._shared_chat, "")
+        self.shared = {"active": True, "channels": ["Guest"], "account": "crazydrage"}
+        self.variables = variables
         self.markers: list[str] = []
         self.runner = FlowRunner(actions, variables)
         self.flows = {f.name: f for f in FlowPack.from_text(FILE.read_text(encoding="utf-8")).flows}
@@ -60,9 +66,32 @@ class TestTwitchDefaultFlows(unittest.IsolatedAsyncioTestCase):
         self.markers.append(description)
         return "m1"
 
-    async def _run(self, name: str, event: dict[str, Any]) -> None:
+    async def _shared_chat(self) -> dict[str, Any]:
+        return self.shared
+
+    async def _run(self, name: str, event: dict[str, Any], start: str = "") -> None:
         flow = self.flows[name]
-        await self.runner.run(flow, event, start=flow.triggers[0].id)
+        await self.runner.run(flow, event, start=start or flow.triggers[0].id)
+
+    async def test_shared_chat_status_keeps_a_variable_per_channel(self) -> None:
+        """His 12-01: a variable per channel says whether its chat is shared, from the events (their account) and,
+        when Twitch connects, from the box that asks (the main account). His own version (Create object + Set in
+        object, no change trigger), and on when it is added."""
+        name = "twitch_shared_chat_status"
+        flow = self.flows[name]
+        self.assertEqual({"connection": "twitch", "status": "connected"},
+                         next(t for t in flow.triggers if t.id == "connected").match)
+        for start, event, now in (("start", {"active": True, "account": "crazydrage"}, True),
+                                  ("start", {"active": True, "account": "second"}, True),
+                                  ("end", {"active": False, "account": "crazydrage"}, False)):
+            await self._run(name, event, start)
+            self.assertIs(now, self.variables.get(f"twitch_shared_chat_{event['account']}"), start)
+        self.shared = {"active": False, "account": "crazydrage"}
+        await self._run(name, {"connection": "twitch", "status": "connected"}, "connected")
+        self.assertIs(False, self.variables.get("twitch_shared_chat_crazydrage"))
+        self.assertIs(True, self.variables.get("twitch_shared_chat_second"))  # the other channel's stays
+        self.assertEqual(["Twitch - default - shared chat status"],
+                         tomllib.loads(FILE.read_text(encoding="utf-8"))["switched_on"])
 
     async def test_follow_raid_cheer(self) -> None:
         await self._run("twitch_thank_follow", {"user": "Kit"})

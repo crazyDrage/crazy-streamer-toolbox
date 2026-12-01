@@ -8,5 +8,6 @@
 | Chat mode | `twitch.chat_mode` | - | - | - | - | - |  |
 | Get chatters | `twitch.get_chatters` | - | - | - | - | - |  |
 | Send chat message | `twitch.send_chat` | - | - | - | - | - |  |
+| Shared chat | `twitch.shared_chat` | - | - | - | - | - |  |
 | Shoutout | `twitch.shoutout` | - | - | - | - | - |  |
 | Twitch emotes | `twitch.emotes` | - | - | - | - | - |  |

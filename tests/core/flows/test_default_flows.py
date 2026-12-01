@@ -55,6 +55,13 @@ class TestDefaultFlows(unittest.TestCase):
         flow = self.library.get("thank")
         self.assertEqual((flow.enabled, flow.folder, len(flow.triggers)), (False, "Test flows", 1))
 
+    def test_the_files_switched_on_ones_come_in_on(self) -> None:
+        """His 12-01: "add that to the default flows of the twitch connection and enable it by default"."""
+        self.file.write_text(PACK.replace('folder = "Test flows"', 'folder = "Test flows"\nswitched_on = ["Thank a raid"]'),
+                             encoding="utf-8")
+        self.defaults.add(self.file)
+        self.assertEqual((False, True), (self.library.get("thank").enabled, self.library.get("raid").enabled))
+
     def test_pressing_again_brings_back_only_the_missing_ones(self) -> None:
         self.defaults.add(self.file)
         self.library.save(Flow("thank", "Thank a follow", description="his own words", folder="Test flows"))

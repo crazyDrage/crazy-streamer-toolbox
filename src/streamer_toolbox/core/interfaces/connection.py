@@ -72,6 +72,11 @@ class Connection(ABC):
         "Add default flows" puts them into the folder the file names, switched off. None: it has none."""
         return None
 
+    def default_widgets(self) -> Path | None:
+        """A folder of ready-made widgets for it (a widget folder each, as in config/widgets, plus an about.txt
+        line): the same window as "Add default flows" offers them. None: it has none."""
+        return None
+
     def settings_file(self) -> str:
         """A file that fills its fields, in words for the tab (e.g. "the JSON file Google gives for the
         client"): its tab gets an upload that puts fields_from_file() into the fields; Connect still tests and

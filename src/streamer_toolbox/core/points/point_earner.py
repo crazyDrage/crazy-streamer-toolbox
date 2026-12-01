@@ -62,7 +62,7 @@ class PointEarner:
 
     async def handle(self, kind: str, data: dict[str, Any]) -> None:
         rules = self.rules
-        if not rules.enabled:
+        if not rules.enabled or data.get("shared") is True:  # shared chat: the other channel's viewers
             return
         platform = str(data.get("platform") or kind.partition(".")[0])
         user = str(data.get("user_login") or data.get("user") or "").strip()

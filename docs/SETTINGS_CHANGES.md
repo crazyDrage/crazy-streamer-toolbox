@@ -28,6 +28,54 @@ Small additions that an older toolbox simply ignores (a new key with a default, 
 need a step; they are listed under "Without a step" in their version's entry.
 
 
+## Version 12 (2026-12-01, in v0.6.1)
+
+Step: `KeepEmotesUpgrade` (`core/upgrades/keep_emotes_upgrade.py`). His "`Media · Keep media locally` should not
+have the input `Emoji dictionary`", and no box only for Twitch: "The box will be run before the loop, and this will
+create the object. the `Objects · Set in object` box will set the value". Keep media locally takes one web address;
+an emoji dictionary's pictures are kept by a loop (`core/media/emote_loop.py`):
+
+Create object → For each (Object keys of the dictionary) → Keep media locally (Get from object, the emote's name)
+→ Set in object (run on a wire: the Create object gets the new object) → next round; For each's done goes on.
+
+- A Keep media locally box with an emoji dictionary and no web address becomes that loop. Its id goes to the
+  Create object (wires into it stay); `${box.<id>.emoji_dict}` reads `${box.<id>}`; its done wires leave from the
+  For each's done.
+- One with a web address too keeps it; the loop comes after it on its done wire.
+- A `media.keep_emotes_locally` box (a box this step made at first, only on his settings, 12-01) becomes the loop.
+- Twitch pfp and chat emotes (the toolbox's own) has the loop for the Twitch and the BetterTTV emotes.
+
+New with it (no step needed): Objects → Create object (`object.create`, `keeps`), and Set in object has a run wire
+(`writes_back = "object"`); without a wire into it, it works as before.
+
+## Version 11 (2026-12-01, in v0.6.1)
+
+Step: `SharedChatUpgrade` (`core/upgrades/shared_chat_upgrade.py`). His "build that. And update the default flow
+and events" (Twitch's shared chat, with the channel a message came from).
+
+- The chat event type that came with the toolbox gets the values `channel` (the channel the message was written
+  in), `shared` (Yes/No, false when missing) and `channel_icon` (that channel's picture when shared, else empty),
+  at the end. One he made himself, or one that has them, stays.
+- `Event: chat · Twitch`, changed by hand or not, gets only the new parts: its Twitch chat Start box hears the
+  shared chat too (`shared = "*"` in its match, unless the match names `shared` already), and its Send chat boxes
+  get `channel` and `shared` from that Start box where they have none. Imported exports get the same (`flow()`).
+  Where it has one Send chat box without `channel_icon` and uses the helper flow "Twitch pfp and chat emotes":
+  before Send chat, If shared → that helper for `channel_id` → Choose value (the picture, or none) → Send chat's
+  `channel_icon` (new box ids after his highest; his wires into Send chat go to the If).
+- Every other flow stays as it is. Its chat triggers keep hearing the own chat only: a trigger without `shared`
+  in its match never matches a message from another channel.
+
+Without a step:
+- `twitch.chat` and `chat` events carry `channel`, `channel_login`, `channel_id` and `shared`. Messages from the other channel
+  in a shared chat used to be dropped; now they come with `shared = true` and the role from that channel's badges.
+  An older toolbox ignores a trigger's `shared` key (it never gets shared messages).
+- Triggers `twitch.shared_chat_start` / `_change` / `_end`, the box `twitch.shared_chat` and the default flow
+  "Twitch - default - shared chat status" (variables `twitch_shared_chat_<channel>`; only through the Twitch tab's "Add default
+  flows", switched off like the others). An older toolbox doesn't know the triggers and the box.
+- The same window offers the widget `twitch_chat` (his "testing" with the shared chat's channel icon), copied into
+  config/widgets when ticked.
+
+
 ## Version 10 (2026-11-30, in v0.6.0)
 
 Step: `RoleIconUpgrade` (`core/upgrades/role_icon_upgrade.py`). His "I did edit `Event: chat · Twitch` and the

@@ -1,0 +1,57 @@
+label = "Twitch pfp and chat emotes"
+folder = "Events"
+description = "A Twitch viewer's profile picture and the emotes of their message, as a box for the Twitch flows that need them (Event: chat · Twitch): Twitch pfp, Twitch channel chat emotes and Twitch betterttv chat emotes (folder Twitch - default - media), joined. Gives picture and emoji_dict. A user id, emotes or message it doesn't get are left out. Made by the toolbox; change it like any flow."
+start_box = [-19, 48]
+input_box = [-32, 295]
+wires = [
+    {from = "start", port = "out", to = "n28"},
+    {from = "n28", port = "done", to = "n30"},
+    {from = "n29", port = "done", to = "n7"},
+    {from = "n30", port = "done", to = "n29"},
+]
+
+[[inputs]]
+name = "user_id"
+default = ""
+
+[[inputs]]
+name = "user_login"
+default = ""
+
+[[inputs]]
+name = "emotes"
+default = ""
+
+[[inputs]]
+name = "message"
+default = ""
+
+[[nodes]]
+id = "n9"
+action = "object.join"
+box = [1126, 214]
+params = {first = "${box.n29.emoji_dict}", second = "${box.n30.emoji_dict}"}
+
+[[nodes]]
+id = "n7"
+action = "logic.end"
+box = [1430, 125]
+params = {picture = "${box.n28.picture}", emoji_dict = "${box.n9}"}
+
+[[nodes]]
+id = "n28"
+action = "flow:twitch_pfp"
+box = [309, 83]
+params = {user_id = "${box.input.user_id}", user_login = "${box.input.user_login}"}
+
+[[nodes]]
+id = "n29"
+action = "flow:twitch_bttv_chat_emotes"
+box = [864, 154]
+params = {message = "${box.input.message}"}
+
+[[nodes]]
+id = "n30"
+action = "flow:twitch_channel_chat_emotes"
+box = [569, 192]
+params = {emotes = "${box.input.emotes}"}

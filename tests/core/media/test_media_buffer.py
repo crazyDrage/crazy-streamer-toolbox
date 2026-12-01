@@ -31,7 +31,7 @@ class TestMediaBuffer(unittest.IsolatedAsyncioTestCase):
     async def test_a_picture_is_downloaded_once_and_served_from_its_folder(self) -> None:
         kept = await self.buffer.keep(PIC)
         self.assertEqual(PNG, kept.file.read_bytes())
-        self.assertRegex(kept.address, r"^/toolbox/media/shared/media/[0-9a-f]{16}\.png$")
+        self.assertRegex(kept.address, r"^/toolbox/media/box/keep_locally/group/media/[0-9a-f]{16}\.png$")
         self.assertEqual(kept, await self.buffer.keep(PIC))
         self.assertEqual([PIC], self.web.asked)
         self.assertEqual(kept.file, self.buffer.find_shared("media", kept.file.name))
@@ -78,8 +78,8 @@ class TestMediaBuffer(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_box_in_a_flow_keeps_in_its_own_folder_at_its_own_address(self) -> None:
         kept = await self.buffer.keep(PIC, name="kit", box=CHAT)
-        self.assertRegex(kept.address, r"^/toolbox/media/flows/box/event_chat/n3/[0-9a-f]{16}_kit\.png$")
-        self.assertEqual(self.folder.resolve() / "flows" / "box" / "event_chat" / "n3", kept.file.parent)
+        self.assertRegex(kept.address, r"^/toolbox/media/flow/event_chat/n3/[0-9a-f]{16}_kit\.png$")
+        self.assertEqual(self.folder.resolve() / "flow" / "event_chat" / "n3", kept.file.parent)
         self.assertEqual(kept.file, self.buffer.find_for_box(*CHAT, kept.file.name))
         self.assertIsNone(self.buffer.find_for_box("event_chat", "n4", kept.file.name))
         self.assertIsNone(self.buffer.find_shared("media", kept.file.name))
@@ -106,13 +106,41 @@ class TestMediaBuffer(unittest.IsolatedAsyncioTestCase):
         chat = await self.buffer.keep(PIC, folder="pfp", box=CHAT)
         raid = await self.buffer.keep(PIC, folder="pfp", box=("event_raid", "n2"))
         self.assertEqual(chat.file, raid.file)
-        self.assertEqual(self.folder.resolve() / "shared" / "pfp", chat.file.parent)
+        self.assertEqual(self.folder.resolve() / "box" / "keep_locally" / "group" / "pfp", chat.file.parent)
         self.assertEqual([PIC], self.web.asked)
-        self.assertIn("/flows/box/event_raid/n2/", raid.address)
+        self.assertEqual(f"/toolbox/media/box/keep_locally/group/pfp/{raid.file.name}", raid.address)  # his 12-01: the folder's
         self.assertEqual(raid.file, self.buffer.find_for_box("event_raid", "n2", "latest.png"))
         self.assertEqual(chat.file, self.buffer.find_for_box(*CHAT, chat.file.name))
         await self.buffer.keep(PIC, box=CHAT)  # its Folder emptied again: back in its own
-        self.assertEqual({"event_raid/n2": "pfp"}, json.loads((self.folder / "boxes.json").read_text("utf-8")))
+        self.assertEqual({"event_raid/n2": "keep_locally/pfp"}, json.loads((self.folder / "boxes.json").read_text("utf-8")))
+
+    async def test_the_layout_from_before_is_moved_on_start(self) -> None:
+        """His 12-01: flows/box/<flow>/<box> → flow/<flow>/<box>, shared/<folder> → box/<kind>/group/<folder>;
+        boxes.json's groups get their kind (a folder of files from this PC: Local file to web address's)."""
+        own = await self.buffer.keep(PIC, box=CHAT)
+        grouped = await self.buffer.keep(PIC, folder="pfp", box=("event_raid", "n2"))
+        icons = self.folder / "box" / "keep_locally" / "group" / "icons"
+        icons.mkdir(parents=True)
+        (icons / "index.json").write_text(json.dumps({"files": {"0" * 16 + ".png": {"url": "file:///C:/mod.png"}}}),
+                                          encoding="utf-8")
+        old = self.folder / "flows" / "box" / "event_chat"
+        old.parent.mkdir(parents=True)
+        (self.folder / "flow" / "event_chat").replace(old)
+        (self.folder / "shared").mkdir()
+        (self.folder / "box" / "keep_locally" / "group" / "pfp").replace(self.folder / "shared" / "pfp")
+        icons.replace(self.folder / "shared" / "icons")
+        (self.folder / "boxes.json").write_text(json.dumps({"event_raid/n2": "pfp", "x/n1": "icons"}), "utf-8")
+        again = MediaBuffer(self.folder, self.web.transport, clock=lambda: self.now, resolve=self.web.resolve)
+        self.assertTrue(own.file.is_file())
+        self.assertTrue(grouped.file.is_file())
+        self.assertTrue((self.folder / "box" / "local_file_address" / "group" / "icons" / "index.json").is_file())
+        self.assertFalse((self.folder / "shared").exists())
+        self.assertFalse((self.folder / "flows").exists())
+        self.assertEqual({"event_raid/n2": "keep_locally/pfp", "x/n1": "local_file_address/icons"},
+                         json.loads((self.folder / "boxes.json").read_text("utf-8")))
+        self.assertEqual(grouped.file, again.find_for_box("event_raid", "n2", "latest.png"))
+        self.assertEqual(grouped.file, again.find_shared("pfp", grouped.file.name))
+        self.assertEqual(own.file, again.find_for_box(*CHAT, own.file.name))
 
     async def test_forget_drops_a_boxs_own_folder_and_leaves_shared_files(self) -> None:
         own = await self.buffer.keep(PIC, box=CHAT)
@@ -121,10 +149,12 @@ class TestMediaBuffer(unittest.IsolatedAsyncioTestCase):
         self.buffer.forget("event_chat", ["n3", "n5"])
         self.assertFalse(own.file.parent.exists())
         self.assertTrue(shared.file.is_file())
-        self.assertIsNone(self.buffer.find_for_box("event_chat", "n5", shared.file.name))  # no longer its box
+        # his 12-01: an address of the box from before still finds the file in its shared folder
+        self.assertEqual(shared.file, self.buffer.find_for_box("event_chat", "n5", shared.file.name))
+        self.assertIsNone(self.buffer.find_for_box("event_chat", "n5", "latest.png"))  # but no latest of a box gone
         self.assertIsNotNone(self.buffer.find_for_box("event_chat", "n9", "latest"))
         self.buffer.forget("event_chat", ["n9"])
-        self.assertFalse((self.folder / "flows" / "box" / "event_chat").exists())  # the empty flow folder too
+        self.assertFalse((self.folder / "flow" / "event_chat").exists())  # the empty flow folder too
         self.buffer.forget("..", [".."])  # nothing outside
         self.assertTrue(self.folder.is_dir())
 

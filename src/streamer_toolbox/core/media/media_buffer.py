@@ -24,11 +24,17 @@ log = logging.getLogger(__name__)
 # where overlays and OBS load a kept file from (api/media_router.py); the address is the file's place in
 # cache/media/ (his 11-15: "every flow, and box in the flow should have an endpoint")
 ROUTE = "/toolbox/media"
-BOX_PLACE = "flows/box"  # + /<flow>/<box id>: a box's own folder
-SHARED_PLACE = "shared"  # + /<folder>: a folder boxes share (the box's Folder field), or what Live / the API kept
+# his 12-01: "That group should have a seperate path like /toolbox/media/box/<box>/group/bttv_emotes/file_name.png
+# ... We can change `box` with `flow` to make it flow box specific"
+FLOW_PLACE = "flow"  # + /<flow>/<box id>: a box's own folder (no Folder given)
+BOX_PLACE = "box"  # + /<kind>/group/<folder>: a group the boxes of one kind share (the box's Folder field)
+GROUP = "group"
+KEEP_KIND, FILE_KIND = "keep_locally", "local_file_address"  # Keep media locally, Local file to web address
+OLD_BOX_PLACE, OLD_SHARED_PLACE = "flows/box", "shared"  # before 12-01: moved on start, their addresses still work
 INDEX = "index.json"
-BOXES = "boxes.json"  # "<flow>/<box id>" -> the shared folder that box keeps in (only boxes with a Folder)
+BOXES = "boxes.json"  # "<flow>/<box id>" -> "<kind>/<folder>": the group that box keeps in (only with a Folder)
 FOLDER = re.compile(r"[\w-]{1,40}")
+KIND = re.compile(r"[a-z0-9_]{1,40}")
 FLOW = re.compile(r"[a-z0-9_]{1,100}")  # a flow's file name (FlowStore.NAME)
 BOX = re.compile(r"[\w-]{1,40}")
 CODE = 16  # hex digits of the address's hash at the front of a file's name: the same address = the same file
@@ -52,13 +58,18 @@ class MediaBuffer:
     remember an url, and save it localy"). `keep(url)` downloads it once and gives where it lies. The address
     is the file's place under cache/media/ (his 11-15):
 
-        /toolbox/media/flows/box/<flow>/<box id>/<code>_<name>.png   a box in a flow, its own folder
-        /toolbox/media/flows/box/<flow>/<box id>/latest.png          the newest file that box kept
-        /toolbox/media/shared/<folder>/<file>                        kept on Live / the API (folder "media")
+        /toolbox/media/flow/<flow>/<box id>/<code>_<name>.png            a box in a flow, its own folder
+        /toolbox/media/flow/<flow>/<box id>/latest.png                   the newest file that box kept
+        /toolbox/media/box/<kind>/group/<folder>/<code>_<name>.png       a group (the box's Folder field)
+        /toolbox/media/box/keep_locally/group/media/<file>               kept on Live / the API
 
-    A box with a Folder keeps in shared/<folder>/ (pictures used in several flows are downloaded once), and its
-    own address still leads there. <code> comes from the address (the same address = the same file), <name> is
-    the box's File name (optional, e.g. the chatter's login). Only files of a folder's index are served.
+    <kind> is the box: keep_locally (Keep media locally) or local_file_address (Local file to web address). A box
+    with a Folder keeps in that group (pictures used in several flows are downloaded once) and gives the group's
+    address (his 12-01: "That group should have a seperate path"; a box moved to another flow left 404s behind);
+    its own address (latest.png) still leads there. The addresses from before 12-01 (/flows/box/..., /shared/...)
+    still work: their folders are moved on start (_move_old), and an old box address finds its file in whichever
+    group has it. <code> comes from the address (the same address = the same file), <name> is the box's File
+    name (optional, e.g. the chatter's login). Only files of a folder's index are served.
 
     Each folder has the limits the box that last kept something in it gave: the whole folder's size (the
     longest unused go first), one file's size, and how many days a file is good for (0 = while there is room).
@@ -85,6 +96,8 @@ class MediaBuffer:
         self._resolve = resolve or _addresses
         self._locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._files = threading.RLock()
+        with self._files:
+            self._move_old()
 
     async def keep(self, url: str, folder: str = "", max_mb: float = 500, file_mb: float = 20,
                    days: float = 0, name: str = "", box: tuple[str, str] | None = None) -> Kept:
@@ -96,7 +109,7 @@ class MediaBuffer:
         async def fetch(place: str) -> Path:
             return await self._download(place, url, key, _name_part(name), int(file_mb * MB))
 
-        return await self._keep(url, key, fetch, folder, max_mb, file_mb, days, box)
+        return await self._keep(url, key, fetch, folder, max_mb, file_mb, days, box, KEEP_KIND)
 
     async def keep_file(self, path: str, folder: str = "", max_mb: float = 500, file_mb: float = 20,
                         name: str = "", box: tuple[str, str] | None = None) -> Kept:
@@ -119,20 +132,20 @@ class MediaBuffer:
             data = await asyncio.to_thread(source.read_bytes)
             return self._write(place, key, _name_part(name), FILE_KINDS[source.suffix.casefold()], data)
 
-        return await self._keep(source.as_uri(), key, copy, folder, max_mb, file_mb, 0, box)
+        return await self._keep(source.as_uri(), key, copy, folder, max_mb, file_mb, 0, box, FILE_KIND)
 
     async def _keep(self, url: str, key: str, fetch: Callable[[str], Awaitable[Path]], folder: str, max_mb: float,
-                    file_mb: float, days: float, box: tuple[str, str] | None) -> Kept:
+                    file_mb: float, days: float, box: tuple[str, str] | None, kind: str = KEEP_KIND) -> Kept:
         """Where a file is kept and its index: `fetch(place)` puts it there when there is no good one yet."""
         folder = _check_folder(folder) if str(folder or "").strip() else ""
         if box is not None:
             box = _check_box(*box)
         if file_mb <= 0 or max_mb <= 0:
             raise ValueError("the sizes must be more than 0 MB")
-        place = _own(box) if box is not None and not folder else f"{SHARED_PLACE}/{folder or 'media'}"
+        place = _own(box) if box is not None and not folder else _group(kind, folder or "media")
         if box is not None:
             with self._files:
-                self._map(box, folder)
+                self._map(box, f"{kind}/{folder}" if folder else "")
         # one lock per file (the same picture asked twice at once is one download) and one per folder around its
         # index: pictures kept at the same time (a message's emotes) each read and write the index whole, so
         # without it one's entry was written over by the other's (his 11-16: "only one emote at the time")
@@ -161,25 +174,88 @@ class MediaBuffer:
                         index["latest"]["/".join(box)] = found.name
                     self._tidy(place, index, keeping=found.name)
                     self._save(place, index)
-        if box is not None:
-            return Kept(f"{ROUTE}/{BOX_PLACE}/{box[0]}/{box[1]}/{found.name}", found)
-        return Kept(f"{ROUTE}/{place}/{found.name}", found)
+        return Kept(f"{ROUTE}/{place}/{found.name}", found)  # a Folder: the group's, whatever box kept it
 
     def find_for_box(self, flow: str, box: str, file: str) -> Path | None:
-        """A kept file at a box's address (latest.* = the newest it kept), only while it is good."""
+        """A kept file at a box's address (latest.* = the newest it kept), only while it is good; also the
+        addresses from before 12-01 (/flows/box/...)."""
         if not FLOW.fullmatch(flow) or not BOX.fullmatch(box):
             return None
         with self._files:
-            shared = self._boxes().get(f"{flow}/{box}")
-            place = f"{SHARED_PLACE}/{shared}" if shared else _own((flow, box))
-            return self._find(place, file, f"{flow}/{box}")
+            group = self._boxes().get(f"{flow}/{box}")
+            place = _group(*group.split("/")) if group else _own((flow, box))
+            found = self._find(place, file, f"{flow}/{box}")
+            if found is None and not group and not LATEST.fullmatch(file):
+                found = self._in_any_group(file)
+            return found
+
+    def find_in_group(self, kind: str, folder: str, file: str) -> Path | None:
+        """A kept file of a group (latest.* = the newest anyone kept there)."""
+        if not KIND.fullmatch(kind) or not FOLDER.fullmatch(folder):
+            return None
+        with self._files:
+            return self._find(_group(kind, folder), file, "")
 
     def find_shared(self, folder: str, file: str) -> Path | None:
-        """A kept file of a shared folder (latest.* = the newest anyone kept there)."""
+        """An address from before 12-01 (/shared/<folder>/<file>): the file in the group of that name."""
         if not FOLDER.fullmatch(folder):
             return None
         with self._files:
-            return self._find(f"{SHARED_PLACE}/{folder}", file, "")
+            for kind in self._kinds():
+                found = self._find(_group(kind, folder), file, "")
+                if found is not None:
+                    return found
+            return None
+
+    def _in_any_group(self, file: str) -> Path | None:
+        """His 12-01 404: a box with a Folder moved to another flow (or gone) left addresses behind (a Remembered
+        value, a kept chat) of its old place; its file is still in its group, so it is found there."""
+        if not FILE.fullmatch(file):
+            return None
+        for kind in self._kinds():
+            groups = self._folder / BOX_PLACE / kind / GROUP
+            for folder in sorted(groups.iterdir()) if groups.is_dir() else ():
+                if folder.is_dir() and FOLDER.fullmatch(folder.name) and (folder / file).is_file():
+                    found = self._find(_group(kind, folder.name), file, "")
+                    if found is not None:
+                        return found
+        return None
+
+    def _kinds(self) -> list[str]:
+        boxes = self._folder / BOX_PLACE
+        if not boxes.is_dir():
+            return []
+        return sorted(kind.name for kind in boxes.iterdir() if kind.is_dir() and KIND.fullmatch(kind.name))
+
+    def _move_old(self) -> None:
+        """The layout before 12-01, once: flows/box/<flow>/<box> -> flow/<flow>/<box>; shared/<folder> ->
+        box/<kind>/group/<folder> (a folder of files copied from this PC: Local file to web address's, else Keep
+        media locally's); boxes.json's groups get their kind."""
+        kinds: dict[str, str] = {}
+        old = self._folder / OLD_SHARED_PLACE
+        for folder in sorted(old.iterdir()) if old.is_dir() else ():
+            if not folder.is_dir() or not FOLDER.fullmatch(folder.name):
+                continue
+            files = list(self._index(f"{OLD_SHARED_PLACE}/{folder.name}")["files"].values())
+            local = sum(str(entry.get("url", "")).startswith("file:") for entry in files)
+            kinds[folder.name] = FILE_KIND if files and local * 2 > len(files) else KEEP_KIND
+            _move(folder, self._folder / _group(kinds[folder.name], folder.name))
+        boxes = self._folder / OLD_BOX_PLACE
+        for flow in sorted(boxes.iterdir()) if boxes.is_dir() else ():
+            for box in sorted(flow.iterdir()) if flow.is_dir() else ():
+                _move(box, self._folder / FLOW_PLACE / flow.name / box.name)
+            _remove_empty(flow)
+        for place in (boxes, boxes.parent, old):
+            _remove_empty(place)
+        path = self._folder / BOXES
+        try:
+            mapped = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+            mapped = {str(k): str(v) for k, v in dict(mapped).items()}
+        except (OSError, ValueError, TypeError):
+            return
+        moved = {k: (v if "/" in v else f"{kinds.get(v, KEEP_KIND)}/{v}") for k, v in mapped.items()}
+        if moved != mapped:
+            self._save_boxes(moved)
 
     def forget(self, flow: str, boxes: list[str]) -> None:
         """These boxes of the flow are gone (Save flow without them, the flow deleted): their own folders go;
@@ -196,7 +272,7 @@ class MediaBuffer:
             mapped.pop(f"{flow}/{box}", None)
             if BOX.fullmatch(box):
                 shutil.rmtree(self._folder / _own((flow, box)), ignore_errors=True)
-        flow_folder = self._folder / BOX_PLACE / flow
+        flow_folder = self._folder / FLOW_PLACE / flow
         if flow_folder.is_dir() and not any(flow_folder.iterdir()):
             flow_folder.rmdir()
         if mapped != before:
@@ -321,7 +397,7 @@ class MediaBuffer:
         write_whole(path, json.dumps(index, ensure_ascii=False, indent=1))
 
     def _map(self, box: tuple[str, str], folder: str) -> None:
-        """Which shared folder a box keeps in; written only when it changes."""
+        """Which group ("<kind>/<folder>") a box keeps in; written only when it changes."""
         mapped = self._boxes()
         key = "/".join(box)
         if mapped.get(key, "") != folder:
@@ -335,7 +411,7 @@ class MediaBuffer:
         path = self._folder / BOXES
         try:
             data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-            return {str(k): str(v) for k, v in dict(data).items() if FOLDER.fullmatch(str(v))}
+            return {str(k): str(v) for k, v in dict(data).items() if _kind_folder(str(v))}
         except (OSError, ValueError, TypeError):
             log.warning("media buffer: %s can't be read, starting it again", path)
             return {}
@@ -351,7 +427,38 @@ def _last_use(entry: dict[str, Any]) -> float:
 
 
 def _own(box: tuple[str, str]) -> str:
-    return f"{BOX_PLACE}/{box[0]}/{box[1]}"
+    return f"{FLOW_PLACE}/{box[0]}/{box[1]}"
+
+
+def _group(kind: str, folder: str) -> str:
+    return f"{BOX_PLACE}/{kind}/{GROUP}/{folder}"
+
+
+def _kind_folder(value: str) -> bool:
+    kind, _, folder = value.partition("/")
+    return bool(KIND.fullmatch(kind) and FOLDER.fullmatch(folder))
+
+
+def _move(source: Path, target: Path) -> None:
+    """A folder to its new place; one there already gets the files it doesn't have."""
+    try:
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            source.replace(target)
+            return
+        for item in source.iterdir():
+            if not (target / item.name).exists():
+                item.replace(target / item.name)
+        shutil.rmtree(source, ignore_errors=True)
+    except OSError as e:
+        log.warning("media buffer: %s not moved to %s (%s)", source, target, e)
+
+
+def _remove_empty(folder: Path) -> None:
+    try:
+        folder.rmdir()  # only when empty
+    except OSError:
+        pass
 
 
 def _check_box(flow: str, box: str) -> tuple[str, str]:
