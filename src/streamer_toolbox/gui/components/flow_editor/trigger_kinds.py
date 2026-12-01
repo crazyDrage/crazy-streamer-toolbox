@@ -54,7 +54,11 @@ TRIGGER_KINDS = {  # every platform at once (CommonEvents); the platform's own o
                  "twitch.ad_coming": ("timer", "Ad break coming soon", "minutes", "5"),
                  "twitch.power_up": ("auto_awesome", "Power-up used", "kind", "*"),
                  "twitch.suspicious_user": ("gpp_maybe", "Suspicious user wrote", "reason", "*"),
+                 "twitch.shared_chat_start": ("forum", "Shared chat started", "", ""),
+                 "twitch.shared_chat_change": ("forum", "Shared chat changed", "", ""),
+                 "twitch.shared_chat_end": ("speaker_notes_off", "Shared chat ended", "", ""),
                  "timer": ("timer", "Timer (seconds)", "every", "10"),
+                 "toolbox.started": ("rocket_launch", "Toolbox started", "", ""),
                  "connection.status": ("cable", "Status change", "connection", "*"),
                  "vts.model_loaded": ("face", "Model loaded", "model", "*"),
                  "vts.tracking": ("visibility", "Tracking found / lost", "face", "*"),
@@ -107,6 +111,10 @@ TRIGGER_INFO: dict[str, str] = {
     "twitch.ad_coming": "Twitch's next ad break comes in this many minutes (5 = a warning 5 minutes before, like Mix It Up's); minutes_left and seconds_left = how long until it starts, length = how long it runs (s). Twitch is asked once a minute while a flow has this trigger",
     "twitch.power_up": "A viewer spent bits on a Power-up: a message effect, a celebration or a gigantified "
                        "emote (kind); with the bits and the emote's name",
+    "twitch.shared_chat_start": "Your chat became shared with other channels (a collab): you started a shared chat "
+                                "or joined one. channels = the others in it, host = whose it is",
+    "twitch.shared_chat_change": "A channel joined or left the shared chat you're in; channels = who is in it now",
+    "twitch.shared_chat_end": "Your chat isn't shared any more: the shared chat ended or you left it (active = false)",
     "twitch.suspicious_user": "A chatter Twitch or a mod flagged as suspicious wrote in chat; reason = why "
                               "(ban_evader, banned_in_shared_channel, manually_added), ban_evader = how sure "
                               "Twitch is (possible, likely). Needs a new Connect once",
@@ -136,6 +144,8 @@ TRIGGER_INFO: dict[str, str] = {
     "rumble.online": "Your Rumble stream went live",
     "rumble.offline": "Your Rumble stream ended",
     "timer": "Again and again, every so many seconds",
+    "toolbox.started": "Once, when the toolbox has started (after the login, if there is one). The connections are "
+                       "connecting then, maybe not connected yet: for that, Status change",
     "connection.status": "A connection got connected or lost: when the toolbox starts and finds the program, when the program starts later or comes back, and when it closes or goes away. Pick the connection (or ALL) and on connect / on disconnect / on change",
     "vts.model_loaded": "A model was loaded in VTube Studio",
     "vts.tracking": "The face or a hand was found or lost",

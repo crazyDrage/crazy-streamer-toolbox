@@ -1,0 +1,90 @@
+label = "Twitch betterttv chat emotes"
+folder = "Twitch - default - media"
+description = "The BetterTTV emotes of a chat message as an emoji dictionary, each picture kept on this PC (group bttv_emotes). BetterTTV's emote list is remembered 15 minutes, so it isn't asked for every message. In: message. Gives emoji_dict; {} without BetterTTV emotes. Made by the toolbox; change it like any flow."
+start_box = [22, 40]
+input_box = [18, 220]
+wires = [
+    {from = "start", port = "out", to = "n11"},
+    {from = "n8", port = "done", to = "n28"},
+    {from = "n11", port = "found", to = "n8"},
+    {from = "n11", port = "no_value", to = "n12"},
+    {from = "n12", port = "done", to = "n11", entry = "set"},
+    {from = "n12", port = "not_reached", to = "n8"},
+    {from = "n23", port = "each", to = "n24"},
+    {from = "n23", port = "done", to = "n7"},
+    {from = "n24", port = "found", to = "n27"},
+    {from = "n24", port = "no_value", to = "n25"},
+    {from = "n25", port = "done", to = "n24", entry = "set"},
+    {from = "n27", port = "done", to = "n23", entry = "next"},
+    {from = "n28", port = "done", to = "n23"},
+]
+
+[[inputs]]
+name = "message"
+default = ""
+
+[[nodes]]
+id = "n8"
+action = "twitch.bttv_emotes"
+box = [899, 5]
+params = {message = "${box.input.message}", emotes = "${box.n11.value}"}
+
+[[nodes]]
+id = "n7"
+action = "logic.end"
+box = [2138, 46]
+params = {emoji_dict = "${box.n28}"}
+
+[[nodes]]
+id = "n11"
+action = "cache.value"
+box = [525, -4]
+params = {key = "own", value = "${box.n12.emotes}", group = "bttv_emote_list", max_age = 15.0, most = "10"}
+
+[[nodes]]
+id = "n12"
+action = "twitch.bttv_emote_list"
+box = [510, 441]
+params = {}
+
+[[nodes]]
+id = "n21"
+action = "object.keys"
+box = [1176, 223]
+params = {object = "${box.n8.emoji_dict}"}
+
+[[nodes]]
+id = "n22"
+action = "object.get"
+box = [1140, 486]
+params = {object = "${box.n8.emoji_dict}", key = "${box.n23.item}"}
+
+[[nodes]]
+id = "n23"
+action = "logic.for_each"
+box = [1508, -26]
+params = {items = "${box.n21}"}
+
+[[nodes]]
+id = "n24"
+action = "cache.value"
+box = [1505, 276]
+params = {key = "${box.n23.item}", value = "${box.n25.address}", group = "bttv_emotes", max_age = "360", most = 50}
+
+[[nodes]]
+id = "n25"
+action = "media.keep_locally"
+box = [1504, 622]
+params = {folder = "bttv_emotes", max_mb = 100, file_mb = 5, days = 30, url = "${box.n22}"}
+
+[[nodes]]
+id = "n27"
+action = "object.set"
+box = [1874, 307]
+params = {object = "${box.n28}", value = "${box.n24.value}", key = "${box.n23.item}"}
+
+[[nodes]]
+id = "n28"
+action = "object.create"
+box = [1185, 31]
+params = {}

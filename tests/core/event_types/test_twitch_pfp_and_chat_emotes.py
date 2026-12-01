@@ -13,7 +13,10 @@ from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.cache.remembered_actions import RememberedActions
 from streamer_toolbox.core.cache.remembered_values import RememberedValues
 from streamer_toolbox.core.data.object_actions import ObjectActions
-from streamer_toolbox.core.event_types.event_flows import twitch_pfp_and_chat_emotes
+from streamer_toolbox.core.event_types.event_flows import EventFlows
+from streamer_toolbox.core.event_types.event_type_store import EventTypeStore
+from streamer_toolbox.core.flows.flow_library import FlowLibrary
+from streamer_toolbox.core.flows.flow_store import FlowStore
 from streamer_toolbox.core.flows.flow_runner import FlowRunner
 from streamer_toolbox.core.flows.logic_actions import LogicActions
 from streamer_toolbox.core.media.media_actions import MediaActions
@@ -59,7 +62,13 @@ class TestTwitchPfpAndChatEmotes(unittest.IsolatedAsyncioTestCase):
         ObjectActions().add_to(actions)
         self.web.picture(LURK)
         self.runner = FlowRunner(actions, variables)
-        self.flow = twitch_pfp_and_chat_emotes("twitch_pfp_and_chat_emotes")
+        # his 12-01 notes: Twitch pfp, Twitch channel chat emotes and Twitch betterttv chat emotes, flows of their
+        # own (folder Twitch - default - media), used as boxes by this one
+        flows = FlowLibrary(FlowStore(folder / "flows"), FlowStore(folder / "templates"), self.runner, actions)
+        flows.load()
+        events = EventFlows(flows, EventTypeStore(folder / "event_types.json"), variables)
+        self.flows = flows
+        self.flow = flows.get(events._helper("twitch_pfp_and_chat_emotes"))
 
     def _bttv(self, request: httpx.Request) -> httpx.Response:
         self.bttv_asked.append(request.url.path)
@@ -77,12 +86,16 @@ class TestTwitchPfpAndChatEmotes(unittest.IsolatedAsyncioTestCase):
     async def test_both(self) -> None:
         out = await self._out(user_id="11", user_login="kit", emotes=[{"name": "Kappa", "id": "25"}],
                               message="hi Kappa crazyLurk")
-        self.assertRegex(out["picture"], r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n4/")
+        self.assertRegex(out["picture"], r"^/toolbox/media/box/keep_locally/group/twitch_pfp/")
+        media = {f.label: f.folder for f in self.flows.all()}
+        self.assertEqual({"Twitch pfp": "Twitch - default - media", "Twitch channel chat emotes": "Twitch - default - media",
+                          "Twitch betterttv chat emotes": "Twitch - default - media",
+                          "Twitch pfp and chat emotes": "Events"}, media)
         self.assertEqual({"Kappa", "crazyLurk"}, set(out["emoji_dict"]))
         # his 11-16: a dictionary of each, joined; his 11-23: each kept by its own box, in its own folder
         kappa, lurk = out["emoji_dict"]["Kappa"], out["emoji_dict"]["crazyLurk"]
-        self.assertRegex(kappa, r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n10/")
-        self.assertRegex(lurk, r"^/toolbox/media/flows/box/twitch_pfp_and_chat_emotes/n13/")
+        self.assertRegex(kappa, r"^/toolbox/media/box/keep_locally/group/twitch_emotes/")
+        self.assertRegex(lurk, r"^/toolbox/media/box/keep_locally/group/bttv_emotes/")
         self.assertIsNotNone(self.buffer.find_shared("twitch_emotes", kappa.rsplit("/", 1)[1]))
         self.assertIsNotNone(self.buffer.find_shared("bttv_emotes", lurk.rsplit("/", 1)[1]))
         self.assertIsNone(self.buffer.find_shared("bttv_emotes", kappa.rsplit("/", 1)[1]))

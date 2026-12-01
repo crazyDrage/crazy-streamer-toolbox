@@ -13,11 +13,18 @@ class TestEventSubEvents(unittest.TestCase):
         mod = to_event("channel.chat.message", {"message": {"text": "hi"}, "badges": [
             {"set_id": "subscriber"}, {"set_id": "moderator"}]})
         self.assertEqual(mod[1]["role"], "mod")
-        self.assertIsNone(to_event("channel.chat.message", {"broadcaster_user_id": "42",
-                                                            "source_broadcaster_user_id": "77"}))
-        own = to_event("channel.chat.message", {"broadcaster_user_id": "42", "source_broadcaster_user_id": "42",
-                                                "message": {"text": "lizard"}})
-        self.assertEqual(own[1]["message"], "lizard")
+        here = {"broadcaster_user_id": "42", "broadcaster_user_name": "CrazyDrage", "broadcaster_user_login": "crazydrage"}
+        shared = to_event("channel.chat.message", {
+            **here, "source_broadcaster_user_id": "77", "source_broadcaster_user_name": "Guest",
+            "source_broadcaster_user_login": "guest", "badges": [], "source_badges": [{"set_id": "moderator"}]})[1]
+        self.assertEqual((shared["channel"], shared["channel_login"], shared["shared"], shared["role"]),
+                         ("Guest", "guest", True, "mod"))  # the role it has where it was written
+        own = to_event("channel.chat.message", {**here, "source_broadcaster_user_id": "42",
+                                                "message": {"text": "lizard"}})[1]
+        self.assertEqual((own["message"], own["channel"], own["channel_login"], own["shared"]),
+                         ("lizard", "CrazyDrage", "crazydrage", False))
+        alone = to_event("channel.chat.message", {**here, "message": {"text": "hi"}})[1]  # no shared chat at all
+        self.assertEqual((alone["channel"], alone["shared"]), ("CrazyDrage", False))
         self.assertEqual(role([]), "viewer")
         self.assertEqual(role([{"set_id": "broadcaster"}, {"set_id": "vip"}]), "broadcaster")
 
@@ -34,6 +41,24 @@ class TestEventSubEvents(unittest.TestCase):
                                           {"name": "<3", "id": "9", "start": 9, "end": 10},
                                           {"name": "Kappa", "id": "25", "start": 12, "end": 16}])
         self.assertEqual(to_event("channel.chat.message", {"message": {"text": "plain"}})[1]["emotes"], [])
+
+    def test_shared_chat_start_change_end(self) -> None:
+        """His 12-01: whether the chat is shared, with whom (the other channels, not this one), the host."""
+        def p(user_id: str, name: str) -> dict[str, str]:
+            return {"broadcaster_user_id": user_id, "broadcaster_user_name": name,
+                    "broadcaster_user_login": name.lower()}
+        e = {"session_id": "s1", "broadcaster_user_id": "42", "host_broadcaster_user_id": "77",
+             "host_broadcaster_user_name": "Guest", "host_broadcaster_user_login": "guest",
+             "participants": [p("77", "Guest"), p("42", "Me")]}
+        self.assertEqual(("twitch.shared_chat_start", {
+            "active": True, "channels": ["Guest"], "channel_logins": ["guest"], "host": "Guest",
+            "host_login": "guest", "session_id": "s1"}), to_event("channel.shared_chat.begin", e))
+        self.assertEqual(["Guest", "Third"], to_event("channel.shared_chat.update", {
+            **e, "participants": [*e["participants"], p("88", "Third")]})[1]["channels"])
+        self.assertEqual(("twitch.shared_chat_end", {"active": False, "channels": [], "channel_logins": [],
+                                                     "host": "", "host_login": "", "session_id": "s1"}),
+                         to_event("channel.shared_chat.end", {k: v for k, v in e.items() if k != "participants"}))
+        self.assertIn(("channel.shared_chat.begin", "1", {"broadcaster_user_id": "42"}), subscriptions("42"))
 
     def test_deleted_messages(self) -> None:
         gone = {"target_user_name": "Kit", "target_user_login": "kit", "target_user_id": "7"}

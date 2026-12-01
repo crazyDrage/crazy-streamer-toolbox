@@ -6,11 +6,15 @@ from streamer_toolbox.core.interfaces.box import Box
 
 
 class SetInObject(Box):
+    """The object with one key set. Without a wire into it, it works out its value whenever a field needs it;
+    his 12-01 ("I guess we need to add an trigger wire in `Objects · Set in object`"): run on a wire with a
+    Create object in its Object, the new object goes back into that Create object (writes_back)."""
+
     name = "set"
-    data_only = True  # no run wire: only works out a value from its inputs (his rule, round 62 A / notes 10-29)
     label = "Set in object"
     help = "The object with one key set to a value (added or replaced). Gives back the new object; empty object " \
-           "= start a new one"
+           "= start a new one. Run on a wire with a Create object in Object: that Create object gets the new object"
+    writes_back = "object"
     group = "Change"
     flow_only = True
     typed = ("value",)

@@ -526,7 +526,12 @@ Reward on / off keep the id too (older flows' names still work).
   (Command → `command`, Has word → `words`, Pattern → `message`).
 - Twitch events: connections/twitch/eventsub_events.py lists the subscriptions (11; refused ones are skipped and
   shown as "Not available") and maps each notification to a toolbox event. Shared chat from the other channel
-  is dropped (SAMMI's "only own chat"). VTS events: VtsConnection.EVENTS.
+  comes with `shared` = true and `channel` / `channel_login` (where it was written; role from its source badges);
+  a trigger only hears it when its match names `shared` (FlowTrigger), points and StreamElements-style session
+  data skip it. Event: chat · Twitch hears it (`PLATFORM_MATCH`). Whether the chat is shared: the events
+  channel.shared_chat.begin / update / end → `twitch.shared_chat_start` / `_change` / `_end` (active, channels =
+  the other channels, host), and SharedChatLookup (Helix shared_chat/session + users) for the box Shared chat and
+  the tab's "Shared chat" line (asked once on connect, then kept by the events). VTS events: VtsConnection.EVENTS.
 - FlowTriggerRouter starts every matching flow side by side. Before a start: QUIET kinds skip while running,
   FlowCooldowns (flow.cooldown, flow.user_cooldown by user_login) hold it back. Failed or held back + flow
   refund_on_fail + a redeem → the refund hook (TwitchConnection.finish_redeem, only toolbox-made rewards).

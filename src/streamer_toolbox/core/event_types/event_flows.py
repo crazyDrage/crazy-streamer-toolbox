@@ -1,12 +1,14 @@
+import tomllib
 from dataclasses import replace
+from pathlib import Path
 
 from streamer_toolbox.core.event_types.event_type import EventType
 from streamer_toolbox.core.event_types.event_type_store import EventTypeStore
 from streamer_toolbox.core.flows.flow import Flow
-from streamer_toolbox.core.flows.flow_input import FlowInput
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
+from streamer_toolbox.core.flows.flow_store import FlowStore
 from streamer_toolbox.core.flows.flow_node import FlowNode
-from streamer_toolbox.core.flows.flow_trigger import FlowTrigger
+from streamer_toolbox.core.flows.flow_trigger import SHARED, FlowTrigger
 from streamer_toolbox.core.flows.flow_wire import DONE, START, FlowWire
 from streamer_toolbox.core.variables.variable_store import VariableStore
 
@@ -30,7 +32,10 @@ ROLE_ICONS = (("n3", "broadcaster", (1162.0, 54.0)), ("n9", "mod", (1382.0, 177.
               ("n10", "sub", (1794.0, 600.0)), ("n11", "viewer", (2004.0, 727.0)))
 PLATFORM_FLOWS: dict[str, dict[str, PlatformFlow]] = {
     "chat": {"twitch": ("twitch.chat", "Twitch", {"picture": "${box.n2.picture}",
-                                                  "emoji_dict": "${box.n2.emoji_dict}", "role_icon": "${box.n5}"}, (
+                                                  "emoji_dict": "${box.n2.emoji_dict}", "role_icon": "${box.n5}",
+                                                  "channel": f"${{box.{TRIGGER}.channel}}",
+                                                  "shared": f"${{box.{TRIGGER}.shared}}",
+                                                  "channel_icon": "${box.n14}"}, (
         # his 11-16: the picture and the emotes in a flow of their own, used as a box ("we use it multiple times")
         ("n2", f"{HELPER}twitch_pfp_and_chat_emotes", {"user_id": f"${{box.{TRIGGER}.user_id}}",
                                                        "user_login": f"${{box.{TRIGGER}.user_login}}",
@@ -42,13 +47,28 @@ PLATFORM_FLOWS: dict[str, dict[str, PlatformFlow]] = {
         ("n5", "logic.choose", {"values": len(ROLE_ICONS) + 1,
                                 **{f"value_{i}": f"${{box.{box}.address}}" for i, (box, _, _) in
                                    enumerate(ROLE_ICONS, 2)}}, (2345.0, 110.0)),
+        # his 12-01: while the chat is shared (a collab), a message shows the channel it was written in: that
+        # channel's picture, else none. Shared or not: the variable of "Twitch - default - shared chat status" for
+        # the account that heard it (his own flow), false while there is none
+        ("n17", "text.build", {"text": "twitch_shared_chat_{account}", "account": f"${{box.{TRIGGER}.account}}"},
+         (2369.0, 587.0)),
+        ("n16", "var.get", {"name": "${box.n17}", "default": "false"}, (2688.0, 585.0)),
+        ("n12", "logic.if", {"left": "${box.n16}", "op": "==", "right": "true"}, (2645.0, 110.0)),
+        ("n13", f"{HELPER}twitch_pfp", {"user_id": f"${{box.{TRIGGER}.channel_id}}",
+                                       "user_login": f"${{box.{TRIGGER}.channel_login}}"},
+         (2945.0, 300.0)),
+        ("n14", "logic.choose", {"values": 2, "value_1": "", "value_2": "${box.n13.picture}"}, (3245.0, 110.0)),
     ), (
         (TRIGGER, "out", "n2", ""), ("n2", DONE, "n8", ""), ("n8", "else", "n5", "value_1"),
         *(("n8", f"case_{i}", box, "") for i, (box, _, _) in enumerate(ROLE_ICONS, 1)),
         *((box, DONE, "n5", f"value_{i}") for i, (box, _, _) in enumerate(ROLE_ICONS, 2)),
-        ("n5", DONE, BOX, ""),
+        ("n5", DONE, "n12", ""), ("n12", "then", "n13", ""), ("n12", "else", "n14", "value_1"),
+        ("n13", DONE, "n14", "value_2"), ("n14", DONE, BOX, ""),
     ))},
 }
+# a platform flow's trigger → its match (his 12-01: the chat on stream shows a collab's shared chat too, with
+# the channel it came from; commands and other chat flows stay with the own chat)
+PLATFORM_MATCH: dict[str, dict[str, str]] = {"twitch.chat": {SHARED: "*"}}
 # an event type that comes with the toolbox → the trigger its flow starts on and that trigger's match. A gifted
 # sub isn't a sub here: the gifter's gift event covers them (five gifts are one alert, as before round 78)
 TRIGGERS: dict[str, tuple[str, dict[str, str]]] = {
@@ -65,57 +85,19 @@ def action_name(event: str) -> str:
     return f"{SEND}{event}"
 
 
-def twitch_pfp_and_chat_emotes(name: str) -> Flow:
-    """His 11-16: "twitch pfp and chat emotes", a flow used as a box by the Twitch flows that need them. In:
-    user_id, user_login, emotes, message (none of them needed). Out: picture (the profile picture's address, kept
-    on this PC and remembered 10 minutes; "" without a user id) and emoji_dict (the Twitch emotes and the BetterTTV
-    ones as an emoji dictionary, joined from one of each, each with its own Keep media locally box and folder, and
-    BetterTTV's list behind a Remembered value (his 11-23); {} without emotes). A missing one is left out, never a failure. Each input is a
-    wire from the Input box (his 11-16: "connect the box from the flow input box", to see it better)."""
-    nodes = (
-        FlowNode("n1", "logic.if", {"left": "${box.input.user_id}", "op": "!=", "right": ""},
-                 note="no user id: no picture", box=(320.0, 40.0)),
-        FlowNode("n2", "cache.value", {"key": "${box.input.user_id}", "value": "${box.n4.address}", "max_age": "10",
-                                       "most": "1000"}, box=(620.0, 40.0)),
-        FlowNode("n3", "twitch.profile_picture", {"user_id": "${box.input.user_id}"}, box=(620.0, 300.0)),
-        FlowNode("n4", "media.keep_locally", {"url": "${box.n3.picture}", "name": "${box.input.user_login}"},
-                 box=(920.0, 300.0)),
-        FlowNode("n5", "logic.choose", {"values": 2, "value_1": "${box.n2.value}", "value_2": ""},
-                 note="the picture, or none", box=(1220.0, 40.0)),
-        FlowNode("n6", "twitch.emotes", {"emotes": "${box.input.emotes}"}, box=(1520.0, 40.0)),
-        FlowNode("n10", "media.keep_locally", {"emoji_dict": "${box.n6.emoji_dict}", "folder": "twitch_emotes",
-                                               "max_mb": 100, "file_mb": 5, "days": 30}, box=(1820.0, 40.0)),
-        FlowNode("n11", "cache.value", {"key": "own", "value": "${box.n12.emotes}", "group": "bttv_emote_list",
-                                        "max_age": "360", "most": "10"}, box=(2120.0, 40.0)),
-        FlowNode("n12", "twitch.bttv_emote_list", {}, box=(2120.0, 300.0)),
-        FlowNode("n8", "twitch.bttv_emotes", {"message": "${box.input.message}", "emotes": "${box.n11.value}"},
-                 box=(2420.0, 40.0)),
-        FlowNode("n13", "media.keep_locally", {"emoji_dict": "${box.n8.emoji_dict}", "folder": "bttv_emotes",
-                                               "max_mb": 100, "file_mb": 5, "days": 30}, box=(2720.0, 40.0)),
-        # his 11-16: a dictionary of each, then the two together (Twitch's win: its own emote of the same word)
-        FlowNode("n9", "object.join", {"first": "${box.n13.emoji_dict}", "second": "${box.n10.emoji_dict}"},
-                 box=(2720.0, 300.0)),
-        FlowNode("n7", "logic.end", {"picture": "${box.n5}", "emoji_dict": "${box.n9}"}, box=(3020.0, 40.0)),
-    )
-    wires = (FlowWire(START, "out", "n1"), FlowWire("n1", "then", "n2"), FlowWire("n1", "else", "n5", "value_2"),
-             FlowWire("n2", "found", "n5", "value_1"), FlowWire("n2", "no_value", "n3"), FlowWire("n3", DONE, "n4"),
-             FlowWire("n4", DONE, "n2", "set"), FlowWire("n5", DONE, "n6"), FlowWire("n6", DONE, "n10"),
-             FlowWire("n10", DONE, "n11"), FlowWire("n11", "found", "n8"), FlowWire("n11", "no_value", "n12"),
-             FlowWire("n12", DONE, "n11", "set"), FlowWire("n12", "not_reached", "n8"), FlowWire("n8", DONE, "n13"),
-             FlowWire("n13", DONE, "n7"))
-    return Flow(name, "Twitch pfp and chat emotes", nodes, wires,
-                description="A Twitch viewer's profile picture and the emotes of their message, as a box for the "
-                            "Twitch flows that need them (Event: chat · Twitch). Gives picture (kept on this PC, "
-                            "remembered 10 minutes) and emoji_dict (its Twitch and BetterTTV emotes as an emoji "
-                            "dictionary: one of each, joined). A user id, emotes or message it doesn't get are left "
-                            "out. Made by the toolbox; change it like any flow.",
-                inputs=(FlowInput("user_id", ""), FlowInput("user_login", ""), FlowInput("emotes", ""),
-                        FlowInput("message", "")),
-                folder=FOLDER, as_box=True, start_box=(20.0, 40.0), input_box=(20.0, 300.0))
+HELPER_FLOWS = Path(__file__).parent / "helper_flows"
+# the flows the platform flows use as a box (his 11-16), one file each in helper_flows/; his 12-01 notes: "Twitch
+# betterttv chat emotes", "Twitch channel chat emotes", "Twitch pfp" ... "move the 3 flows into a separate folder
+# `twitch - default - media`, add them into the defaults". A box "flow:<key>" in one is that helper flow.
+HELPERS = ("twitch_pfp", "twitch_channel_chat_emotes", "twitch_bttv_chat_emotes", "twitch_pfp_and_chat_emotes")
 
 
-# the flows the platform flows use as a box: key → how it is made (his 11-16)
-HELPERS = {"twitch_pfp_and_chat_emotes": twitch_pfp_and_chat_emotes}
+def helper_flow(key: str, name: str) -> Flow:
+    """The helper flow as the toolbox ships it, named `name` (its helper boxes still "flow:<key>")."""
+    if key not in HELPERS:
+        raise KeyError(f"no helper flow {key!r}")
+    data = tomllib.loads((HELPER_FLOWS / f"{key}.toml").read_text(encoding="utf-8"))
+    return replace(FlowStore.parse(name, data), name=name)
 
 
 def list_name(event: str) -> str:
@@ -170,12 +152,14 @@ class EventFlows:
             self._listed(kind.name, platform)
 
     def _helper(self, key: str) -> str:
-        """The helper flow's name: made new in the place of the one there (its name and on/off stay)."""
-        made = HELPERS[key]
-        label = made("x").label
+        """The helper flow's name: made new in the place of the one there (its name and on/off stay), and the
+        helper flows it uses first."""
+        label = helper_flow(key, "x").label
         there = next((f for f in self._flows.all() if f.label.casefold() == label.casefold()), None)
         name = there.name if there else self._flows.free_name(label)
-        flow = made(name)
+        flow = helper_flow(key, name)
+        flow = replace(flow, nodes=tuple(replace(node, action=f"flow.{self._helper(node.action[len(HELPER):])}")
+                                         if node.action.startswith(HELPER) else node for node in flow.nodes))
         self._flows.save(replace(flow, enabled=there.enabled) if there else flow, name)
         return name
 
@@ -267,7 +251,8 @@ class EventFlows:
                                 else action, dict(fields), box=place) for box, action, fields, place in boxes)
         return Flow(name, label, (*asking, FlowNode(BOX, action_name(kind.name), params,
                                                     box=(max(n.box[0] for n in asking) + 300.0, 40.0))),
-                    tuple(FlowWire(*wire) for wire in wired), (FlowTrigger(trigger, {}, TRIGGER, (320.0, 40.0)),),
+                    tuple(FlowWire(*wire) for wire in wired),
+                    (FlowTrigger(trigger, dict(PLATFORM_MATCH.get(trigger, {})), TRIGGER, (320.0, 40.0)),),
                     description=f"Sends the event {kind.name!r} (Overlay → Events) on every {kind.name} from "
                                 f"{title}, with its {value}. {title} is in the variable {list_name(kind.name)}, so "
                                 f"\"Event: {kind.name}\" leaves it to this flow. Made by the toolbox; change it "

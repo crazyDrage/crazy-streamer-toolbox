@@ -18,7 +18,8 @@ SAME = {
 # what each of them always has (a platform that doesn't know a value gives the empty one)
 FIELDS: dict[str, dict[str, Any]] = {
     "chat": {"user": "", "user_login": "", "message": "", "command": "", "args": "", "role": "viewer",
-             "user_id": "", "message_id": "", "color": "", "emotes": []},
+             "user_id": "", "message_id": "", "color": "", "emotes": [], "channel": "", "channel_login": "",
+             "channel_id": "", "shared": False},
     "follow": {"user": "", "user_login": "", "user_id": "", "followed_at": "", "role": "viewer"},
     "sub": {"user": "", "user_login": "", "user_id": "", "tier": 1, "gift": False, "role": "viewer"},
     "resub": {"user": "", "user_login": "", "user_id": "", "tier": 1, "months": 0, "message": "", "role": "viewer"},

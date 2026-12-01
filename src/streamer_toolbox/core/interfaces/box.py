@@ -82,6 +82,9 @@ class Box(ABC):
     join: bool = False                                       # runs once every run wire into it arrived
     first_only: bool = False                                 # runs for the first run wire only (Wait for any)
     freeze: bool | None = False                              # None: it can't be frozen (it gives no answer)
+    keeps: bool = False                                      # its value is made once per run and kept
+    writes_back: str = ""                                    # run on a wire: its result into the keeping box
+                                                             # this field reads (Set in object → Create object)
 
     # what it does to its flow
     ends_flow: bool = False                                  # the flow's box in another flow goes on (End)

@@ -48,6 +48,7 @@ class TestWidgetHub(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((listener, event["service"], event["data"]["text"]), ("message", "youtube", "hi"))
         self.assertIsNone(se_event("follow", {"user": "Dragon", "platform": "twitch"}))  # twitch.follow covers it
         self.assertIsNone(se_event("redeem", {"user": "Kit", "platform": "twitch"}))
+        self.assertIsNone(se_event("twitch.chat", {"user": "Guest", "message": "hi", "shared": True}))  # shared chat
 
     def test_emotes_and_deleted_messages_in_streamelements_words(self) -> None:
         listener, event = se_event("twitch.chat", {"user": "Kit", "message": "hi Kappa <b>", "emotes": [

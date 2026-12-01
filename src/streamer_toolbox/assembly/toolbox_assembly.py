@@ -102,6 +102,7 @@ from streamer_toolbox.core.flows.flow_store import FlowStore
 from streamer_toolbox.core.flows.flow_trigger_router import FlowTriggerRouter
 from streamer_toolbox.core.flows.logic_actions import LogicActions
 from streamer_toolbox.core.flows.timer_clock import TimerClock
+from streamer_toolbox.core.system.toolbox_started import ToolboxStarted
 from streamer_toolbox.connections.twitch.ad_warning import AdWarning
 from streamer_toolbox.core.history.event_history import EventHistory
 from streamer_toolbox.core.history.history_actions import HistoryActions
@@ -136,8 +137,10 @@ from streamer_toolbox.core.upgrades.settings_upgrades import SettingsUpgrades
 from streamer_toolbox.core.upgrades.build_object_upgrade import BuildObjectUpgrade
 from streamer_toolbox.core.upgrades.emote_boxes_upgrade import EmoteBoxesUpgrade
 from streamer_toolbox.core.upgrades.role_icon_upgrade import RoleIconUpgrade
+from streamer_toolbox.core.upgrades.shared_chat_upgrade import SharedChatUpgrade
 from streamer_toolbox.core.upgrades.chat_emotes_upgrade import ChatEmotesUpgrade
 from streamer_toolbox.core.upgrades.emoji_dict_upgrade import EmojiDictUpgrade
+from streamer_toolbox.core.upgrades.keep_emotes_upgrade import KeepEmotesUpgrade
 from streamer_toolbox.core.upgrades.profile_picture_upgrade import ProfilePictureUpgrade
 from streamer_toolbox.core.upgrades.settings_version import SETTINGS_VERSION
 from streamer_toolbox.core.upgrades.youtube_accounts_upgrade import YouTubeAccountsUpgrade
@@ -449,7 +452,11 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
         ChatEmotesUpgrade(flows, lambda: event_types.remove_values("chat", ("emotes",))),
         BuildObjectUpgrade(flows), EmoteBoxesUpgrade(flows),
         RoleIconUpgrade(lambda: event_types.add_values("chat", (EventValue("role_icon"),)), flows,
-                        lambda: event_flows.update_platform_flows("chat"))],
+                        lambda: event_flows.update_platform_flows("chat")),
+        SharedChatUpgrade(lambda: event_types.add_values("chat", (EventValue("channel"),
+                                                                  EventValue("shared", "false", "yes_no"),
+                                                                  EventValue("channel_icon"))), flows),
+        KeepEmotesUpgrade(flows)],
         back_up=upgrade_backup)
     for line in upgrades.run() + conversion.leftovers():
         log.info("settings upgrade %s", line)
@@ -521,7 +528,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     # with a login set (Settings → Login) nothing starts before the password was typed (UnlockPage)
     watcher = ConnectionWatcher(connections.all, events)  # the trigger "Status change" (his 11-21)
     work = StartOnce([keep_alerts, watcher.start, connections.start_all, clock.start, ad_warning.start, start_payouts,
-                      power.start_all])
+                      power.start_all, ToolboxStarted(events).fire])  # the trigger "Toolbox started": last
 
     async def start_unless_locked() -> None:
         if secrets.vault.unlocked:
@@ -647,7 +654,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                                     ("Import", "/overlays?show=import", "file_download")]
     shell.sub_items["/tools"] = lambda: [(title, f"/tools?show={tool_slug(title)}", icon or "handyman")
                                          for _, title, icon, *_ in tools_page.shown()]
-    default_flows = DefaultFlows(flows, deck_store)
+    default_flows = DefaultFlows(flows, deck_store, widget_store)
     connections_page = ConnectionsPage(config, args.config, ui_registry, connections, test_view, default_flows,
                                        event_flows, programs)
     shell.sub_items["/connections"] = lambda: [("Toolbox", "/connections?show=toolbox", "lan")] + [

@@ -30,7 +30,7 @@ from streamer_toolbox.gui.components.keep_typed import keep_typed
 from streamer_toolbox.gui.components.account_picker import AccountPicker
 from streamer_toolbox.gui.components.role_picker import RolePicker
 from streamer_toolbox.core.flows.flow_gate import WHEN_BUSY
-from streamer_toolbox.core.flows.flow_trigger import ACCOUNTS, ALL, MAIN, FlowTrigger
+from streamer_toolbox.core.flows.flow_trigger import ACCOUNTS, ALL, MAIN, SHARED, FlowTrigger
 from streamer_toolbox.core.flows.flow_wire import INPUT, START
 from streamer_toolbox.core.testing.test_item import TRIGGER
 from streamer_toolbox.core.testing.test_view import TestView
@@ -49,7 +49,10 @@ from streamer_toolbox.gui.components.flow_editor.trigger_picker import TriggerPi
 
 VIEWS = {"list": "List", "boxes": "Boxes"}
 KEY = "key.pressed"  # its key is picked in a window (KeyDialog)
-KEPT_KEYS = (*ROLE_KEYS, ACCOUNTS)  # filters a trigger keeps when its own field changes
+KEPT_KEYS = (*ROLE_KEYS, ACCOUNTS, SHARED)  # filters a trigger keeps when its own field changes
+SHARED_CHAT = ("twitch.chat", "chat")  # chat triggers that may hear a collab's shared chat
+# a chat trigger's "Shared chat" choice → what its match saves under SHARED ("" = nothing saved: own chat only)
+SHARED_CHOICES = {"": "Own chat only", "*": "Own + shared chat", "true": "Shared chat only"}
 
 
 REDEEM = "twitch.redeem"  # its form has the refund checkbox
@@ -530,6 +533,20 @@ class FlowEditor:
         field = ui.input(value=text, on_change=changed).props(f'dense hint="{MODES[mode][1]}"') \
             .classes("flex-1 min-w-[10rem]")
         self._who_select(trigger_id, chat=True)
+        if self._draft.trigger(trigger_id).kind in SHARED_CHAT:
+            self._shared_select(trigger_id)
+
+    def _shared_select(self, trigger_id: str) -> None:
+        """Shared chat in a collab (his 12-01): the other channel's messages start it too, or only those. Saved as
+        the match's "shared" key; none = own chat only."""
+        def changed(e) -> None:
+            now = {k: v for k, v in self._draft.trigger(trigger_id).match.items() if k != SHARED}
+            self._set_trigger(trigger_id, match={**now, **({SHARED: e.value} if e.value else {})})
+
+        value = str(self._draft.trigger(trigger_id).match.get(SHARED, ""))
+        ui.select({**SHARED_CHOICES, **({value: value} if value not in SHARED_CHOICES else {})}, value=value,
+                  label="Shared chat", on_change=changed).props("dense").classes("w-48 shrink-0")             .tooltip("In a Twitch shared chat (a collab), messages written in the other channel come too. Their "
+                     "\"channel\" dot says where; \"shared\" is true for them")
 
     def _set_trigger(self, trigger_id: str, **changes) -> None:
         self._draft.set_trigger(trigger_id, **changes)

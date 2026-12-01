@@ -27,7 +27,8 @@ class TestRoleIconUpgrade(unittest.TestCase):
         self.path = folder / "event_types.json"
         events = EventTypeStore(self.path)
         chat = events.get("chat")  # as version 9 had it: no role_icon
-        events.save("chat", replace(chat, values=tuple(v for v in chat.values if v.name != "role_icon")))
+        events.save("chat", replace(chat, values=tuple(v for v in chat.values if v.name not in (
+            "role_icon", "channel", "shared", "channel_icon"))))  # version 9 had none of them
         self.events = EventTypeStore(self.path)
         actions = ActionRegistry()
         variables = VariableStore(folder / "variables")

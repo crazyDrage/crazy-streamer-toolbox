@@ -55,7 +55,7 @@ name in that file. The script keeps such rows as they are.
 |---|---|---|
 | **[live](live/)** | **0** | **16** |
 | [live/page](live/page.md) | 0 | 16 |
-| **[flows](flows/)** | **37** | **396** |
+| **[flows](flows/)** | **37** | **400** |
 | [flows/page](flows/page.md) | 0 | 9 |
 | [flows/triggers/any_platform](flows/triggers/any_platform.md) | 3 | 10 |
 | [flows/triggers/connection](flows/triggers/connection.md) | 1 | 1 |
@@ -73,7 +73,7 @@ name in that file. The script keeps such rows as they are.
 | [flows/triggers/tiltify](flows/triggers/tiltify.md) | 0 | 1 |
 | [flows/triggers/tits](flows/triggers/tits.md) | 3 | 3 |
 | [flows/triggers/toolbox](flows/triggers/toolbox.md) | 0 | 2 |
-| [flows/triggers/twitch](flows/triggers/twitch.md) | 3 | 15 |
+| [flows/triggers/twitch](flows/triggers/twitch.md) | 3 | 18 |
 | [flows/triggers/veadotube](flows/triggers/veadotube.md) | 0 | 2 |
 | [flows/triggers/vnyan](flows/triggers/vnyan.md) | 0 | 1 |
 | [flows/triggers/vtube_studio](flows/triggers/vtube_studio.md) | 4 | 6 |
@@ -139,7 +139,7 @@ name in that file. The script keeps such rows as they are.
 | [flows/boxes/tip/tips](flows/boxes/tip/tips.md) | 0 | 1 |
 | [flows/boxes/tits/general](flows/boxes/tits/general.md) | 0 | 5 |
 | [flows/boxes/twitch/channel_points](flows/boxes/twitch/channel_points.md) | 0 | 5 |
-| [flows/boxes/twitch/chat](flows/boxes/twitch/chat.md) | 0 | 8 |
+| [flows/boxes/twitch/chat](flows/boxes/twitch/chat.md) | 0 | 9 |
 | [flows/boxes/twitch/polls_and_predictions](flows/boxes/twitch/polls_and_predictions.md) | 0 | 4 |
 | [flows/boxes/twitch/stream](flows/boxes/twitch/stream.md) | 0 | 13 |
 | [flows/boxes/twitch/viewers](flows/boxes/twitch/viewers.md) | 0 | 6 |
@@ -211,4 +211,4 @@ name in that file. The script keeps such rows as they are.
 | [learn/page](learn/page.md) | 0 | 13 |
 | **[settings](settings/)** | **0** | **38** |
 | [settings/page](settings/page.md) | 0 | 38 |
-| **All** | **37** | **515** |
+| **All** | **37** | **519** |

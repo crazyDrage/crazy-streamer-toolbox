@@ -350,6 +350,8 @@ class FlowRunner:
         run.results.append({"box": node.id, "action": node.action, "result": result})
         self._remember(run, node, result)
         action = self._actions.get(node.action) if node.action in self._actions else None
+        if action and action.writes_back:
+            self._write_back(run, node.params.get(action.writes_back), result)
         given: dict[str, Any] = {}
         if action and action.gives_back:  # a Flow output box: given back under the name in that field
             given[str(await self._fill(node.params.get(action.gives_back, ""), run, {})).strip()] = result
@@ -489,6 +491,8 @@ class FlowRunner:
         if node.frozen is not None:  # frozen: what it saved, it doesn't run (his idea of 10-29)
             return node.frozen.value
         action = self._actions.get(node.action) if node.action in self._actions else None
+        if action and action.keeps and node_id in run.values:  # Create object: made once, then kept (his 12-01)
+            return run.values[node_id]
         starts = ["", *(action.starts_at(node.params) if action else ())]  # the run dots that start it
         if any(w.target == node_id and w.entry in starts for w in run.flow.wires):  # it runs in the flow: what it gave
             mine = _ROUND.get()
@@ -544,6 +548,22 @@ class FlowRunner:
         while not signals.take(NEXT) and not task.done():
             await signals.wait_for(0.25, NEXT)
         return task
+
+    def _write_back(self, run: FlowRun, field: Any, result: Any) -> None:
+        """Set in object run on a wire (his 12-01): its object read whole from a keeping box (Create object)
+        becomes the result, for the rest of this run. The kept dict is changed in place, so a round running
+        alongside sees it too."""
+        found = re.fullmatch(r"\$\{box\.([^.}]+)\}", str(field or "").strip())
+        target = run.flow.node(found.group(1)) if found else None
+        action = self._actions.get(target.action) if target and target.action in self._actions else None
+        if not action or not action.keeps:
+            return
+        kept = run.values.get(target.id)
+        if isinstance(kept, dict) and isinstance(result, dict):
+            kept.clear()
+            kept.update(result)
+        else:
+            self._remember(run, target, result)
 
     def _remember(self, run: FlowRun, node: FlowNode, result: Any) -> None:
         run.values[node.id] = result

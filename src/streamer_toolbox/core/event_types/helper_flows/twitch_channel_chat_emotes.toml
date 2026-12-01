@@ -1,0 +1,74 @@
+label = "Twitch channel chat emotes"
+folder = "Twitch - default - media"
+description = "The Twitch emotes of a chat message as an emoji dictionary, each picture kept on this PC (group twitch_emotes): Create object, then a For each that keeps each emote and sets it in. In: emotes (the chat's emotes). Gives emoji_dict; {} without emotes. Made by the toolbox; change it like any flow."
+start_box = [22, 40]
+input_box = [-32, 295]
+wires = [
+    {from = "start", port = "out", to = "n6"},
+    {from = "n6", port = "done", to = "n21"},
+    {from = "n14", port = "each", to = "n20"},
+    {from = "n14", port = "done", to = "n7"},
+    {from = "n15", port = "done", to = "n14", entry = "next"},
+    {from = "n18", port = "done", to = "n20", entry = "set"},
+    {from = "n20", port = "found", to = "n15"},
+    {from = "n20", port = "no_value", to = "n18"},
+    {from = "n21", port = "done", to = "n14"},
+]
+
+[[inputs]]
+name = "emotes"
+default = ""
+
+[[nodes]]
+id = "n6"
+action = "twitch.emotes"
+box = [348, 46]
+params = {emotes = "${box.input.emotes}"}
+
+[[nodes]]
+id = "n7"
+action = "logic.end"
+box = [1673, 98]
+params = {emoji_dict = "${box.n21}"}
+
+[[nodes]]
+id = "n14"
+action = "logic.for_each"
+box = [993, 26]
+params = {items = "${box.n17}"}
+
+[[nodes]]
+id = "n15"
+action = "object.set"
+box = [1355, 328]
+params = {object = "${box.n21}", value = "${box.n20.value}", key = "${box.n14.item}"}
+
+[[nodes]]
+id = "n17"
+action = "object.keys"
+box = [624, 145]
+params = {object = "${box.n6.emoji_dict}"}
+
+[[nodes]]
+id = "n18"
+action = "media.keep_locally"
+box = [951, 662]
+params = {folder = "twitch_emotes", max_mb = 100, file_mb = 5, days = 30, url = "${box.n19}"}
+
+[[nodes]]
+id = "n19"
+action = "object.get"
+box = [632, 515]
+params = {object = "${box.n6.emoji_dict}", key = "${box.n14.item}"}
+
+[[nodes]]
+id = "n20"
+action = "cache.value"
+box = [992, 312]
+params = {key = "${box.n14.item}", value = "${box.n18.address}", group = "twitch_emotes", max_age = 360.0, most = "10"}
+
+[[nodes]]
+id = "n21"
+action = "object.create"
+box = [623, 46]
+params = {}

@@ -90,17 +90,26 @@ class TestTwitchConnection(unittest.IsolatedAsyncioTestCase):
             await first.notify(REDEMPTION, EVENT)
             await first.notify(REDEMPTION, EVENT)  # same message id twice: only one event
             await until(lambda: self.seen)
-            await first.notify("channel.chat.message", {  # shared chat: from the other channel, left out
+            await first.notify("channel.chat.message", {  # shared chat: from the other channel, published too
                 "broadcaster_user_id": "42", "source_broadcaster_user_id": "77", "chatter_user_name": "Guest",
                 "message_id": "c0", "message": {"text": "lizard"}}, message_id="m-shared")
             await first.notify("channel.chat.message", {"chatter_user_name": "Kit", "chatter_user_login": "kit",
                                                         "message_id": "c1", "message": {"text": " !QA how are you? "}},
                                message_id="m-chat")
-            await until(lambda: len(self.seen) == 2)
+            await until(lambda: len(self.seen) == 3)
             self.assertEqual(self.seen.pop(), ("twitch.chat", {
                 "message": "!QA how are you?", "command": "!qa", "args": "how are you?", "user": "Kit",
                 "user_login": "kit", "message_id": "c1", "role": "viewer", "user_id": "", "color": "", "emotes": [],
+                "channel": "", "channel_login": "", "channel_id": "", "shared": False,
                 "platform": "twitch", "account": "crazydrage", "main_account": "crazydrage"}))
+            guest = self.seen.pop()[1]
+            self.assertEqual((guest["user"], guest["shared"]), ("Guest", True))
+            await first.notify("channel.shared_chat.begin", {  # his 12-01: the tab says the chat is shared
+                "broadcaster_user_id": "42", "session_id": "s1", "participants": [
+                    {"broadcaster_user_id": "77", "broadcaster_user_name": "Guest"}]}, message_id="m-shared-chat")
+            await until(lambda: len(self.seen) == 2)
+            self.assertEqual("twitch.shared_chat_start", self.seen.pop()[0])
+            self.assertIn(("Shared chat", "on, with Guest"), twitch.status.facts)
             await first.reconnect_to(second.url)
             await until(lambda: second.sessions == 1)
             await second.notify(REDEMPTION, {**EVENT, "user_name": "Kit"}, message_id="m2")
@@ -114,7 +123,7 @@ class TestTwitchConnection(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.seen[0][1]["user"], "VexFan")
         types = [s["type"] for s in self.twitch.subscriptions]
         self.assertEqual(types[:2], [REDEMPTION, "channel.chat.message"])
-        self.assertEqual(len(types), 16)  # 16 kinds; a reconnect keeps them (no new ones)
+        self.assertEqual(len(types), 19)  # 19 kinds; a reconnect keeps them (no new ones)
         self.assertEqual(self.twitch.subscriptions[1]["condition"], {"broadcaster_user_id": "42", "user_id": "42"})
 
     async def test_expired_token_is_renewed_and_saved(self) -> None:

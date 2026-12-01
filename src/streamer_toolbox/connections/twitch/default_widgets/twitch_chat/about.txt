@@ -1,0 +1,1 @@
+Twitch chat: each message with the chatter's picture, role icon, name and emotes. In a shared chat (a collab) a message also shows the picture of the channel it was written in, next to the chatter's.

@@ -13,6 +13,9 @@
 | Raid | `twitch.raid` | 2026-10-09 | - | yes | yes | 2026-10-10 |  |
 | Redeem | `twitch.redeem` | 2026-10-09 | yes | yes | yes | 2026-10-10 |  |
 | Resub | `twitch.resub` | 2026-10-09 | - | yes | yes | 2026-10-10 |  |
+| Shared chat changed | `twitch.shared_chat_change` | - | - | - | - | - |  |
+| Shared chat ended | `twitch.shared_chat_end` | - | - | - | - | - |  |
+| Shared chat started | `twitch.shared_chat_start` | - | - | - | - | - |  |
 | Stream offline | `twitch.offline` | 2026-10-09 | - | yes | yes | 2026-10-10 |  |
 | Stream online | `twitch.online` | 2026-10-09 | - | yes | yes | 2026-10-10 |  |
 | Sub | `twitch.sub` | 2026-10-09 | - | yes | yes | 2026-10-10 |  |

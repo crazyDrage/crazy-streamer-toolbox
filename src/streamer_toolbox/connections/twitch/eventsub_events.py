@@ -15,6 +15,10 @@ SUSPICIOUS_MESSAGE = "channel.suspicious_user.message"  # someone Twitch or a mo
 # why Twitch flags a chatter, the heaviest first: `reason` is the first of these that the message names
 SUSPICIOUS_REASONS = ("ban_evader", "banned_in_shared_channel", "manually_added")
 _SUSPICIOUS_STATUS = {"active_monitoring": "monitored", "restricted": "restricted"}
+# a shared chat (a collab, his 12-01): the channel joined or started one, the channels in it changed, it left
+SHARED_CHAT = {"channel.shared_chat.begin": "twitch.shared_chat_start",
+               "channel.shared_chat.update": "twitch.shared_chat_change",
+               "channel.shared_chat.end": "twitch.shared_chat_end"}
 POWER_UPS = ("message_effect", "celebration", "gigantify_an_emote")
 _BADGE_ROLES = {"broadcaster": "broadcaster", "moderator": "mod", "lead_moderator": "mod", "vip": "vip",
                 "subscriber": "sub", "founder": "sub"}
@@ -32,7 +36,8 @@ def subscriptions(user_id: str) -> list[tuple[str, str, dict[str, str]]]:
             ("channel.subscription.message", "1", me), ("channel.cheer", "1", me),
             ("channel.raid", "1", {"to_broadcaster_user_id": user_id}),
             ("stream.online", "1", me), ("stream.offline", "1", me), ("channel.ad_break.begin", "1", me),
-            (BITS_USED, "1", me), (SUSPICIOUS_MESSAGE, "1", {**me, "moderator_user_id": user_id})]
+            (BITS_USED, "1", me), (SUSPICIOUS_MESSAGE, "1", {**me, "moderator_user_id": user_id}),
+            *((kind, "1", me) for kind in SHARED_CHAT)]
 
 
 def to_event(kind: str, e: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
@@ -46,18 +51,25 @@ def to_event(kind: str, e: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
             "reward": reward.get("title", ""), "reward_id": reward.get("id", ""), "cost": reward.get("cost", 0),
             **user, "input": e.get("user_input", ""), "redemption_id": e.get("id", "")}
     if kind == CHAT_MESSAGE:
+        # shared chat in a collab (his 12-01): the other channels' messages come too, with where they were
+        # written. A trigger leaves them out unless it says so (FlowTrigger: the "shared" key)
         source = e.get("source_broadcaster_user_id")
-        if source and source != e.get("broadcaster_user_id"):  # shared chat in a collab: like SAMMI's "only own
-            return None                                         # chat", the other channel's messages don't count
+        shared = bool(source) and source != e.get("broadcaster_user_id")
+        badges = (e.get("source_badges") if shared else None) or e.get("badges") or []  # their role over there
         written = (e.get("message") or {}).get("text", "")
         text = written.strip()
         command, args = chat_command(text)
         return "twitch.chat", {
             "message": text, "command": command, "args": args,
             "user": e.get("chatter_user_name", ""), "user_login": e.get("chatter_user_login", ""),
-            "message_id": e.get("message_id", ""), "role": role(e.get("badges") or []),
+            "message_id": e.get("message_id", ""), "role": role(badges),
             "user_id": e.get("chatter_user_id", ""), "color": e.get("color", ""),
-            "emotes": emotes(e.get("message") or {}, len(written) - len(written.lstrip()))}
+            "emotes": emotes(e.get("message") or {}, len(written) - len(written.lstrip())),
+            "channel": (e.get("source_broadcaster_user_name") if shared else e.get("broadcaster_user_name")) or "",
+            "channel_login": (e.get("source_broadcaster_user_login") if shared
+                              else e.get("broadcaster_user_login")) or "",
+            "channel_id": (source if shared else e.get("broadcaster_user_id")) or "",
+            "shared": shared}
     if kind == CHAT_DELETED:
         return "twitch.chat_deleted", {"user": e.get("target_user_name", ""),
                                        "user_login": e.get("target_user_login", ""),
@@ -93,6 +105,8 @@ def to_event(kind: str, e: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return "twitch.offline", {}
     if kind == "channel.ad_break.begin":
         return "twitch.ad_break", {"seconds": e.get("duration_seconds", 0), "automatic": bool(e.get("is_automatic"))}
+    if kind in SHARED_CHAT:
+        return SHARED_CHAT[kind], shared_chat(e, kind != "channel.shared_chat.end")
     if kind == BITS_USED:
         if e.get("type") != "power_up":  # a cheer comes as channel.cheer too: Cheer (bits) has it
             return None
@@ -109,6 +123,20 @@ def to_event(kind: str, e: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
             "reasons": reasons, "ban_evader": e.get("ban_evasion_evaluation") or "unknown",
             "status": _SUSPICIOUS_STATUS.get(e.get("low_trust_status") or "", "none")}
     return None
+
+
+def shared_chat(e: dict[str, Any], active: bool) -> dict[str, Any]:
+    """A shared chat event as the box Shared chat gives it (SharedChatLookup): the other channels in it (not this
+    one), the host; at the end none and active false."""
+    me = e.get("broadcaster_user_id")
+    others = [p for p in e.get("participants") or [] if isinstance(p, dict) and p.get("broadcaster_user_id") != me]
+    return {"active": active,
+            "channels": [str(p.get("broadcaster_user_name") or p.get("broadcaster_user_login") or "") for p in others]
+            if active else [],
+            "channel_logins": [str(p.get("broadcaster_user_login") or "") for p in others] if active else [],
+            "host": str(e.get("host_broadcaster_user_name") or "") if active else "",
+            "host_login": str(e.get("host_broadcaster_user_login") or "") if active else "",
+            "session_id": str(e.get("session_id") or "")}
 
 
 def emotes(message: dict[str, Any], cut: int = 0) -> list[dict[str, Any]]:

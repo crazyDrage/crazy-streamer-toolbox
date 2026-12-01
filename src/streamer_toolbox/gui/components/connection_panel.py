@@ -171,7 +171,8 @@ class ConnectionPanel:
 
         async def add() -> None:  # always the window: one there already can be updated (his 11-14)
             if await DefaultFlowsDialog(self._default_flows, file, self._event_flows,
-                                        self._connection.event_types()).ask_and_add():
+                                        self._connection.event_types(),
+                                        self._connection.default_widgets()).ask_and_add():
                 link.set_visibility(True)
 
         with ui.row().classes("items-center gap-3"):

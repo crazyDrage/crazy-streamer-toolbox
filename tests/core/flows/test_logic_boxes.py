@@ -83,6 +83,10 @@ class TestLogicBoxes(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await get("pos", "inner.y"), 2)
             with self.assertRaises(KeyError):
                 await get("nothing")
+            # his 12-01: a Default for a variable that isn't there (yet)
+            self.assertIs(await get("nothing", default=False), False)
+            self.assertEqual(await get("pos", "z", default=0), 0)
+            self.assertEqual(await get("pos", "x", default=9), 0.5)  # there: its value
             with self.assertRaises(KeyError):
                 await get("pos", "z")
 
