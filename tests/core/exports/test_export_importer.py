@@ -59,6 +59,16 @@ class TestExportImporter(unittest.TestCase):
         self.assertIsNotNone(self.theirs.events.get("cheer"))
         self.assertEqual("flow.event_cheer", self.theirs.deck.load().page("Main").buttons[0].action)
 
+    def test_a_variables_group_comes_along(self) -> None:
+        """His 12-07: variable groups everywhere a variable goes; an export carries the group."""
+        self.mine.variables.set("state_kit", {"x": 1})
+        self.mine.variables.groups.put("state_kit", "model states")
+        parts = self.mine.finder.connected([("variable", "state_kit")])
+        export = ToolboxExport.from_bytes(self.mine.finder.export("States", parts).to_bytes())
+        self.theirs.importer.run(export)
+        self.assertEqual(({"x": 1}, "model states"), (self.theirs.variables.get("state_kit"),
+                                                      self.theirs.variables.groups.of("state_kit")))
+
     def test_the_same_toolbox_again_has_nothing_to_do(self) -> None:
         rows = self.mine.importer.rows(self._export())
         self.assertEqual({SAME}, {row.state for row in rows})

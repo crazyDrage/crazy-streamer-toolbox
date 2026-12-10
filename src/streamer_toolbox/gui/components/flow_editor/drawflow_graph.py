@@ -2,12 +2,14 @@ from collections.abc import Callable
 from html import escape
 from typing import Any
 
-from streamer_toolbox.core.flows.box_wire import box_ref, box_source, is_wire_in
+from streamer_toolbox.core.flows.box_wire import SETTINGS, box_ref, box_source, is_wire_in
 from streamer_toolbox.core.flows.flow_wire import INPUT, START, FlowWire
 from streamer_toolbox.gui.components.flow_editor.flow_draft import FlowDraft
 from streamer_toolbox.gui.components.flow_editor.node_draft import NodeDraft
 from streamer_toolbox.gui.components.not_tested_mark import NOT_TESTED
 
+ROW = 24  # px: one row of a box, and one dot with its margins
+SETTINGS_GAP = 12  # px between a box's last row and its `settings` dot (his 12-08: "with a bit of distance")
 START_ID = 1
 # auto placement: columns leave room for the dot names outside the boxes; a column stacks by each box's height
 LEFT, TOP, COLUMN, GAP = 20, 20, 330, 40
@@ -74,10 +76,21 @@ class DrawflowGraph:
             f"{k} = {v}" for k, v in node.params.items() if v not in ("", None) and not is_wire_in(v)))
 
     def _dot_rows(self, node: NodeDraft) -> int:
-        """How many dots the taller side of the box has (it grows with them)."""
+        """How many dots the taller side of the box has (it grows with them); the `settings` dot has a row of its
+        own below them all."""
+        data_out = self._data_outputs_of(node)
+        settings = bool(data_out) and data_out[-1][0] == SETTINGS
         inputs = 1 + len(self._entries_of(node)) + len(self._data_inputs_of(node))
-        outputs = len(self._ports_of(node.action, node.params)) + len(self._data_outputs_of(node))
-        return max(inputs, outputs)
+        outputs = len(self._ports_of(node.action, node.params)) + len(data_out) - settings
+        return max(inputs, outputs) + settings
+
+    def _settings_push(self, node: NodeDraft, ports: int, data_out: list[tuple[str, str]]) -> int:
+        """How far (px) the `settings` dot moves down from where it would sit, to its own row at the bottom of
+        the box after a small gap; 0 when the box has none."""
+        if not data_out or data_out[-1][0] != SETTINGS:
+            return 0
+        rows = self._dot_rows(node) - 1  # its own row: the dots' rows run from 0 (the title's)
+        return (rows - (ports + len(data_out) - 1)) * ROW + SETTINGS_GAP
 
     @staticmethod
     def node_id(index: int) -> int:
@@ -115,7 +128,8 @@ class DrawflowGraph:
                                               labels_out=[label for _, label in data_out], tag=self._tag(node),
                                               port_labels=[_port_label(node, port) for port in ports],
                                               lines_in=self._lines_of(node),
-                                              order_in=self._order_in(node, entries, data_in))
+                                              order_in=self._order_in(node, entries, data_in),
+                                              settings_push=self._settings_push(node, len(ports), data_out))
         for wire in draft.wires:
             source, target = numbers.get(wire.source), numbers.get(wire.target)
             ports = self._ports(draft, wire.source)
@@ -172,13 +186,15 @@ class DrawflowGraph:
         if order:  # the rows in the order the dots are shown (input_1 is the title's row)
             left = [left[number - 2] for number in order[1:]]
         right = names[1:] if names else [("", "")] * (len(ports) - 1)
-        right += [(label, "") for _, label in self._data_outputs_of(node)]
+        data_out = self._data_outputs_of(node)
+        settings = bool(data_out) and data_out[-1][0] == SETTINGS
+        right += [(label, "") for _, label in data_out[:len(data_out) - settings]]
         # a box with extra run dots (Loop: stop, switch) names its own one too: start (his round 55)
         started = any(entry not in lines for entry in self._entries_of(node))
         title = self._title_of(node.action) + ("" if node.enabled else " (off)") + (" ❄" if node.frozen else "")
         return _html(title, names[0] if names else None,
                      left, right, self._summary_of(node), node.note, extra, "start" if started else "", node.id,
-                     self._untested_of(node))
+                     self._untested_of(node), settings)
 
     def _order_in(self, node: NodeDraft, entries: list[str], data_in: list[str]) -> list[int]:
         """A box with lines: its input numbers in the order they are shown, each line's run dot followed by its
@@ -353,11 +369,12 @@ def _flask() -> str:
 
 def _html(title: str, head: tuple[str, str] | None = None, left: list[tuple[str, str, str]] | None = None,
           right: list[tuple[str, str]] | None = None, detail: str = "", note: str = "", extra: str = "",
-          run_dot: str = "", box_id: str = "", untested: bool = False) -> str:
+          run_dot: str = "", box_id: str = "", untested: bool = False, settings: bool = False) -> str:
     """A box's inside: the title's row, then one row per dot. left: (name, css, value) per dot on the left after
     the run dot, which is named `run_dot` in the title's row if given; right: (name, css) per dot on the right
     after the first one, whose name is `head`. box_id shows in front of the title (his round 83: errors and
-    ${box.n3.url} name boxes by it); untested: the flask after it (his 11-25)."""
+    ${box.n3.url} name boxes by it); untested: the flask after it (his 11-25); settings: the `settings` dot's
+    row at the bottom, after a gap (its dot is moved there by flow_boxes.js, data.settings_push)."""
     left, right = left or [], right or []
     named = f'<span class="tb-run-dot tb-entry-{escape(run_dot)}">{escape(run_dot)}</span>' if run_dot else ""
     if box_id:
@@ -371,6 +388,9 @@ def _html(title: str, head: tuple[str, str] | None = None, left: list[tuple[str,
         parts.append(f'<div class="tb-row">'
                      f'<span class="tb-in {css}" title="{escape(name + (" = " + value if value else ""))}">{shown}'
                      f'</span>{_out(right[index] if index < len(right) else None)}</div>')
+    if settings:
+        parts.append(f'<div class="tb-settings-gap" style="height: {SETTINGS_GAP}px"></div>'
+                     f'<div class="tb-row"><span class="tb-in"></span>{_out(("settings", "tb-settings-out"))}</div>')
     for text, css in ((detail, "tb-detail"), (extra, "tb-save"), (note, "tb-note")):
         if text:
             parts.append(f'<div class="{css}">{escape(text)}</div>')

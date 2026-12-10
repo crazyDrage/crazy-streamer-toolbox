@@ -99,7 +99,8 @@ class TestTwitchConnection(unittest.IsolatedAsyncioTestCase):
             await until(lambda: len(self.seen) == 3)
             self.assertEqual(self.seen.pop(), ("twitch.chat", {
                 "message": "!QA how are you?", "command": "!qa", "args": "how are you?", "user": "Kit",
-                "user_login": "kit", "message_id": "c1", "role": "viewer", "user_id": "", "color": "", "emotes": [],
+                "user_login": "kit", "message_id": "c1", "role": "viewer", "badges": [], "source_badges": [],
+            "user_id": "", "color": "", "emotes": [],
                 "channel": "", "channel_login": "", "channel_id": "", "shared": False,
                 "platform": "twitch", "account": "crazydrage", "main_account": "crazydrage"}))
             guest = self.seen.pop()[1]

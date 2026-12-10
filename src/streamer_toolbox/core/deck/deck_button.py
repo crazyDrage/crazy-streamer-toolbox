@@ -24,7 +24,10 @@ class DeckButton:
     (DeckStates), the button shows its on look: on_label / on_color / on_icon / on_text_color, each empty = the
     normal one. confirm: a press asks first (end stream, raid). again: a press while it is busy (AGAIN, his
     11-25; DeckPresses keeps track). no_ask (his 11-28, "don't ask" per field): the fields that go along
-    empty when left empty, instead of the press asking for them (a field without a default)."""
+    empty when left empty, instead of the press asking for them (a field without a default).
+
+    id (his 12-09, like SAMMI's button ID): the button's own name, one per deck (Deck.give_ids). A press gives it
+    to its flow's Manual Start box (`id`), and Set / Get button value find the button by it."""
 
     label: str
     action: str
@@ -47,6 +50,7 @@ class DeckButton:
     again: str = "alongside"
     again_seconds: float = AGAIN_SECONDS
     no_ask: list[str] = field(default_factory=list)
+    id: str = ""
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "DeckButton":
@@ -59,7 +63,7 @@ class DeckButton:
                    str(data.get("on_text_color") or ""),
                    str(data.get("again")) if data.get("again") in AGAIN else "alongside",
                    max(0.0, float(data.get("again_seconds", AGAIN_SECONDS))),
-                   [str(n) for n in data.get("no_ask") or []])
+                   [str(n) for n in data.get("no_ask") or []], str(data.get("id") or "").strip())
 
     def to_dict(self) -> dict[str, Any]:
         return {"label": self.label, "action": self.action, "params": self.params, "color": self.color,
@@ -67,4 +71,4 @@ class DeckButton:
                 "text_color": self.text_color, "image": self.image, "fill": self.fill, "confirm": self.confirm,
                 "state": self.state, "on_label": self.on_label, "on_color": self.on_color, "on_icon": self.on_icon,
                 "on_text_color": self.on_text_color, "again": self.again, "again_seconds": self.again_seconds,
-                "no_ask": self.no_ask}
+                "no_ask": self.no_ask, "id": self.id}

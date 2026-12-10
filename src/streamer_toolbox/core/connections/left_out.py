@@ -10,7 +10,7 @@ from collections.abc import Collection
 LEFT_OUT: frozenset[str] = frozenset()
 
 # an event's first word → who publishes it, where that isn't a connection of the same name
-OWNERS = {"heartrate": ("pulsoid", "hyperate"), "key": ("keyboard",)}
+OWNERS = {"heartrate": ("pulsoid", "hyperate", "bluetooth_heart_rate"), "key": ("keyboard",)}
 
 
 def owners(kind: str) -> tuple[str, ...]:

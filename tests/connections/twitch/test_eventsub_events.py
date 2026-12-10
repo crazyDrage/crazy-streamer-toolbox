@@ -28,6 +28,19 @@ class TestEventSubEvents(unittest.TestCase):
         self.assertEqual(role([]), "viewer")
         self.assertEqual(role([{"set_id": "broadcaster"}, {"set_id": "vip"}]), "broadcaster")
 
+    def test_badges_as_twitch_sent_them(self) -> None:
+        """His 12-07: "We need to save the list ... as raw as possible for the trigger boxes"."""
+        badges = [{"set_id": "moderator", "id": "1", "info": ""}, {"set_id": "vip", "id": "1", "info": ""},
+                  {"set_id": "subscriber", "id": "3012", "info": "14"}]
+        chat = to_event("channel.chat.message", {"message": {"text": "hi"}, "badges": badges,
+                                                 "source_badges": None})[1]
+        self.assertEqual((chat["badges"], chat["source_badges"], chat["role"]), (badges, [], "mod"))
+        guest = [{"set_id": "broadcaster", "id": "1", "info": ""}]
+        shared = to_event("channel.chat.message", {"broadcaster_user_id": "42", "source_broadcaster_user_id": "77",
+                                                   "badges": [], "source_badges": guest})[1]
+        self.assertEqual((shared["badges"], shared["source_badges"]), ([], guest))
+        self.assertEqual(to_event("channel.chat.message", {"message": {"text": "hi"}})[1]["badges"], [])
+
     def test_emotes_in_a_chat_message_and_where_they_sit(self) -> None:
         chat = to_event("channel.chat.message", {"message": {"text": " hi Kappa <3 Kappa", "fragments": [
             {"type": "text", "text": " hi "},

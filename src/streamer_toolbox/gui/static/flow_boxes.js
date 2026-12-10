@@ -72,12 +72,19 @@ window.tbFlowInit = function (elementId, data, shortWires, picked, groups) {
 // is inside the area (dragged in = in it). Dragging the title moves the group and its boxes, the corner makes it
 // bigger, the arrow folds it: then it is one small box, its boxes are moved out of sight onto it (a CSS
 // transform: their saved spots stay) so their outside wires end at its edges; the wires among them are hidden.
-// Python reads window.tbFlowGroups back with the graph ({id, label, color, x, y, w, h, folded}).
+// Python reads window.tbFlowGroups back with the graph ({id, label, color, x, y, w, h, folded, members}).
+// Folded, a group keeps the boxes it had when it was folded (members: node ids, his 12-02: moved over other
+// boxes it took them in by its invisible open area and hid them). Open: members null, the area decides.
 const TB_FOLDED_W = 240, TB_FOLDED_H = 70;
 window.tbFlowGroups = [];
 
 function tbFlowGroupMembers(editor, g) {
   const boxes = editor.drawflow.drawflow.Home.data;
+  if (g.folded && Array.isArray(g.members)) {
+    const kept = new Set(g.members);
+    return Object.values(boxes).filter((box) => kept.has(box.data && box.data.node)
+      && document.getElementById("node-" + box.id)).map((box) => Number(box.id));
+  }
   return Object.values(boxes).filter((box) => {
     const div = document.getElementById("node-" + box.id);
     if (!div) return false;
@@ -96,6 +103,8 @@ function tbFlowGroupsDraw(editor) {
   pre.querySelectorAll(".connection.tb-inner").forEach((wire) => wire.classList.remove("tb-inner"));
   const boxes = editor.drawflow.drawflow.Home.data;
   window.tbFlowGroups.forEach((g) => {
+    if (!g.folded) g.members = null;
+    else if (!Array.isArray(g.members)) g.members = tbFlowGroupMembers(editor, g).map((id) => boxes[id].data.node);
     const div = document.createElement("div");
     div.className = `tb-group tb-group-${g.color}` + (g.folded ? " tb-group-folded" : "");
     div.dataset.group = g.id;
@@ -401,7 +410,11 @@ function tbFlowPaint(el, editor) {
       } else {
         dot.classList.add("tb-data");
       }
+      // the `settings` dot (always the last): on its own row at the bottom, after a gap (Python's rows match)
+      const last = index === ports.length + (data.data_out || []).length - 1;
+      dot.style.marginTop = last && data.settings_push ? (3 + data.settings_push) + "px" : "";
     });
+    if (data.settings_push) editor.updateConnectionNodes(node.id);
     const order = data.order_in || [];  // a box with lines: each line's run dot above its value (Python's rows match)
     node.querySelectorAll(".input").forEach((dot) => {
       const input = number([...dot.classList].find((c) => c.startsWith("input_")));

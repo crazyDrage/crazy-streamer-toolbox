@@ -5,10 +5,15 @@ from streamer_toolbox.core.interfaces.box import Box
 
 
 class InsertIntoList(Box):
+    """The list with a value put in. Without a wire into it, it works out its value whenever a field needs it; run
+    on a wire with a Create list in its List (his 12-07, like Set in object with Create object), the new list goes
+    back into that Create list (writes_back)."""
+
     name = "insert"
-    data_only = True  # no run wire: only works out a value from its inputs (his rule, round 62 A / notes 10-29)
+    writes_back = "items"
     label = "Insert into list"
-    help = "The list with a value put in at a position (1 = first, empty = at the end)"
+    help = "The list with a value put in at a position (1 = first, empty = at the end). Run on a wire with a " \
+           "Create list in List: that Create list gets the new list"
     group = "New list"
     flow_only = True
     typed = ("value",)

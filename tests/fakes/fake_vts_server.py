@@ -16,6 +16,7 @@ class FakeVtsServer:
                       "modelPosition": {"positionX": 0.1, "positionY": -0.5, "rotation": 0.0, "size": -50.0}}
         self.subscribed: set[str] = set()
         self.load_seconds = 0.0  # how long a ModelLoadRequest takes (0 = at once)
+        self.cooldown_refusals = 0  # how many model loads to refuse first as too soon (VTS: one every 2 s)
         self._clients: list[Any] = []
         self._server: Any = None
 
@@ -96,6 +97,9 @@ class FakeVtsServer:
         if kind == "AvailableModelsRequest":
             return "AvailableModelsResponse", {"availableModels": [{"modelName": "Dragon", "modelID": "d1"},
                                                                    {"modelName": "Human", "modelID": "h1"}]}
+        if kind == "ModelLoadRequest" and self.cooldown_refusals:
+            self.cooldown_refusals -= 1
+            return "APIError", {"errorID": 153, "message": "The model load cooldown is still active."}
         if kind == "ModelLoadRequest":
             names = {"d1": "Dragon", "h1": "Human"}
             loaded = {**self.model, "modelLoaded": True, "modelName": names[data["modelID"]],

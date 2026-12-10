@@ -28,7 +28,8 @@ class DeckButtonDialog:
     page name), DELETE, or None (cancelled)."""
 
     def __init__(self, button: DeckButton | None, page: str, pages: list[str], actions: ActionRegistry,
-                 flows: FlowLibrary, images: DeckImages, picker: Callable[[], ActionPicker]) -> None:
+                 flows: FlowLibrary, images: DeckImages, picker: Callable[[], ActionPicker],
+                 taken: frozenset[str] = frozenset()) -> None:
         self._button = replace(button, params=dict(button.params)) if button else DeckButton("", "")
         self._new = button is None
         self._page = page
@@ -37,6 +38,7 @@ class DeckButtonDialog:
         self._flows = flows
         self._images = images
         self._picker = picker
+        self._taken = taken  # the other buttons' IDs
 
     async def open(self) -> tuple[DeckButton, str] | str | None:
         button = self._button
@@ -46,6 +48,10 @@ class DeckButtonDialog:
             self._label = ui.input("Label", value=button.label,
                              on_change=lambda e: setattr(button, "label", e.value)) \
                 .props("outlined dense").classes("w-full")
+            ui.input("Button ID", value=button.id, on_change=lambda e: setattr(button, "id", (e.value or "").strip())) \
+                .props("outlined dense").classes("w-full") \
+                .tooltip("Its flow's Start · Manual gives it as `id`; Set / Get button value find the button by "
+                         "it. Empty: one is made when saved")
             self._fields()
             ui.switch("Ask before it runs (big buttons: end stream, raid)", value=button.confirm,
                       on_change=lambda e: setattr(button, "confirm", e.value))
@@ -307,6 +313,9 @@ class DeckButtonDialog:
             return
         if self._button.action == GO_TO_PAGE and not self._button.params.get("page"):
             ui.notify("Pick the page it shows", type="warning")
+            return
+        if self._button.id in self._taken:
+            ui.notify(f"Another button has the ID {self._button.id}: pick another one", type="warning")
             return
         if not self._button.label.strip():
             self._button.label = self._title(self._button.action) or self._button.action

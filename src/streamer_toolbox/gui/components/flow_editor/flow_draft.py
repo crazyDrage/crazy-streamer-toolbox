@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -137,6 +138,7 @@ class FlowDraft:
             node = self.node(new_ids[original.id])
             node.params = {k: _copied(v, new_ids, same_flow) for k, v in original.params.items()}
             node.enabled, node.note, node.save_as = original.enabled, original.note, original.save_as
+            node.save_group, node.gives_settings = original.save_group, original.gives_settings
             node.outputs = dict(original.outputs)
             if original.box is not None:
                 x, y = original.box
@@ -216,6 +218,16 @@ class FlowDraft:
                 if source and source[0] == node_id and (source[1] == old or source[1].startswith(old + ".")):
                     node.params[key] = box_ref(node_id, new + source[1][len(old):]) if new else WIRE_IN
 
+    def rename_input(self, old: str, new: str) -> None:
+        """An input renamed (his 12-08: "renamed a value in the input box, doing that made all connections lose the
+        wire"): every use follows, wires from the Input box (${box.input.old}) and typed ${input.old}, also
+        inside a longer text."""
+        if not old or not new or old == new:
+            return
+        pattern = re.compile(r"\$\{(box\.input|input)\." + re.escape(old) + r"(?=[.}])")
+        for node in self.nodes:
+            node.params = _renamed(node.params, pattern, new)
+
     def freeze(self, node_id: str, value: Any, at: str) -> None:
         """Freezes a box with what it gave (his idea of 10-29): its run wires are kept on it, hidden, and the boxes
         before it lead to the ones after it; Run again on a frozen box only keeps the new value."""
@@ -281,4 +293,15 @@ def _copied(value: Any, new_ids: dict[str, str], same_flow: bool) -> Any:
     if isinstance(value, str):
         return BOX_REF.sub(lambda m: m.group(0).replace(f"box.{m.group(1)}", f"box.{new_ids[m.group(1)]}", 1)
                            if m.group(1) in new_ids else m.group(0), value)
+    return value
+
+
+def _renamed(value: Any, pattern: re.Pattern[str], new: str) -> Any:
+    """value with every ${input.old} / ${box.input.old} in it pointing at new (in lists and objects too)."""
+    if isinstance(value, str):
+        return pattern.sub(lambda m: "${" + m.group(1) + "." + new, value)
+    if isinstance(value, dict):
+        return {k: _renamed(v, pattern, new) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_renamed(v, pattern, new) for v in value]
     return value

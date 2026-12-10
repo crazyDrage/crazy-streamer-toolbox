@@ -75,6 +75,10 @@ So the toolbox is portable: move or copy the whole folder to another place or PC
 backup is a copy of the `config` folder. To send the toolbox to someone, send the archive you got, not your
 own folder (yours holds your logins).
 
+**Settings → General → Backup → Back up settings now** makes such a copy as one zip in
+`config\backups\manual` (the starter's daily clean-up leaves those alone). Make one before you move things
+around. To go back: close the toolbox and unpack the zip over the `config` folder. The zip holds your logins too.
+
 The address is `http://127.0.0.1:8850`. Another port: `Start streamer-toolbox.bat --port 8851`.
 
 ## The pages
@@ -221,6 +225,43 @@ saved values. **Run again** asks again and keeps the new answer; **Unfreeze** ma
 wires again. Good for something you look up once: your model's position, a scene's size, a list of items.
 Deleting the box deletes its saved values. Boxes that give no answer (Move model, Play sound) or steer the flow
 (If, Loop) can't be frozen.
+
+**Give its settings** (a box's panel → Result): the box gets one more orange dot at its bottom, `settings`: every
+field as the box ran with it (filled in, also the ones left empty, with their default), as one object. Save it
+with Set variable or "Save it in a variable", split it with **Object values**, and wire the parts into the next
+box. Example: VTube Studio can't tell what tint the model has, so save Tint model's settings and give them to
+another Tint model later. Switching it off also takes away the wires from that dot.
+
+**Renaming an input** (the Input box's panel): every field that uses it follows the new name, its wires too.
+Another flow that runs this flow as a box still has a field with the old name: fix that one by hand.
+
+**Last result, Debug and Test box**: a box's panel shows what it gave the last time it ran, and **Debug** (under
+the canvas) shows that on every box. That is the last time *that* box ran: a run that stopped early leaves the
+boxes after it with what they gave in an older run. **Clear debug** (next to Debug) forgets them, so the next run
+shows only its own. **Test box** runs one box on its own; a trigger's values (e.g. the words after a chat
+command) are then what it gave last time, so run the trigger once first. Clear debug keeps those.
+
+#### Variables and groups
+
+A variable is kept in a file, also over a restart (the **Variables** page shows them). Many variables, e.g. one
+per viewer a flow makes, can go into a **group**: the Variables page folds each group, and **Delete variables in
+group** / **Get variables in group** work on a whole group at once.
+
+Every box with a variable's name has **Group** first, then **Name**: Name lists only the variables of that
+Group. Pick the Group first. **No group** means the variables that are in none.
+
+- **Boxes that read** (Get variable, Variable exists, Delete variable): only a variable in that Group counts.
+  One outside it is like no variable: Get variable gives its Default, Variable exists goes `else`, Delete
+  variable leaves it alone. Group empty: any variable.
+- **Boxes that write** (Set variable, Math on variable, Set field, Add to list, Remove from list, and "Save it in
+  a variable" under Result with its group): the variable goes into that Group; **No group** takes it out of its
+  group; empty leaves it in the group it is in.
+- A new name can always be typed. Switching the Group takes away a name of another group, so to **move** a
+  variable into a group: pick the group, then type the variable's name.
+- A group you type shows in every other group list at once, also before a variable is in it.
+- On the **Variables** page each variable has buttons: **Change**, **Rename** (the flows that use it are
+  changed too), **Move to group** (empty = No group), **Duplicate** (a copy with the same value, in the same
+  group) and **Delete**.
 
 ### 3. Alerts
 

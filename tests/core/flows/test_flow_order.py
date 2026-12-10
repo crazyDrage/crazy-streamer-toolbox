@@ -62,14 +62,16 @@ class TestFlowOrder(unittest.TestCase):
         self.assertEqual(self._fun(), ["Alpha", "Other copy", "Beta", "Gamma"])
         self.assertEqual(self.library.get("other").folder, "")
 
-    def test_pasting_twice_gives_two_names_and_the_copy_has_no_triggers(self) -> None:
+    def test_pasting_twice_gives_two_names_and_the_copy_has_its_triggers_switched_off(self) -> None:
         node = FlowNode("n1", "a.b")
         flow = Flow("t", "Timer", (node,), (FlowWire("t1", "out", "n1"),), triggers=(FlowTrigger("x.y", id="t1"),))
         self.library.save(flow)
         first = self.library.paste_above(flow, "beta")
         second = self.library.paste_above(flow, "beta")
         self.assertEqual((first.label, second.label), ("Timer copy", "Timer copy 2"))
-        self.assertEqual((first.triggers, first.wires), ((), ()))
+        self.assertEqual((first.triggers, first.wires), (flow.triggers, flow.wires))
+        self.assertFalse(first.triggers_enabled)
+        self.assertTrue(self.library.get("t").triggers_enabled)
         self.assertEqual(self.library.get("t").triggers, flow.triggers)
         self.assertEqual(self._fun(), ["Alpha", "Timer copy", "Timer copy 2", "Beta", "Gamma"])
 

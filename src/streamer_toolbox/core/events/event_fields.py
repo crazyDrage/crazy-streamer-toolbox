@@ -24,7 +24,8 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     # shared chat (a collab): channel / channel_login = the channel it was written in (yours, or the other one's),
     # shared = it came from another channel; triggers leave those out unless they say so
     "twitch.chat": ("user", "user_login", "message", "command", "args", "message_id", "role", "user_id", "color",
-                    "emotes", "channel", "channel_login", "channel_id", "shared", "platform"),
+                    "emotes", "channel", "channel_login", "channel_id", "shared", "platform", "badges",
+                    "source_badges"),
     # a shared chat (a collab): this channel started or joined one, the channels in it changed, it ended or left.
     # channels / channel_logins = the other channels in it; active = false at the end (then no channels, no host)
     "twitch.shared_chat_start": ("active", "channels", "channel_logins", "host", "host_login", "session_id",

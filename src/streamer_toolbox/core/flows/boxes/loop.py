@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from streamer_toolbox.core.actions.fixed_choices import fixed_choices
-from streamer_toolbox.core.flows.box_signals import ON_ALREADY_RUNNING, ONE
+from streamer_toolbox.core.flows.box_signals import NEXT, ON_ALREADY_RUNNING, ONE
 from streamer_toolbox.core.interfaces.box import Box
 
 SHORTEST_PAUSE = 0.05  # between rounds: a round of quick boxes can't take the toolbox over
@@ -14,11 +14,11 @@ class Loop(Box):
     help = "Runs what's wired to 'each' again and again, one round after the other, until a wire reaches its " \
            "'stop' dot (e.g. the same button pressed again, through a flow input start / stop). Then 'stopped' " \
            "goes on. A second start while it loops does nothing, or runs a loop of its own alongside (Started again " \
-           "while it loops). A wire into 'switch' stops it if it loops, else starts it (one button for on and off). Its orange dot 'round' counts the rounds: 1, 2, 3, ..."
+           "while it loops). A wire into 'switch' stops it if it loops, else starts it (one button for on and off). Its orange dot 'round' counts the rounds: 1, 2, 3, ... A wire into 'next' starts the next round while this one goes on (after the pause)"
     group = "Repeat"
     ports = ("each", "stopped")
     flow_only = True
-    entries = ("stop", "switch")
+    entries = ("stop", "switch", NEXT)  # next: his 12-09, like For each's
     toggles = ("switch",)
     labels = {"pause": "Pause between rounds (s)", "if_already_looping": "Started again while it loops"}
     options = {"if_already_looping": fixed_choices(ON_ALREADY_RUNNING)}

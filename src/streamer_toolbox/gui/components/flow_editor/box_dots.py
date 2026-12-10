@@ -10,10 +10,11 @@ from streamer_toolbox.core.data.box_value import kind_of, understand
 from streamer_toolbox.core.data.kind_check import KindCheck
 from streamer_toolbox.core.data.value_helpers import HELPER, HELPERS, helpers_for
 from streamer_toolbox.core.events.event_fields import EVENT_FIELDS
-from streamer_toolbox.core.flows.box_wire import WIRE_IN, box_ref, box_source, field_of, is_wire_in
+from streamer_toolbox.core.flows.box_wire import SETTINGS, WIRE_IN, box_ref, box_source, field_of, is_wire_in
 from streamer_toolbox.core.flows.flow_runner import PLACEHOLDER, FlowRunner
 from streamer_toolbox.core.flows.flow_trigger import ID_KEYS, FlowTrigger
 from streamer_toolbox.core.flows.flow_wire import DONE, INPUT, START
+from streamer_toolbox.core.flows.started_by import FROM, ID
 from streamer_toolbox.core.testing.test_inventory import OWN_FLOWS
 from streamer_toolbox.gui.components.flow_editor.flow_draft import FlowDraft
 from streamer_toolbox.gui.components.flow_editor.node_draft import NodeDraft
@@ -107,7 +108,14 @@ class BoxDots:
     def data_outputs(self, node: NodeDraft) -> list[tuple[str, str]]:
         """(field, label) per orange dot on the right: a Value box's lines, else one "result" dot for a box whose
         action gives something back (field "" = the whole result), followed by a dot for each key the result
-        is known to have (Video info's width, height, ...) and the box's own ones (own_outputs)."""
+        is known to have (Video info's width, height, ...) and the box's own ones (own_outputs). The last one is
+        `settings` when its "Give its settings" switch is on (his 12-08; drawn at the bottom of the box)."""
+        dots = self._data_outputs(node)
+        if node.gives_settings and node.frozen is None and self.action(node.action) is not None:
+            dots.append((SETTINGS, "settings"))
+        return dots
+
+    def _data_outputs(self, node: NodeDraft) -> list[tuple[str, str]]:
         if node.frozen is not None:  # frozen: its saved answer, the keys with their values
             value = node.frozen.value
             if isinstance(value, dict):
@@ -154,6 +162,8 @@ class BoxDots:
             box, field = source
             other = self._draft.node(box)
             action = self.action(other.action) if other else None
+            if action is not None and field == SETTINGS:
+                return self._settings_keys(other, action)
             if action is not None and action.value_lines:
                 lines = other.params.get(action.value_lines)
                 line = lines.get(field) if isinstance(lines, dict) else None
@@ -168,15 +178,25 @@ class BoxDots:
                     return None
         return {str(k): kind_of(v) for k, v in known.items()} if isinstance(known, dict) else None
 
+    def _settings_keys(self, node: NodeDraft, action: RegisteredAction) -> dict[str, str]:
+        """{field: kind} of a box's `settings` dot: what it ran with last time, else its fields (kinds from what
+        each takes), so Object values shows a dot per field before the flow ever ran."""
+        ran, settings = self.last_result(node.id + SETTINGS)
+        if ran and isinstance(settings, dict):
+            return {str(k): kind_of(v) for k, v in settings.items()}
+        return {name: KindCheck.of_annotation(p.annotation) for name, p in box_parameters(action).items()}
+
     def start_boxes(self) -> list[str]:
         """The boxes the flow has without adding them (his round 63): Manual Start, a Start per trigger, Input."""
         return [START, *(t.id for t in self._draft.triggers), INPUT]
 
     def start_outputs(self, node_id: str) -> list[tuple[str, str]]:
         """The orange dots of a Start box (what its trigger gives: user, message, ...) or of the Input box (the
-        flow's inputs); Manual Start has none."""
+        flow's inputs); Manual Start: what started it (his 12-09: from, and id: the Live button's ID)."""
         if node_id == INPUT:
             return [(i.name, i.name) for i in self._draft.inputs if i.name]
+        if node_id == START:
+            return [(FROM, FROM), (ID, ID)]
         trigger = self._trigger(node_id)
         return [(field, field) for field in EVENT_FIELDS.get(trigger.kind, ())] if trigger else []
 
@@ -206,6 +226,8 @@ class BoxDots:
     def output_kind(self, node_id: str, field: str) -> str:
         """The kind of one orange output ("" if not known): a Value line, a declared output or a helper; for
         the whole result what the action says it gives (-> str = text), else what it gave last time."""
+        if field == SETTINGS:
+            return "object"
         last = field.rsplit(".", 1)[-1]
         if last.startswith(HELPER):
             return HELPERS.get(last[1:], ("", "", None))[1]
@@ -330,6 +352,10 @@ class BoxDots:
         lines = node.params.get(self.action(node.action).value_lines)
         return {name: "" if isinstance(line, str) and PLACEHOLDER.search(line) else kind_of(understand(line))
                 for name, line in lines.items()} if isinstance(lines, dict) else {}
+
+    def forget_results(self) -> int:
+        """Clear debug: the boxes' last results of this flow go (its Start and Input boxes keep theirs)."""
+        return self._runner.forget(self._draft.to_flow()) if self._draft.name else 0
 
     def last_result(self, node_id: str) -> tuple[bool, Any]:
         """(True, what the box gave last time: Test box, Test run or a real run; a frozen box what it saved) or

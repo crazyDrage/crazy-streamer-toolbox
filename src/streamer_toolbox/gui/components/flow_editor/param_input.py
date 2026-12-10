@@ -10,6 +10,7 @@ from streamer_toolbox.core.actions.registered_action import OptionsProvider
 from streamer_toolbox.core.data.box_value import to_bool
 from streamer_toolbox.core.files.file_types import FOLDER
 from streamer_toolbox.core.flows.box_wire import WIRE_IN, box_source, is_wire_in
+from streamer_toolbox.core.variables.boxes.variable_box import grouped_names
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.gui.components.file_dialog import FileDialog
 from streamer_toolbox.gui.components.flow_editor.many_picker import Light, ManyPicker
@@ -101,10 +102,13 @@ class ParamInput:
         name, field = (match.group(1), match.group(2).lstrip(".")) if match else (None, "")
         names = sorted(set(self._variables.names()) | ({name} if name else set()), key=str.casefold)
         current = self._variables.get(name) if name else None
-        with ui.row().classes("no-wrap gap-2 w-full"):
+        with ui.row().classes("no-wrap gap-2 w-full") as row:
             pick = keep_typed(ui.select(names, value=name, label="variable", new_value_mode="add-unique")
                               .props(FIELD).classes("flex-1 min-w-0"))
             part = _field_picker(current, field)
+        groups = grouped_names(self._variables)
+        if isinstance(groups, dict):  # his 12-07: a group picker in front once variables have groups
+            self._grouped(row, pick, groups, [name] if name else [])
 
         def changed() -> None:
             if pick.value:

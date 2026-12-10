@@ -71,7 +71,7 @@ class TestNodeEditorDataDots(unittest.TestCase):
         self.draft.inputs = [FlowInput("video"), FlowInput("message")]
         self.assertEqual(self.editor.dots.start_outputs("input"), [("video", "video"), ("message", "message")])
         self.assertIn(("user", "user"), self.editor.dots.start_outputs("t1"))
-        self.assertEqual(self.editor.dots.start_outputs("start"), [])
+        self.assertEqual(self.editor.dots.start_outputs("start"), [("from", "from"), ("id", "id")])
         self.assertEqual(self.editor.dots.start_boxes(), ["start", "t1", "input"])
         self.assertEqual(self.editor.dots.start_text("t1")[0], "Start · Twitch · Chat message")
         # his round 82: every filter shows, the others with their names (a sub's gift: false was invisible)

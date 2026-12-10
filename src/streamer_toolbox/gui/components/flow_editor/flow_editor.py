@@ -285,7 +285,8 @@ class FlowEditor:
             for index, item in enumerate(self._draft.inputs):
                 with ui.row().classes("items-center no-wrap gap-2 w-full"):
                     ui.input("name", value=item.name, on_change=lambda e, i=index: self._set_input(i, name=e.value)) \
-                        .props("dense").classes("w-32").on("blur", lambda: self._changed(rebuild=True))
+                        .props("dense").classes("w-32") \
+                        .on("blur", lambda i=index, drawn=[item.name]: self._input_renamed(i, drawn))
                     ui.input("default", value=item.default or "",
                              on_change=lambda e, i=index: self._set_input(i, default=e.value or None)) \
                         .props("dense").classes("flex-1")
@@ -297,6 +298,17 @@ class FlowEditor:
                 .props("no-caps flat dense")
 
         rows()
+
+    def _input_renamed(self, index: int, drawn: list[str]) -> None:
+        """The name field left: the fields wired to the input (or using ${input.old}) follow the new name. Done
+        after the canvas is read back, which still knows the old dot names (like a Value box's line). drawn[0]:
+        the name the canvas knows, kept per row so a second rename follows too."""
+        old, new = drawn[0], self._draft.inputs[index].name if index < len(self._draft.inputs) else ""
+        if new and new != old:
+            drawn[0] = new
+            self._changed(rebuild=True, edit=lambda: self._draft.rename_input(old, new))
+        else:
+            self._changed(rebuild=True)
 
     def _set_input(self, index: int, **changes) -> None:
         item = self._draft.inputs[index]

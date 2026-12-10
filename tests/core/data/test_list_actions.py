@@ -30,18 +30,18 @@ class TestListActions(unittest.IsolatedAsyncioTestCase):
         self.tmp.cleanup()
 
     async def test_add_and_remove_change_the_variable(self) -> None:
-        await AddToList(self.variables).run("vts_saves", "desk")
-        await AddToList(self.variables).run("vts_saves", "couch")
-        await AddToList(self.variables).run("vts_saves", "bed", where="start")
-        self.assertEqual(await AddToList(self.variables).run("vts_saves", "DESK", only_once="true"), ["bed", "desk", "couch"])
-        await AddToList(self.variables).run("vts_saves", "desk")
-        self.assertEqual(await RemoveFromList(self.variables).run("vts_saves", "Desk"), ["bed", "couch"])
+        await AddToList(self.variables).run("", "vts_saves", "desk")
+        await AddToList(self.variables).run("", "vts_saves", "couch")
+        await AddToList(self.variables).run("", "vts_saves", "bed", where="start")
+        self.assertEqual(await AddToList(self.variables).run("", "vts_saves", "DESK", only_once="true"), ["bed", "desk", "couch"])
+        await AddToList(self.variables).run("", "vts_saves", "desk")
+        self.assertEqual(await RemoveFromList(self.variables).run("", "vts_saves", "Desk"), ["bed", "couch"])
         self.assertEqual(self.variables.get("vts_saves"), ["bed", "couch"])
         with self.assertRaises(ValueError):
-            await AddToList(self.variables).run("vts_saves", "x", where="middle")
+            await AddToList(self.variables).run("", "vts_saves", "x", where="middle")
         self.variables.set("scene", "desktop")
         with self.assertRaises(ValueError):
-            await AddToList(self.variables).run("scene", "x")
+            await AddToList(self.variables).run("", "scene", "x")
 
     async def test_reading(self) -> None:
         items = ["hat", "fan", "cape"]

@@ -15,10 +15,11 @@ from streamer_toolbox.core.actions.numbered_fields import count_field, numbered_
 from streamer_toolbox.core.actions.registered_action import RegisteredAction
 from streamer_toolbox.core.data.box_value import kind_of
 from streamer_toolbox.core.files.box_value_files import BoxValueFiles
-from streamer_toolbox.core.flows.box_wire import WIRE_IN, box_source, is_wire_in
+from streamer_toolbox.core.flows.box_wire import SETTINGS, WIRE_IN, box_source, is_wire_in
 from streamer_toolbox.core.flows.flow import END_LINE
 from streamer_toolbox.core.flows.flow_runner import FlowRunner
 from streamer_toolbox.core.variables.variable_store import VariableStore
+from streamer_toolbox.core.variables.boxes.variable_box import NO_GROUP, groups_and_none, names_in_group
 from streamer_toolbox.gui.components.flow_editor.action_picker import ActionPicker, SwitchedOff
 from streamer_toolbox.gui.components.flow_editor.box_dots import BoxDots, box_parameters
 from streamer_toolbox.gui.components.flow_editor.flow_draft import FlowDraft
@@ -77,6 +78,7 @@ class NodeEditor:
 
     def build(self, node: NodeDraft) -> None:
         action = self.dots.action(node.action)
+        self._remember_groups()
         with ui.row().classes("items-center no-wrap gap-2 w-full"):
             with ui.column().classes("gap-0 flex-1 min-w-0"):
                 ui.label(self.dots.title(node.action)).classes("font-medium")
@@ -114,6 +116,8 @@ class NodeEditor:
                     value = default
                 options = action.options.get(name) or (self._variable_names if name in action.variable_fields
                                                         else None)  # a field with a variable's name: pick one
+                if name in action.follows and action.options.get(name):  # its list for the other field's value
+                    options = _following(action.options[name], node.params.get(action.follows[name], ""))
                 ParamInput(name, default, value, parameter.annotation, options,
                            self._variables, [i.name for i in self._draft.inputs], live, self._actions.run, sources,
                            lambda value, rebuild, n=name: self._set_param(node, n, value, rebuild or n in choosers),
@@ -126,11 +130,31 @@ class NodeEditor:
             if action.named_lines:
                 self._named_lines(node, action, live, sources, warnings)
         _section("Result")
-        names = sorted(set(self._variables.names()) | ({node.save_as} if node.save_as else set()), key=str.casefold)
+        # his 12-07: "you can add 9": the variable it saves goes into this group, like Set variable's Group. His
+        # 12-08: Group first, then the variable, whose list is that group's variables (like the boxes' Group / Name)
+        groups = groups_and_none(self._variables)
+        keep_typed(ui.select(groups + ([node.save_group] if node.save_group and node.save_group not in groups else []),
+                             value=node.save_group or None, label="its group (optional)",
+                             new_value_mode="add-unique", clearable=True,
+                             on_change=lambda e: self._set_group(node, e.value or ""))
+                   .props("outlined dense options-dense").classes("w-full")) \
+            .tooltip(f"Optional: puts the saved variable into this group on the Variables page; \"{NO_GROUP}\" "
+                     "takes it out of its group. Empty: it stays in the group it is in. The list below shows this "
+                     "group's variables")
+        names = names_in_group(self._variables, node.save_group)
+        names = dict(names) if isinstance(names, dict) else {n: n for n in names}
+        if node.save_as and node.save_as not in names:
+            names[node.save_as] = node.save_as  # a new name, typed
         keep_typed(ui.select(names, value=node.save_as or None, label="save it in a variable (optional)",
                              new_value_mode="add-unique", clearable=True,
                              on_change=lambda e: self._set(node, "save_as", e.value or ""))
                    .props("outlined dense options-dense").classes("w-full"))
+        # his 12-08: one more orange dot, "settings", with every field as the box ran with it (to save it, split it
+        # with Object values and give it to the next box)
+        ui.switch("Give its settings", value=node.gives_settings,
+                  on_change=lambda e: self._set_settings(node, e.value)) \
+            .tooltip("One more orange dot at the bottom of the box, \"settings\": every field as the box ran with "
+                     "it (filled in), as one object")
         self._last_result(node)
         _section("Box")
         with ui.row().classes("items-center no-wrap gap-2 w-full"):
@@ -309,7 +333,31 @@ class NodeEditor:
             # it back when it is read, so the change is made after that
             self._on_change(rebuild=True, edit=lambda: node.params.__setitem__(name, value))
             return
+        if name == "group" and action is not None and name in action.options:  # Set variable's Group & co
+            self._variables.groups.remember(value)
         node.params[name] = value
+        followers = [f for f, chooser in action.follows.items() if chooser == name] if action is not None else []
+        if followers:  # e.g. Get variable's Group: a Name that isn't in the new group goes (his 12-08)
+            ui.timer(0, lambda: self._drop_unfit(node, action, followers, value, rebuild), once=True)
+            return
+        self._on_change(rebuild=rebuild)
+
+    async def _drop_unfit(self, node: NodeDraft, action: RegisteredAction, followers: list[str], value: Any,
+                          rebuild: bool) -> None:
+        """The fields that follow a field just set: a value that is in the list of another choice (a variable of
+        another group) is taken out. A new name typed by hand stays, and so does a wired or variable value (only
+        known when the flow runs)."""
+        for name in followers:
+            current = node.params.get(name)
+            if not isinstance(current, str) or not current or "${" in current or name not in action.options:
+                continue
+            try:
+                choices = await _following(action.options[name], value)()
+                every = await _following(action.options[name], "")()
+            except Exception:  # the list isn't there: keep what he picked
+                continue
+            if current in every and current not in choices:
+                node.params[name] = ""
         self._on_change(rebuild=rebuild)
 
     def _set_lines(self, node: NodeDraft, name: str, lines: dict[str, Any], moved: tuple[str, str] | None) -> None:
@@ -330,6 +378,40 @@ class NodeEditor:
     def _set(self, node: NodeDraft, key: str, value: Any) -> None:
         setattr(node, key, value)
         self._on_change()
+
+    def _remember_groups(self) -> None:
+        """Groups typed in this flow's boxes that have no variable yet (the flow hasn't run): in every list."""
+        for other in self._draft.nodes:
+            self._variables.groups.remember(other.save_group)
+            other_action = self.dots.action(other.action)
+            if other_action is not None and "group" in other_action.options:
+                self._variables.groups.remember(other.params.get("group", ""))
+
+    def _set_group(self, node: NodeDraft, group: str) -> None:
+        """The Result's "its group": a new group shows in every other group list at once; the variable list below
+        follows it, and a variable that isn't in the new group goes (a new name is typed after the group)."""
+        self._variables.groups.remember(group)
+        node.save_group = group
+        names = names_in_group(self._variables, group)
+        if node.save_as and node.save_as not in names and node.save_as in self._variables.names():
+            node.save_as = ""
+        self._on_change(rebuild=True)
+
+    def _set_settings(self, node: NodeDraft, on: bool) -> None:
+        """The "Give its settings" switch: the `settings` dot comes or goes, and the canvas is drawn again.
+        Switched off, the wires from that dot go too (the fields they filled are free again); else the canvas
+        would draw them from the result dot. Done after the canvas is read, like a wire taken away in a field."""
+        def change() -> None:
+            node.gives_settings = on
+            if on:
+                return
+            for other in self._draft.nodes:
+                for name, value in other.params.items():
+                    source = box_source(value)
+                    if source and source[0] == node.id and source[1].split(".")[0] == SETTINGS:
+                        other.params[name] = ""
+
+        self._on_change(rebuild=True, edit=change)
 
     @ui.refreshable_method
     def _last_result(self, node: NodeDraft) -> None:
@@ -457,6 +539,11 @@ def _short(value: Any) -> str:
     """A value in one short line (what a setting is now, under its line)."""
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
     return text if len(text) <= 60 else text[:57] + "..."
+
+
+def _following(provider: Callable[..., Any], value: Any) -> Callable[[], Any]:
+    """A `follows` field's options provider, asked with the value of the field it follows."""
+    return lambda: provider(value if isinstance(value, str) else "")
 
 
 def _rename_key(params: dict[str, Any], old: str, new: str) -> None:

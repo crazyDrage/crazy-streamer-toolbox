@@ -5,8 +5,10 @@ from typing import Any
 
 from nicegui import ui
 
+from streamer_toolbox.core.variables.boxes.variable_box import grouped_names
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.gui.components.flow_editor.move_buttons import move_buttons
+from streamer_toolbox.gui.components.flow_editor.param_input import ParamInput
 
 LINE_NAME = re.compile(r"\w+")  # a line is wired as ${box.n3.<name>}
 
@@ -83,7 +85,12 @@ class ValueLinesInput:
             ui.label("A value from a variable").classes("font-semibold")
             ui.label("The line gets the variable's value as it is now: changing the variable later doesn't change "
                      "the line.").classes("text-xs opacity-70")
-            picked = ui.select(names, label="Variable", with_input=True).props("outlined dense").classes("w-full")
+            with ui.row().classes("no-wrap gap-2 w-full") as row:
+                picked = ui.select(names, label="Variable", with_input=True).props("outlined dense") \
+                    .classes("flex-1 min-w-0")
+            groups = grouped_names(self._variables)
+            if isinstance(groups, dict):  # his 12-07: a group picker in front once variables have groups
+                ParamInput._grouped(row, picked, groups, [])
             with ui.row().classes("w-full justify-end"):
                 ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
                 ui.button("Add", on_click=lambda: dialog.submit(picked.value)).props("unelevated no-caps")

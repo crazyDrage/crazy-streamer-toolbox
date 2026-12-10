@@ -38,12 +38,12 @@ class TestLogicBoxes(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:  # his round 90: "creat if none", so Get variable finds it
             variables = VariableStore(Path(tmp) / "variables")
             box = SetVariable(variables)
-            self.assertEqual([], await box.run("platforms", [], only_if_new=True))
+            self.assertEqual([], await box.run("", "platforms", [], only_if_new=True))
             self.assertEqual([], variables.get("platforms"))
             variables.set("platforms", ["twitch"])
-            self.assertEqual(["twitch"], await box.run("platforms", [], only_if_new=True))
+            self.assertEqual(["twitch"], await box.run("", "platforms", [], only_if_new=True))
             self.assertEqual(["twitch"], variables.get("platforms"))
-            self.assertEqual([], await box.run("platforms", []))  # off: it sets, as always
+            self.assertEqual([], await box.run("", "platforms", []))  # off: it sets, as always
             self.assertEqual([], variables.get("platforms"))
 
     async def test_if_with_ignore_case_off_wants_the_same_upper_and_lower_case(self) -> None:
@@ -57,9 +57,9 @@ class TestLogicBoxes(unittest.IsolatedAsyncioTestCase):
     async def test_set_variable(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = VariableStore(Path(tmp) / "v.json")
-            await SetVariable(store).run("scene", "desktop")
+            await SetVariable(store).run("", "scene", "desktop")
             self.assertEqual(store.get("scene"), "desktop")
-            math = MathOnVariable(store).run
+            math = lambda *a, **k: MathOnVariable(store).run("", *a, **k)  # noqa: E731
             self.assertEqual(await math("lizard_timer", "+", 10), 10)
             self.assertEqual(await math("lizard_timer", amount="-1"), 9)  # an old Add box
             self.assertEqual(await math("lizard_timer", "*", 2), 18)
@@ -77,7 +77,8 @@ class TestLogicBoxes(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = VariableStore(Path(tmp) / "v.json")
             store.set("pos", {"x": 0.5, "inner": {"y": 2}})
-            get = GetVariable(store).run
+            box = GetVariable(store)
+            get = lambda name, field="", **kw: box.run(name=name, field=field, **kw)  # noqa: E731
             self.assertEqual(await get("pos"), {"x": 0.5, "inner": {"y": 2}})
             self.assertEqual(await get("pos", "x"), 0.5)
             self.assertEqual(await get("pos", "inner.y"), 2)
@@ -97,7 +98,7 @@ class TestLogicBoxes(unittest.IsolatedAsyncioTestCase):
     async def test_set_field(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = VariableStore(Path(tmp) / "v.json")
-            set_field = SetField(store).run
+            set_field = lambda *a, **k: SetField(store).run("", *a, **k)  # noqa: E731
             await set_field("save", "modelName", "Dragon")
             before = await set_field("save", "position.x", 0.5)
             self.assertEqual(await set_field("save", "position.y", -1),
@@ -155,8 +156,9 @@ class TestLogicBoxes(unittest.IsolatedAsyncioTestCase):
             await ColorFromNumbers().run(255, "red", 0)
 
     async def test_repeat_and_random(self) -> None:
-        self.assertEqual(await Repeat().run(3), ["each", "each", "each", "done"])
-        self.assertEqual(await Repeat().run(0), ["done"])
+        self.assertEqual([r async for r in await Repeat().run(3)],
+                         [("each", {"number": 1}), ("each", {"number": 2}), ("each", {"number": 3}), "done"])
+        self.assertEqual([r async for r in await Repeat().run(0)], ["done"])
         rolls = {await RandomNumber().run(1, 6) for _ in range(200)}
         self.assertEqual(rolls, {1, 2, 3, 4, 5, 6})
 

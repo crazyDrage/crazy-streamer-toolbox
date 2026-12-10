@@ -53,3 +53,14 @@ class TestDeck(unittest.TestCase):
         self.assertEqual(deck.free_page_name(), "Page 2")
         self.assertEqual(deck.free_page_name("Scenes"), "Scenes")
         self.assertIs(deck.page("Main"), page)
+
+    def test_every_button_gets_its_own_id(self) -> None:
+        """His 12-09: a flow finds the button that started it by its ID; a copy gets a new one."""
+        kept = DeckButton("a", "a.x", id="button_2")
+        deck = Deck([DeckPage("Main", [kept, DeckButton("b", "a.x")]),
+                     DeckPage("Two", [DeckButton("copy", "a.x", id="button_2")])])
+        self.assertEqual(2, deck.give_ids())
+        self.assertEqual(["button_2", "button_1", "button_3"], [b.id for b in deck.buttons()])
+        self.assertIs(kept, deck.button("button_2"))
+        self.assertEqual(0, deck.give_ids())
+        self.assertEqual("button_3", DeckButton.from_dict(deck.buttons()[2].to_dict()).id)

@@ -2,12 +2,16 @@ import asyncio
 from typing import Any
 
 from streamer_toolbox.connections.vtube_studio.boxes.add_item_pinned_to_model import AddItemPinnedToModel
+from streamer_toolbox.connections.vtube_studio.boxes.all_item_scenes_off import AllItemScenesOff
+from streamer_toolbox.connections.vtube_studio.boxes.get_active_item_scenes import GetActiveItemScenes
+from streamer_toolbox.connections.vtube_studio.boxes.get_item_scenes import GetItemScenes
 from streamer_toolbox.connections.vtube_studio.boxes.is_item_in_scene import IsItemInScene
 from streamer_toolbox.connections.vtube_studio.boxes.load_item import LoadItem
 from streamer_toolbox.connections.vtube_studio.boxes.move_item import MoveItem
 from streamer_toolbox.connections.vtube_studio.boxes.pin_item_to_model import PinItemToModel
 from streamer_toolbox.connections.vtube_studio.boxes.record_pin_spot import RecordPinSpot
 from streamer_toolbox.connections.vtube_studio.boxes.remove_items import RemoveItems
+from streamer_toolbox.connections.vtube_studio.boxes.set_item_scene import SetItemScene
 from streamer_toolbox.connections.vtube_studio.boxes.unpin_item import UnpinItem
 from streamer_toolbox.connections.vtube_studio.boxes.vts_item_shared import (ANGLE_FROM, CLICKED, EXACT_SPOT, Request,
                                                                              _pin_target)
@@ -25,7 +29,9 @@ class VtsItemActions:
 
     def add_to(self, actions: ActionRegistry) -> None:
         for box in (LoadItem(self), RemoveItems(self), MoveItem(self), AddItemPinnedToModel(self),
-                    PinItemToModel(self), RecordPinSpot(self), UnpinItem(self), IsItemInScene(self)):
+                    PinItemToModel(self), RecordPinSpot(self), UnpinItem(self), IsItemInScene(self),
+                    SetItemScene(self._request), GetItemScenes(self._request),
+                    GetActiveItemScenes(self._request), AllItemScenesOff(self._request)):
             actions.add_box(box, "vts")
 
     def clicked(self, data: dict[str, Any]) -> None:

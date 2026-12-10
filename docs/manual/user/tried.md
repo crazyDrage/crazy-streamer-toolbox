@@ -33,7 +33,7 @@ This page is made from the test record (`docs/tested/` in the source) and is nev
 | Cheer (bits) | Flows > Triggers > Twitch | - | yes | yes |
 | Follow | Flows > Triggers > Twitch | yes | yes | yes |
 | Gift subs | Flows > Triggers > Twitch | - | yes | yes |
-| Raid | Flows > Triggers > Twitch | - | yes | yes |
+| Raid | Flows > Triggers > Twitch | yes | yes | yes |
 | Redeem | Flows > Triggers > Twitch | yes | yes | yes |
 | Resub | Flows > Triggers > Twitch | - | yes | yes |
 | Stream offline | Flows > Triggers > Twitch | - | yes | yes |
@@ -51,25 +51,71 @@ This page is made from the test record (`docs/tested/` in the source) and is nev
 
 | What | Where | Works | Understandable | Usable |
 |---|---|---|---|---|
+| Write text file | Flows > Boxes > Files > Text files | yes | yes | yes |
+| Build list | Flows > Boxes > Lists > New list | yes | yes | yes |
+| Create list | Flows > Boxes > Lists > New list | yes | yes | yes |
+| Insert into list | Flows > Boxes > Lists > New list | yes | yes | yes |
+| Remove at position | Flows > Boxes > Lists > New list | yes | yes | yes |
+| Get from list | Flows > Boxes > Lists > Read | yes | yes | yes |
+| List has | Flows > Boxes > Lists > Read | yes | yes | yes |
+| List size | Flows > Boxes > Lists > Read | yes | yes | yes |
+| Random from list | Flows > Boxes > Lists > Read | yes | yes | yes |
+| Set button label | Flows > Boxes > Live > Live | yes | yes | yes |
+| Set button value | Flows > Boxes > Live > Live | yes | yes | yes |
 | End | Flows > Boxes > Logic > Flow | yes | yes | yes |
+| Value | Flows > Boxes > Logic > Flow | yes | yes | yes |
 | Choose value | Flows > Boxes > Logic > If | yes | yes | yes |
 | If | Flows > Boxes > Logic > If | yes | yes | yes |
+| For each | Flows > Boxes > Logic > Repeat | yes | yes | yes |
+| Repeat | Flows > Boxes > Logic > Repeat | yes | yes | yes |
+| Wait | Flows > Boxes > Logic > Wait | yes | yes | yes |
 | Wait for all | Flows > Boxes > Logic > Wait | yes | yes | yes |
 | Wait for any | Flows > Boxes > Logic > Wait | yes | yes | yes |
 | Wait until connected | Flows > Boxes > Logic > Wait | yes | yes | yes |
+| Build object | Flows > Boxes > Objects > Change | yes | yes | yes |
+| Create object | Flows > Boxes > Objects > Change | yes | yes | yes |
+| Set in object | Flows > Boxes > Objects > Change | yes | yes | yes |
+| Get from object | Flows > Boxes > Objects > Read | yes | yes | yes |
+| Object has key | Flows > Boxes > Objects > Read | yes | yes | yes |
+| Object keys | Flows > Boxes > Objects > Read | yes | yes | yes |
 | Object values | Flows > Boxes > Objects > Read | yes | yes | yes |
+| Play video once | Flows > Boxes > OBS > Media | yes | yes | yes |
+| Add source to scenes | Flows > Boxes > OBS > Scenes | yes | yes | yes |
 | Get current scene | Flows > Boxes > OBS > Scenes | yes | yes | yes |
+| Scene list | Flows > Boxes > OBS > Scenes | yes | yes | yes |
+| Scene sources | Flows > Boxes > OBS > Scenes | yes | yes | yes |
 | Switch scene | Flows > Boxes > OBS > Scenes | yes | yes | yes |
+| Open website | Flows > Boxes > Programs > Programs | yes | yes | yes |
+| Run program | Flows > Boxes > Programs > Programs | yes | yes | yes |
 | Start program | Flows > Boxes > Programs > Programs | yes | yes | yes |
+| Start Steam game | Flows > Boxes > Programs > Programs | yes | yes | yes |
 | Build text | Flows > Boxes > Text > Text | yes | yes | yes |
 | Change case | Flows > Boxes > Text > Text | yes | yes | yes |
 | Clean text | Flows > Boxes > Text > Text | yes | yes | yes |
+| Join list to text | Flows > Boxes > Text > Text | yes | yes | yes |
+| Split text | Flows > Boxes > Text > Text | yes | yes | yes |
+| Send chat message | Flows > Boxes > Twitch > Chat | yes | yes | yes |
+| Shoutout | Flows > Boxes > Twitch > Chat | yes | yes | yes |
+| Channel info | Flows > Boxes > Twitch > Stream | yes | yes | yes |
+| Clip video address | Flows > Boxes > Twitch > Stream | yes | yes | yes |
+| Get clips | Flows > Boxes > Twitch > Stream | yes | yes | yes |
+| Set category | Flows > Boxes > Twitch > Stream | yes | yes | yes |
 | Get variable | Flows > Boxes > Variables > Variables | yes | yes | yes |
 | Set variable | Flows > Boxes > Variables > Variables | yes | yes | yes |
+| Variable exists | Flows > Boxes > Variables > Variables | yes | yes | yes |
+| Get active expressions | Flows > Boxes > VTube Studio > Expressions | yes | yes | yes |
+| Is expression on | Flows > Boxes > VTube Studio > Expressions | yes | yes | yes |
+| Set expression | Flows > Boxes > VTube Studio > Expressions | yes | yes | yes |
+| Get active item scenes | Flows > Boxes > VTube Studio > Items | yes | yes | yes |
+| Get item scenes | Flows > Boxes > VTube Studio > Items | yes | yes | yes |
+| Set item scene on/off | Flows > Boxes > VTube Studio > Items | yes | yes | yes |
+| Reset tint | Flows > Boxes > VTube Studio > Look | yes | yes | yes |
+| Tint model | Flows > Boxes > VTube Studio > Look | yes | yes | yes |
 | Get loaded model | Flows > Boxes > VTube Studio > Model | yes | yes | yes |
 | Load model | Flows > Boxes > VTube Studio > Model | yes | yes | yes |
 | Get model position | Flows > Boxes > VTube Studio > Model position | yes | yes | yes |
 | Move model | Flows > Boxes > VTube Studio > Model position | yes | yes | yes |
+| Move model to position | Flows > Boxes > VTube Studio > Model position | yes | yes | yes |
 | Send action to Warudo | Flows > Boxes > Warudo | yes | yes | yes |
 | Send raw message to Warudo | Flows > Boxes > Warudo | yes | - | - |
 | Warudo input address | Flows > Boxes > Warudo | yes | yes | yes |

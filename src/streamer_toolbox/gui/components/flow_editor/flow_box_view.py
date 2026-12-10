@@ -99,6 +99,10 @@ class FlowBoxView:
                 .props("dense").classes("text-xs shrink-0") \
                 .tooltip("Each box shows the full value it gave last time (Test run, Test box or a real run, "
                          "e.g. from SAMMI or a redeem), kept up to date while this is open")
+            ui.button("Clear debug", icon="layers_clear", on_click=self._clear_debug) \
+                .props("flat dense no-caps size=sm").classes("text-xs shrink-0") \
+                .tooltip("Forget what each box gave last time, so the next run shows only its own values (the "
+                         "Start boxes keep what they got: Test box still uses it)")
             ui.switch("Long orange wires as short ends", value=self._short_wires(),
                       on_change=lambda e: self._set_short_wires(e.value)) \
                 .props("dense").classes("text-xs shrink-0") \
@@ -516,6 +520,17 @@ class FlowBoxView:
         self._shown = None
         self._show_last() if on else ui.run_javascript("tbFlowMark({})")
 
+    def _clear_debug(self) -> None:
+        """His 12-08: a Clear debug button under the canvas; boxes from an older run no longer mix with a new one."""
+        gone = self._editor.dots.forget_results()
+        self._shown = None
+        ui.run_javascript("tbFlowMark({})")
+        self._show_last()
+        if self._start or self._selected:  # its Last result is empty now
+            self.side_panel.refresh()
+        ui.notify(f"Cleared {gone} box result{'s' if gone != 1 else ''}" if gone else "Nothing to clear",
+                  type="positive" if gone else "info")
+
     def _show_last(self) -> None:
         """Debug: every box shows the full value it gave last time; only sent to the page when something changed."""
         if not self._debug():
@@ -562,7 +577,7 @@ class FlowBoxView:
 
 
 def _group_data(group: FlowGroup) -> dict:
-    """A group as flow_boxes.js keeps it: {id, label, color, x, y, w, h, folded}."""
+    """A group as flow_boxes.js keeps it: {id, label, color, x, y, w, h, folded, members}."""
     data = asdict(group)
     (x, y), (w, h) = data.pop("box"), data.pop("size")
     return data | {"x": x, "y": y, "w": w, "h": h}
@@ -573,7 +588,9 @@ def _group_from(data: dict) -> FlowGroup:
     return FlowGroup(str(data["id"]), str(data.get("label") or "Group"), color if color in COLORS else "blue",
                      (float(data.get("x", 0)), float(data.get("y", 0))),
                      (max(120.0, float(data.get("w", 420))), max(80.0, float(data.get("h", 280)))),
-                     bool(data.get("folded", False)))
+                     bool(data.get("folded", False)),
+                     tuple(str(m) for m in data["members"]) if data.get("folded") and isinstance(data.get("members"), list)
+                     else None)
 
 
 def _short(value) -> str:

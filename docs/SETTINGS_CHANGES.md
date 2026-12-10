@@ -28,6 +28,29 @@ Small additions that an older toolbox simply ignores (a new key with a default, 
 need a step; they are listed under "Without a step" in their version's entry.
 
 
+## Next version (not released yet)
+
+### Version 13 (2026-12-09)
+
+Step: `ButtonIdsUpgrade` (`core/upgrades/button_ids_upgrade.py`). His "I need a variable on `Start · Manual` -
+where it came from? (test, button, API, ...) - ID": every button in `live_deck.json` gets `"id"` (`button_1`,
+`button_2`, ...; like SAMMI's button ID). A press gives it to its flow's Manual Start box (`id`), and Set /
+Get button value find the button by it. A deck never saved gets its IDs when it is first saved. An older toolbox
+ignores `id` and drops it the next time it saves the deck.
+
+Without a step:
+- Channel info (`twitch.get_channel`) can have `user` (his 12-10: whose channel; empty = yours). An older toolbox doesn't know the field.
+- New file `variable_groups.json` next to `variables/` (his 12-07, Set variable's Group): {variable: group}. Made when a group is first set. An older toolbox ignores it (the variables themselves are unchanged).
+- A flow box can have `save_group` next to `save_as` (his 12-07: "save it in a variable" with its group). An older toolbox ignores it: the variable is saved, without a group.
+- An export's variable can carry `group`; an older toolbox imports the variable without it.
+- A flow box can have `gives_settings = true` (his 12-08, the box's "Give its settings" switch: a `settings` dot, `${box.n3.@settings}`). An older toolbox ignores the switch; a field wired to that dot then fails with "unknown helper @settings".
+- The Group of Set variable, Math on variable, Set field, Add to / Remove from list and `save_group` can be `No group` (his 12-08: takes the variable out of its group). An older toolbox puts the variable into a group named "No group".
+- Get variable's Group can be `No group` (his 12-08: only a variable without a group). An older toolbox reads it as a group of that name: the variable isn't in it, so it gives the Default or stops.
+- Play video once (`obs.play_video_once`): Monitoring and Volume are empty by default now (his 12-09: empty sound settings are the Place like source's). A saved box without them and without Place like source plays as before (monitor and output, volume 1); with Place like source it now gets that source's monitoring, tracks, volume, balance and sync offset, and goes right above it. An older toolbox reads an empty Monitoring as an error ("monitoring is one of ...") and an empty Volume as an error too.
+- Play video once can have `name` (his 12-09: the new source's name; empty = the Place like source's name + `_<hash>`, else `temp_video_<hash>`, where it was `toolbox <file> <hash>`). An older toolbox doesn't know the field.
+- Add source to scenes can have `place_like` (his 12-09: the template by name, in every scene). An older toolbox doesn't know the field. Its placing now fits the source into the template's box (bounds, or the size it is shown at) instead of copying the template's scale.
+
+
 ## Version 12 (2026-12-01, in v0.6.1)
 
 Step: `KeepEmotesUpgrade` (`core/upgrades/keep_emotes_upgrade.py`). His "`Media · Keep media locally` should not

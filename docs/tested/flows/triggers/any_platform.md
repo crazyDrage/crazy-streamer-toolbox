@@ -2,7 +2,7 @@
 
 | What | Name in the code | AI checked | Works | Understandable | Usable | Last change | Note |
 |---|---|---|---|---|---|---|---|
-| Chat message (any platform) | `chat` | 2026-10-09 | yes | yes | yes | 2026-10-09 | The X button on the variable `from box` doesn't remove the variable and wire. |
+| Chat message (any platform) | `chat` | 2026-10-09 | yes | yes | yes | 2026-12-10 | The X button on the variable `from box` doesn't remove the variable and wire.; his 2026-12-10: works, understandable, usable in flow "Command - VTS - load model state", "Command - VTS - save model state" |
 | Cheer (any platform) | `cheer` | 2026-10-09 | - | yes | - | 2026-10-09 | need to add a note which platform uses cheer as an example |
 | Follow (any platform) | `follow` | 2026-10-09 | yes | yes | yes | 2026-10-09 |  |
 | Gift subs (any platform) | `gift` | 2026-10-09 | - | yes | yes | 2026-10-09 | no idea how to test that |

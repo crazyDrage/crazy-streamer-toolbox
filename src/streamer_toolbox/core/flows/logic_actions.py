@@ -17,10 +17,13 @@ from streamer_toolbox.core.flows.boxes.wait import Wait
 from streamer_toolbox.core.flows.boxes.wait_for_all import WaitForAll
 from streamer_toolbox.core.flows.boxes.wait_for_any import WaitForAny
 from streamer_toolbox.core.variables.boxes.delete_variable import DeleteVariable
+from streamer_toolbox.core.variables.boxes.delete_variables_in_group import DeleteVariablesInGroup
 from streamer_toolbox.core.variables.boxes.get_variable import GetVariable
+from streamer_toolbox.core.variables.boxes.get_variables_in_group import GetVariablesInGroup
 from streamer_toolbox.core.variables.boxes.math_on_variable import MathOnVariable
 from streamer_toolbox.core.variables.boxes.set_field import SetField
 from streamer_toolbox.core.variables.boxes.set_variable import SetVariable
+from streamer_toolbox.core.variables.boxes.variable_exists import VariableExists
 from streamer_toolbox.core.variables.boxes.wait_until_variable import WaitUntilVariable
 from streamer_toolbox.core.variables.variable_store import VariableStore
 
@@ -40,5 +43,7 @@ class LogicActions:
                     FlowOutput()):
             actions.add_box(box, "logic")
         for box in (SetVariable(self._variables), MathOnVariable(self._variables), GetVariable(self._variables),
-                    SetField(self._variables), DeleteVariable(self._variables), WaitUntilVariable(self._variables)):
+                    SetField(self._variables), DeleteVariable(self._variables), WaitUntilVariable(self._variables),
+                    GetVariablesInGroup(self._variables), DeleteVariablesInGroup(self._variables),
+                    VariableExists(self._variables)):
             actions.add_box(box, "var")

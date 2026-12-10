@@ -53,6 +53,12 @@ class TestSettingsBackup(unittest.TestCase):
         with zipfile.ZipFile(SettingsBackup(self.settings, sub="upgrades").make("again")) as packed:
             self.assertFalse(any(name.startswith("backups/") for name in packed.namelist()))
 
+    def test_the_settings_page_backups_stay_when_the_starter_prunes(self) -> None:
+        # his 12-08: a "backup settings" button in the settings (BackupPanel), in backups/manual/
+        manual = SettingsBackup(self.settings, sub="manual").make()
+        SettingsBackup(self.settings).prune(BackupPolicy(daily=0, monthly=0))
+        self.assertTrue(manual.is_file())
+
     def test_starter_settings_are_written_whole_and_read_back(self) -> None:
         self.assertEqual(StarterSettings.read(self.settings), StarterSettings())
         settings = StarterSettings(open_mode="lean-window", start_without_asking=True, daily=3, monthly=4)

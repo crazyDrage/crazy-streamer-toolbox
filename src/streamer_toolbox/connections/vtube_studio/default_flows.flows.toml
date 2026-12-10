@@ -8,14 +8,14 @@ folder = "VTube Studio - default"
 name = "vts_model_position"
 label = "VTube Studio - default - model position: save/load"
 description = "Saves where the model is now into a variable (do_save = true), or moves it back there in `time` seconds (do_save = false). Only for the model named in model_name: when another one is loaded, saving does nothing and moving loads that model first. Called by the spot flows (VTube Studio - default - model position: desktop, ...); make another spot by copying one of those. Switch this one on together with the spots: a switched-off flow doesn't run, also not from another flow."
-start_box = [21, 20]
-input_box = [20, 204]
+start_box = [-87, 27]
+input_box = [-81, 200]
 wires = [
     {from = "start", port = "out", to = "n3"},
     {from = "n1", port = "done", to = "n5"},
     {from = "n2", port = "done", to = "end"},
     {from = "n3", port = "then", to = "n10"},
-    {from = "n3", port = "else", to = "n12"},
+    {from = "n3", port = "else", to = "n14"},
     {from = "n5", port = "done", to = "end"},
     {from = "n9", port = "then", to = "n1"},
     {from = "n9", port = "else", to = "end"},
@@ -24,6 +24,8 @@ wires = [
     {from = "n11", port = "else", to = "n13"},
     {from = "n12", port = "done", to = "n11"},
     {from = "n13", port = "done", to = "n2"},
+    {from = "n14", port = "then", to = "n12"},
+    {from = "n14", port = "else", to = "end"},
 ]
 
 [[flows.inputs]]
@@ -63,13 +65,13 @@ params = {x = "${box.n8.x}", y = "${box.n8.y}", rotation = "${box.n8.rotation}",
 id = "n3"
 action = "logic.if"
 note = "then = save where it is now; else = move it back"
-box = [569, 141]
+box = [471, 111]
 params = {left = "${box.n4}", op = "==", right = "true"}
 
 [[flows.nodes]]
 id = "n4"
 action = "text.case"
-box = [260, 139]
+box = [187, 138]
 params = {to = "lower", text = "${box.input.do_save}"}
 
 [[flows.nodes]]
@@ -114,7 +116,7 @@ params = {left = "${box.n12}", op = "==", right = "${box.input.model_name}"}
 [[flows.nodes]]
 id = "n12"
 action = "vts.get_model"
-box = [878, 261]
+box = [980, 326]
 params = {}
 
 [[flows.nodes]]
@@ -122,6 +124,12 @@ id = "n13"
 action = "vts.load_model"
 box = [1537, 526]
 params = {model = "${box.input.model_name}"}
+
+[[flows.nodes]]
+id = "n14"
+action = "var.exists"
+box = [749, 262]
+params = {name = "${box.input.model_pos_value_name}"}
 
 [[flows]]
 name = "vts_model_position_desktop"

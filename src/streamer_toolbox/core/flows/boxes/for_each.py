@@ -28,7 +28,7 @@ class ForEach(VariableBox):
 
     def __init__(self, variables: VariableStore) -> None:
         super().__init__(variables)
-        self.options = {"item": self.names}
+        self.options = {"item": self.names_by_group}
 
     async def run(self, items: Any, item: str = "item") -> AsyncIterator[str | tuple[str, dict[str, Any]]]:
         """Checks the list first (a bad list fails the box), then hands the runner one round at a time."""
