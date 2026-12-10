@@ -30,7 +30,10 @@ need a step; they are listed under "Without a step" in their version's entry.
 
 ## Next version (not released yet)
 
-### Version 13 (2026-12-09)
+Nothing yet.
+
+
+## Version 13 (2026-12-09, in v0.6.2)
 
 Step: `ButtonIdsUpgrade` (`core/upgrades/button_ids_upgrade.py`). His "I need a variable on `Start · Manual` -
 where it came from? (test, button, API, ...) - ID": every button in `live_deck.json` gets `"id"` (`button_1`,
