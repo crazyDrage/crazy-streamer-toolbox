@@ -1,6 +1,6 @@
 from typing import Any
 
-from streamer_toolbox.connections.obs.boxes.copy_source import BOUNDS_KEYS, PLACE_KEYS
+from streamer_toolbox.connections.obs.boxes.obs_media_playback_shared import fitted_like
 from streamer_toolbox.connections.obs.boxes.obs_scene_box import ObsSceneBox
 from streamer_toolbox.connections.obs.obs_requests import ObsRequests
 from streamer_toolbox.core.data.box_value import to_bool, to_list
@@ -8,23 +8,31 @@ from streamer_toolbox.core.data.box_value import to_bool, to_list
 
 class AddSourceToScenes(ObsSceneBox):
     """His round 83: one source (the same one, so a video doesn't start again on a scene switch) into every scene
-    a template source is in, where the template is; Take out of scenes cleans it up at the end."""
+    a template source is in, where the template is; Take out of scenes cleans it up at the end. His 12-09 ("has the
+    same problem as `OBS · Play video once` had"): Place like source names the template itself (in every scene),
+    and the source is fitted into the template's box like Play video once does, not given its scale."""
 
     name = "add_source_to_scenes"
     label = "Add source to scenes"
     help = "Puts a source that already exists into more scenes: the same source, not a copy, so a video goes on " \
            "playing when the scene changes. With a list from Sources in scenes it goes right above each one, in " \
-           "its place and size. Gives the list of what it added (Take out of scenes takes it)"
+           "its place and size; or name the template in Place like source. Gives the list of what it added (Take " \
+           "out of scenes takes it)"
     group = "Scenes"
-    labels = {"places": "Where", "like": "Place like each one"}
+    labels = {"places": "Where", "like": "Place like each one", "place_like": "Place like source"}
     hints = {"source": "the source to add, e.g. clip-player",
-             "places": "a list of {scene, source} (e.g. Sources in scenes of a template), or a scene's name"}
+             "places": "a list of {scene, source} (e.g. Sources in scenes of a template), or a scene's name",
+             "like": "on: right above the source each place names, in its place and size",
+             "place_like": "the template: in every scene it goes right above this source, fitted into its place "
+                           "and size (wins over the places' own source). Empty = the places' source, when Place "
+                           "like each one is on"}
 
     def __init__(self, requests: ObsRequests) -> None:
         super().__init__(requests)
-        self.options = {"source": self._requests.source_names}
+        self.options = {"source": self._requests.source_names, "place_like": self._requests.source_names}
 
-    async def run(self, source: str, places: Any, visible: bool = True, like: bool = True) -> list[dict[str, Any]]:
+    async def run(self, source: str, places: Any, visible: bool = True, like: bool = True,
+                  place_like: str = "") -> list[dict[str, Any]]:
         source = str(source or "").strip()
         if not source:
             raise ValueError("which source to add?")
@@ -33,26 +41,35 @@ class AddSourceToScenes(ObsSceneBox):
             made = await self._requests("CreateSceneItem", {"sceneName": place["scene"], "sourceName": source,
                                                             "sceneItemEnabled": to_bool(visible)})
             new = made["sceneItemId"]
-            if place.get("source") and to_bool(like):
-                await self._place_like(place, new)
+            template = _template(place, source, like, place_like)
+            if template:
+                known = place.get("item_id") if template == place.get("source") else None  # the template's id
+                await self._place_like(place["scene"], template, known, new)
             added.append({"scene": place["scene"], "source": source, "item_id": new})
         return added
 
-    async def _place_like(self, place: dict[str, Any], new: int) -> None:
-        """The template's place, size and crop, and right above it."""
-        scene, item = place["scene"], place.get("item_id")
+    async def _place_like(self, scene: str, template: str, item: Any, new: int) -> None:
+        """The template's place, fitted into its size, and right above it. `item`: the template's id when the place
+        gave it (Sources in scenes does)."""
         if not isinstance(item, int):
-            item = await self._requests.scene_item_id(scene, place["source"])
+            item = await self._requests.scene_item_id(scene, template)
         now = (await self._requests("GetSceneItemTransform", {"sceneName": scene, "sceneItemId": item}))
-        now = now.get("sceneItemTransform", {})
-        spot = {k: now[k] for k in PLACE_KEYS if k in now}
-        if now.get("boundsType", "OBS_BOUNDS_NONE") != "OBS_BOUNDS_NONE":  # bounds of 0 are refused
-            spot.update({k: now[k] for k in BOUNDS_KEYS if k in now})
         await self._requests("SetSceneItemTransform", {"sceneName": scene, "sceneItemId": new,
-                                                       "sceneItemTransform": spot})
+                                                       "sceneItemTransform": fitted_like(
+                                                           now.get("sceneItemTransform", {}))})
         index = (await self._requests("GetSceneItemIndex", {"sceneName": scene, "sceneItemId": item}))
         await self._requests("SetSceneItemIndex", {"sceneName": scene, "sceneItemId": new,
                                                    "sceneItemIndex": index["sceneItemIndex"] + 1})
+
+
+def _template(place: dict[str, Any], source: str, like: Any, place_like: Any) -> str:
+    """Which source in this scene it goes like: Place like source, else the place's own source (Place like each
+    one on); never the source it adds itself (a list of where it was added names it)."""
+    named = str(place_like or "").strip()
+    if named:
+        return named if named != source else ""
+    own = str(place.get("source") or "").strip()
+    return own if own and own != source and to_bool(like) else ""
 
 
 def _places(places: Any) -> list[dict[str, Any]]:

@@ -94,7 +94,8 @@ class FlowLibrary:
         return [by_name[name] for name in self.folder_settings.in_order(flows[0].folder, list(by_name))]
 
     def duplicate(self, flow: Flow) -> Flow:
-        """A copy next to it, without its triggers (so a redeem doesn't start both)."""
+        """A copy next to it, with its Start boxes and their wires but "Triggers on" off (so a redeem doesn't
+        start both; his 12-07: the copy lost its Command box and what was wired to it)."""
         made = self._copy_into(flow, flow.folder)
         if self.folder_settings.has_order(flow.folder):
             self._place(made.name, flow.name, below=True)
@@ -111,7 +112,8 @@ class FlowLibrary:
         labels = {f.label.casefold() for f in self._flows.values()}
         while label.casefold() in labels:
             label, number = f"{flow.label} copy {number}", number + 1
-        made = replace(flow.without_triggers(), name=self.free_name(label), label=label, folder=folder)
+        made = replace(flow, name=self.free_name(label), label=label, folder=folder,
+                       triggers_enabled=flow.triggers_enabled and not flow.triggers)
         self.save(made)
         return made
 

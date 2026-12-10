@@ -1,3 +1,4 @@
+from copy import deepcopy
 import json
 import logging
 from collections.abc import Callable
@@ -5,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from streamer_toolbox.core.files.write_whole import write_whole
+from streamer_toolbox.core.variables.variable_groups import VariableGroups
 
 log = logging.getLogger(__name__)
 NAME_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
@@ -21,12 +23,14 @@ class VariableStore:
     Two names that differ only in upper and lower case (count, Count) would be one file on Windows, so the
     second one is refused. `old_file` is the one file that held all of them before (config/variables.json):
     it is taken apart once, when the folder does not exist yet, and kept next to it as variables.json.old.
+    `groups`: which group each one is in (VariableGroups, variable_groups.json next to the folder).
     """
 
     def __init__(self, folder: Path, old_file: Path | None = None) -> None:
         self._folder = folder
         self._values: dict[str, Any] = {}
         self._listeners: list[Callable[[], None]] = []
+        self.groups = VariableGroups(folder.parent / "variable_groups.json")
         if not folder.is_dir() and old_file is not None and old_file.is_file():
             self._take_apart(old_file)
         for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
@@ -57,19 +61,52 @@ class VariableStore:
         return value
 
     def set(self, name: str, value: Any) -> None:
-        if not name or not set(name) <= NAME_CHARS:
-            raise ValueError(f"variable name {name!r}: use only letters, digits and _")
-        twin = self._twin(name)
-        if twin:
-            raise ValueError(f"there is already a variable {twin!r}: {name!r} differs only in upper and lower case")
+        self._check_name(name)
         self._write(name, value)
         self._values[name] = value
         self._tell()
+
+    def rename(self, old: str, new: str) -> None:
+        """The variable gets a new name; its value and group go with it (the flows that use it are the
+        FlowLibrary's part). A new name that differs only in upper and lower case (count → Count) is fine."""
+        if old not in self._values:
+            raise KeyError(f"no variable {old!r}")
+        if new == old:
+            return
+        self._check_new(new, but=old)
+        self._path(old).replace(self._path(new))  # also renames count.json → Count.json on Windows
+        self._values[new] = self._values.pop(old)
+        group = self.groups.of(old)
+        self.groups.forget([old])
+        self.groups.put(new, group)
+        self._tell()
+
+    def copy(self, name: str, new: str) -> None:
+        """A second variable with the same value, in the same group."""
+        if name not in self._values:
+            raise KeyError(f"no variable {name!r}")
+        self._check_new(new)
+        self.set(new, deepcopy(self._values[name]))
+        self.groups.put(new, self.groups.of(name))
+
+    def _check_new(self, name: str, but: str = "") -> None:
+        if name in self._values:
+            raise ValueError(f"there already is a variable {name!r}")
+        self._check_name(name, but)
+
+    def _check_name(self, name: str, but: str = "") -> None:
+        """Letters, digits and _ only, and no other variable (but `but`) with the same name in another case."""
+        if not name or not set(name) <= NAME_CHARS:
+            raise ValueError(f"variable name {name!r}: use only letters, digits and _")
+        twin = self._twin(name)
+        if twin and twin != but:
+            raise ValueError(f"there is already a variable {twin!r}: {name!r} differs only in upper and lower case")
 
     def delete(self, name: str) -> None:
         if name in self._values:
             del self._values[name]
             self._path(name).unlink(missing_ok=True)
+            self.groups.forget([name])
             self._tell()
 
     def on_change(self, listener: Callable[[], None]) -> None:

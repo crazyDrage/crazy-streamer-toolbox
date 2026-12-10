@@ -12,7 +12,7 @@ UNLOCK = "/unlock"
 OPEN_PATHS = (UNLOCK, "/login", f"/_nicegui/{nicegui.__version__}/", "/_nicegui_ws/", "/static/", "/favicon")
 # answered with 423 instead of the login page: the API, and the overlays (a browser source in OBS must never
 # show a password field on stream)
-API_PATHS = ("/action/", "/actions", "/overlay/")
+API_PATHS = ("/action/", "/actions", "/overlay/", "/mcp")
 
 
 class SecretsLockMiddleware:

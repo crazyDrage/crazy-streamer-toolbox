@@ -4,6 +4,7 @@ from typing import Any
 from streamer_toolbox.core.data.value_helpers import HELPER, apply_helper
 
 WIRE_IN = "${box}"  # a box field that takes its value from a data wire, not wired yet
+SETTINGS = "@settings"  # ${box.n3.@settings}: what box n3 ran with, every field (its "Give its settings" switch)
 # ${box.n3} = box n3's result, ${box.n4.x} = its field x, ${box.n4.@keys} = a helper on it (value_helpers)
 BOX_REF = re.compile(r"\$\{box\.(\w+)((?:\.@?\w+)*)\}")
 

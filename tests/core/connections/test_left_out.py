@@ -7,15 +7,15 @@ from streamer_toolbox.gui.components.flow_editor.trigger_kinds import TRIGGER_KI
 class TestLeftOut(unittest.TestCase):
     def test_an_event_belongs_to_the_connection_it_is_named_after_or_to_the_ones_listed(self) -> None:
         self.assertEqual(owners("rumble.follow"), ("rumble",))
-        self.assertEqual(owners("heartrate"), ("pulsoid", "hyperate"))
+        self.assertEqual(owners("heartrate"), ("pulsoid", "hyperate", "bluetooth_heart_rate"))
         self.assertEqual(owners("key.pressed"), ("keyboard",))
         self.assertEqual(owners("timer"), ("timer",))
 
     def test_an_event_is_gone_only_when_everything_that_publishes_it_is_missing(self) -> None:
         self.assertTrue(gone("rumble.follow", {"rumble", "youtube"}))
         self.assertFalse(gone("twitch.follow", {"rumble"}))
-        self.assertFalse(gone("heartrate", {"pulsoid"}))
-        self.assertTrue(gone("heartrate", {"pulsoid", "hyperate"}))
+        self.assertFalse(gone("heartrate", {"pulsoid", "hyperate"}))
+        self.assertTrue(gone("heartrate", {"pulsoid", "hyperate", "bluetooth_heart_rate"}))
         for nobodys in ("timer", "tip", "follow", "chat"):
             self.assertFalse(gone(nobodys, {"twitch", "rumble", "keyboard"}))
 

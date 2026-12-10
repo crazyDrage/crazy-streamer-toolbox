@@ -5,9 +5,11 @@ from nicegui import app, ui
 
 from streamer_toolbox.core.security.remote_access import RemoteAccess
 from streamer_toolbox.core.security.signed_in_devices import SignedInDevices
+from streamer_toolbox.core.system.settings_backup import SettingsBackup
 from streamer_toolbox.core.system.toolbox_restart import ToolboxRestart
 from streamer_toolbox.gui.components.about_panel import AboutPanel
 from streamer_toolbox.gui.components.app_shell import AppShell
+from streamer_toolbox.gui.components.backup_panel import BackupPanel
 from streamer_toolbox.gui.components.box_filter_panel import BoxFilterPanel
 from streamer_toolbox.gui.components.dev_panel import DevPanel
 from streamer_toolbox.gui.components.event_recording_panel import EventRecordingPanel
@@ -39,8 +41,10 @@ class SettingsPage:
                  export: ExportPanel | None = None, fonts: FontsPanel | None = None,
                  log: LogPanel | None = None, about: AboutPanel | None = None,
                  static: StaticFilesPanel | None = None,
-                 dev: tuple[DevPanel, Callable[[], bool]] | None = None) -> None:
+                 dev: tuple[DevPanel, Callable[[], bool]] | None = None,
+                 more: tuple[tuple[str, str, str, Callable[[], None]], ...] = ()) -> None:
         self._about = about
+        self._more = more  # parts that come with optional code (title, address key, icon, what builds it)
         self._dev = dev  # the Dev part, and whether dev mode is on (it shows only then)
         self._log = log
         self._export = export
@@ -51,6 +55,7 @@ class SettingsPage:
         self._roles = roles
         self._recording = recording
         self._path = config_path
+        self._backup = BackupPanel(SettingsBackup(config_path.parent, sub="manual"))  # his 12-08
         self._ui = ui_registry
         self._access = access
         self._devices = devices
@@ -81,6 +86,7 @@ class SettingsPage:
             parts.append(("Export / Import", "export", "import_export"))
         if self._log is not None:
             parts.append(("Log", "log", "receipt_long"))
+        parts += [(title, key, icon) for title, key, icon, _ in self._more]
         if self._about is not None:
             parts.append(("About", "about", "info"))
         if self._dev is not None and self._dev[1]():
@@ -116,6 +122,8 @@ class SettingsPage:
                                  f"{self._path.name} to change the defaults.").classes("text-sm opacity-80")
                     ui.label("Connections, callers, tokens, plugins and OBS are set there. Restart after "
                              "changes.").classes("text-xs opacity-60")
+                with self._card():
+                    self._backup.build()
             for part, panel in (("devices", self._other_devices), ("login", self._login), ("boxes", self._box_filters),
                                 ("seen", self._seen), ("roles", self._roles), ("recording", self._recording),
                                 ("fonts", self._fonts), ("static", self._static), ("export", self._export), ("log", self._log),
@@ -126,6 +134,10 @@ class SettingsPage:
                             self._export_button()  # his round 88: a page of its own, for more space
                         else:
                             panel() if part == "devices" else panel.build()
+            for _, part, _, builder in self._more:
+                if shown(part):
+                    with self._card():
+                        builder()
 
     @staticmethod
     def _export_button() -> None:

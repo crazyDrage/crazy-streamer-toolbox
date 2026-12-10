@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from copy import deepcopy
+from dataclasses import replace
 from typing import Any
 from urllib.parse import quote
 
@@ -10,6 +11,7 @@ from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.deck.deck import Deck
 from streamer_toolbox.core.deck.deck_button import GO_TO_PAGE, DeckButton
 from streamer_toolbox.core.deck.deck_images import DeckImages
+from streamer_toolbox.core.flows.started_by import FROM_BUTTON, started_by
 from streamer_toolbox.core.deck.deck_page import MOST, DeckPage
 from streamer_toolbox.core.deck.deck_pager import DeckPager
 from streamer_toolbox.core.deck.deck_presses import DeckPresses
@@ -398,6 +400,7 @@ class LiveDeckView:
         key = id(button)
         self._running[key] = self._running.get(key, 0) + 1
         tile.classes(add="tb-running")
+        came = started_by.set((FROM_BUTTON, button.id))  # `from` and `id` on its flow's Manual Start box
         try:
             result = await self._actions.run(button.action, **params)
         except Exception as e:
@@ -405,6 +408,7 @@ class LiveDeckView:
             ui.notify(f"{button.label} failed: {e}", type="negative")
             return
         finally:
+            started_by.reset(came)
             self._presses.end(busy)
             self._running[key] -= 1
             if not self._running[key]:  # pressed twice: only the last run ending stops the pulse
@@ -488,8 +492,9 @@ class LiveDeckView:
 
     async def _edit(self, page: DeckPage, index: int | None, spot: tuple[int, int] | None = None) -> None:
         button = page.buttons[index] if index is not None else None
+        taken = frozenset(b.id for b in self._deck.buttons() if b is not button)
         result = await DeckButtonDialog(button, page.name, [p.name for p in self._deck.pages], self._actions,
-                                        self._flows, self._images, self._picker).open()
+                                        self._flows, self._images, self._picker, taken).open()
         if result is None:
             return
         if index is not None:
@@ -541,7 +546,7 @@ class LiveDeckView:
         copied = self._user.get(CLIPBOARD_KEY)
         if not copied:
             return
-        self._add(page, DeckButton.from_dict(copied), spot)
+        self._add(page, replace(DeckButton.from_dict(copied), id=""), spot)  # a new ID when saved
         self._save()
 
     @staticmethod
@@ -636,6 +641,7 @@ class LiveDeckView:
         """A copy of the button on the same page, at the first free spot."""
         copy = deepcopy(page.buttons[index])
         copy.x = copy.y = -1
+        copy.id = ""  # a new ID when saved
         page.buttons.append(copy)
         page.place()
         self._save()

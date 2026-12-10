@@ -130,6 +130,37 @@ class TestFlowRunner(unittest.IsolatedAsyncioTestCase):
         self.assertCountEqual(self.calls[3:], [{"slow": "a"}, {"slow": "b"}, {"hide": "a", "shown": "ok"},
                                                {"hide": "b", "shown": "ok"}])  # the run waited for both rounds
 
+    async def test_repeat_and_loop_next_dot_start_the_next_round_while_this_one_goes_on(self) -> None:
+        """His 12-09: "this loop boxes needs an `next` trigger input" (Loop, Repeat); Repeat's number dot."""
+        for loop in (FlowNode("loop", "logic.repeat", {"times": 2}),
+                     FlowNode("loop", "logic.loop", {"rounds": 2})):
+            self.calls.clear()
+            count = "number" if loop.action == "logic.repeat" else "round"
+            nodes = (loop, FlowNode("show", "a.record", {"show": f"${{box.loop.{count}}}"}),
+                     FlowNode("slow", "a.slow", {"label": f"${{box.loop.{count}}}"}),
+                     FlowNode("slower", "a.slow", {"label": "x"}),
+                     FlowNode("hide", "a.record", {"hide": f"${{box.loop.{count}}}"}),
+                     FlowNode("end", "a.record", {"end": "done"}))
+            done = "done" if loop.action == "logic.repeat" else "stopped"
+            wires = (FlowWire("start", "out", "loop"), FlowWire("loop", "each", "show"),
+                     FlowWire("show", "done", "loop", "next"), FlowWire("show", "done", "slow"),
+                     FlowWire("slow", "done", "slower"), FlowWire("slower", "done", "hide"),
+                     FlowWire("loop", done, "end"))
+            await self.runner.run(Flow("f", "F", nodes, wires))
+            # round 2 started before round 1 was done (Loop waits its 0.05 s pause first); each hides its own
+            self.assertLess(self.calls.index({"show": 2}), self.calls.index({"hide": 1}), loop.action)
+            self.assertIn({"hide": 2}, self.calls)
+            self.assertEqual(self.calls[-1], {"hide": 2})  # the run waited for both rounds
+            self.assertIn({"end": "done"}, self.calls)
+
+    async def test_repeat_without_a_next_wire_waits_for_each_round_and_counts(self) -> None:
+        nodes = (FlowNode("loop", "logic.repeat", {"times": 2}),
+                 FlowNode("slow", "a.slow", {"label": "${box.loop.number}"}),
+                 FlowNode("hide", "a.record", {"hide": "${box.loop.number}"}))
+        wires = (FlowWire("start", "out", "loop"), FlowWire("loop", "each", "slow"), FlowWire("slow", "done", "hide"))
+        await self.runner.run(Flow("f", "F", nodes, wires))
+        self.assertEqual(self.calls, [{"slow": 1}, {"hide": 1}, {"slow": 2}, {"hide": 2}])
+
     async def test_for_each_without_a_next_wire_waits_for_each_round(self) -> None:
         nodes = (FlowNode("loop", "logic.for_each", {"items": '["a", "b"]'}),
                  FlowNode("slow", "a.slow", {"label": "${box.loop.item}"}),
@@ -260,7 +291,9 @@ class TestFlowRunner(unittest.IsolatedAsyncioTestCase):
         results, error = await self.runner.test_run(flow, {}, {"user": "TestViewer", "reward": "Lizard"})
         self.assertIsNone(error)
         self.assertEqual(self.calls, [{"who": "TestViewer", "start": "Lizard"}])
-        self.assertEqual(self.runner.last_result("f", "start"), (True, {}))  # Manual Start gives nothing
+        # Manual Start: what started it (his 12-09) and what the test gave
+        self.assertEqual(self.runner.last_result("f", "start"),
+                         (True, {"from": "test", "id": "", "user": "TestViewer", "reward": "Lizard"}))
 
     async def test_a_test_run_from_a_box_runs_it_and_what_comes_after(self) -> None:
         nodes = (FlowNode("n1", "a.record", {"n": 1}), FlowNode("n2", "a.record", {"n": 2}),

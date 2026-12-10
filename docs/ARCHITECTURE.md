@@ -64,6 +64,8 @@ core/                    shared building blocks, no service-specific code. Every
                          ConnectionStatus, ConnectionState, SettingField, NotConnectedError;
                          boxes/wait_until_connected = logic.wait_until_connected (his 11-22: after Start program;
                          looks at the status, ConnectionManager.check = one keep_alive every 2 s while it waits)
+                         boxes/is_connected = system.is_connected (his 12-09: Programs · Is connected, then /
+                         else like If; one check, never waits; switched off = else)
   layout/                box maths (pure)
   media/                 video size + length probing (Mp4HeaderProbe: tkhd / mvhd), VideoActions (video.info:
                          width, height, seconds, orientation); sound: MiniaudioSoundPlayer + SoundActions
@@ -152,7 +154,9 @@ core/                    shared building blocks, no service-specific code. Every
                          understand / to_kind: number / text / yes/no / list / object); ObjectActions (object.get /
                          has / keys / values / set / remove / build: on wired objects, changing gives a new one),
                          TextActions (text.split / join / replace / length / case / trim)
-  system/                ProgramActions (system.run = Run program: output / exit code / timeout, flow only),
+  system/                ProgramActions (system.run = Run program: output / exit code / timeout, flow only;
+                         system.open_website = Open website: webbrowser.open, http(s) or an .html file on this PC, flow only;
+                         system.start_steam_game = Start Steam game: steam://rungameid/<App ID> through webbrowser.open, flow only),
                          ConnectionPrograms (his 11-22: Connection.program = its program's file names; the path
                          in toolbox.toml [programs], set on its tab (ProgramRow: searched only when he presses Add program
                          path or Find, his "not just because we can") with ProgramFinder:
@@ -208,7 +212,12 @@ core/                    shared building blocks, no service-specific code. Every
                          every change with why, two files of 5 MB at most), PointRules ([points] in
                          toolbox.toml), PointEarner (EventBus → chatters paid every few minutes, bonuses, the
                          points chat command), PointActions (boxes)
-  variables/             VariableStore: the variables, one JSON file each (config/variables/<name>.json)
+  variables/             VariableStore: the variables, one JSON file each (config/variables/<name>.json);
+                         VariableGroups (variables.groups: variable_groups.json {name: group}; NO_GROUP
+                         "No group" = in none, never a group's name; remember() keeps a group typed in a box
+                         until a variable is in it, not saved). boxes/variable_box.py: what every variable box
+                         shares: groups_and_none, names_in_group, in_group (reading: only that group counts),
+                         keep_in_group (writing: put / "No group" takes out / "" leaves it), GROUP_HINT
   connections/left_out   LEFT_OUT: the connections this copy leaves out (empty in the project; a build
                          adds the untested ones at start, see core/testing), and
                          which events go with a connection (hides triggers of off / left-out ones)
@@ -245,7 +254,8 @@ connections/             ONLY the connection classes, one per service
                          connection's websocket → lumia.event
   voicemod/              VoicemodActions (voice, random voice, soundboard, switches) over its Control API
   heartrate/             HeartRate: the last heart rate whichever service told it (pulsoid_connection.py,
-                         hyperate_connection.py), the `heartrate` event, the heartrate.get box
+                         hyperate_connection.py, bluetooth_heart_rate_connection.py: a strap straight over
+                         Bluetooth, BleakStrap + HeartRatePacket), the `heartrate` event, the heartrate.get box
   crowdcontrol_connection.py  listens to a streamer's public topic on Crowd Control's websocket →
                          crowdcontrol.effect (no sub folder: it has no boxes)
   discord/               DiscordActions: a message into a channel through its webhook
@@ -355,6 +365,9 @@ gui/
     flow_editor/         FlowEditor and what it uses: drafts (mutable copies), NodeEditor (one box's form), BoxDots (what a box takes and gives: fields, data
                          dots, kinds, the wires a field may take, its summary; no drawing),
                          ParamInput (value / variable / Live value / flow input / wire from a box),
+                         FlowDraft.rename_input (an input renamed: ${box.input.x} / ${input.x} follow,
+                         FlowEditor._input_renamed on blur), NodeEditor's Result part ("its group" first,
+                         then the variable; _set_group),
                          ValueLinesInput (a Value box's lines), ActionPicker (Add menu with search),
                          FlowListView (SAMMI-like list), FlowBoxView + DrawflowGraph (boxes and wires),
                          AnimationInput / AnimationDialog / AnimationMap (a box's own model animation)
@@ -551,6 +564,14 @@ class attributes are the RegisteredAction options below, `help` / `label` the te
 (JSON boxes, flows as boxes and plugins of api 1 to 3 use it directly):
 - category = the part before the dot (`obs`, `vts`, `logic`, ...; titles in `CATEGORY_TITLES`), `group` = the sub
   category in the editor's Add menu (Category → Sub category → Action, like SAMMI, with search).
+- `follows = {"name": "group"}` (2026-12-08, his Get variable "the name is connected to the group"): that
+  field's options provider is called with the other field's value (`async def names(self, group: str = "")`);
+  the other field is a chooser (the form is drawn again), and NodeEditor._drop_unfit takes out a value that is
+  in another choice's list (a newly typed name stays). Every variable box: Group first, Name follows it.
+- `gives_settings` (2026-12-08, FlowNode / NodeDraft, the box's "Give its settings" switch, not a box option):
+  FlowRunner._call keeps `_settings_of(action, params)` (the handler's defaults + the fields as run) under
+  `<id>@settings`; `${box.n3.@settings}` reads it (box_wire.SETTINGS); BoxDots adds the `settings` dot,
+  DrawflowGraph puts it on its own row below the others (settings_push, flow_boxes.js).
 - `options = {"param": async () -> list[str] | dict[str, str]}`: choices for that parameter (OBS scenes, VTS
   models/hotkeys); a dict is value → label (SAMMI buttons: ID → "text · deck [ID]").
 - `capture`: the **Save current** button. `"other.action:param"` runs other.action and stores its result in the

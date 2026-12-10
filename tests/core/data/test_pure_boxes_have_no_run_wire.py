@@ -16,7 +16,8 @@ from streamer_toolbox.core.variables.variable_store import VariableStore
 # what has to keep its run wire: changes a variable, branches (then / else), or is random (two readers would get
 # different picks)
 KEEP_RUN_WIRE = {"list.add", "list.remove", "list.contains", "object.has", "list.random", "list.shuffle",
-                 "object.create", "object.set"}  # his 12-01: Create object runs before a loop, Set in object in it
+                 "object.create", "object.set",  # his 12-01: Create object runs before a loop, Set in object in it
+                 "list.create", "list.insert", "list.remove_at"}  # his 12-07: the same for Create list
 
 
 class TestPureBoxesHaveNoRunWire(unittest.IsolatedAsyncioTestCase):

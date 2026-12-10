@@ -62,6 +62,7 @@ class Box(ABC):
     fills: dict[str, FillProvider] = {}                      # setting a field fills others
     live_hints: dict[str, HintProvider] = {}                 # a hint worked out from the box's values
     variable_fields: tuple[str, ...] = ()                    # fields that hold a variable's name
+    follows: dict[str, str] = {}                             # a field whose list follows another field's value
     capture: str = ""                                        # an action that saves the program's state
     copies: str = ""                                         # "action:Button text": a button copies its text
 

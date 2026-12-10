@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.actions.action_description import describe_action
+from streamer_toolbox.core.flows.started_by import FROM_API, started_by
 from streamer_toolbox.api.caller import Caller
 from streamer_toolbox.api.caller_auth import CallerAuth
 
@@ -60,6 +61,7 @@ def build_action_router(actions: ActionRegistry, auth: CallerAuth,
             inspect.signature(actions.get(name).handler).bind(**params)
         except TypeError as e:
             raise HTTPException(status_code=422, detail=f"bad parameters for {name}: {e}")
+        came = started_by.set((FROM_API, ""))  # `from` on a flow's Manual Start box
         try:
             result = await actions.run(name, **params)
         except Exception as e:
@@ -68,6 +70,8 @@ def build_action_router(actions: ActionRegistry, auth: CallerAuth,
                 on_run(who.name, name, False, e)
             log.warning("action %s from %s failed: %s", name, who.name, e)
             return JSONResponse(status_code=500, content={"action": name, "error": str(e)})
+        finally:
+            started_by.reset(came)
         if on_run:
             on_run(who.name, name, True, result)
         return {"action": name, "result": result}

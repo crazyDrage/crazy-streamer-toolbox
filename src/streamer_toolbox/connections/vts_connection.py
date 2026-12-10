@@ -36,6 +36,7 @@ from streamer_toolbox.connections.vtube_studio.vts_tracking_settle import SETTLE
 
 PLUGIN = {"pluginName": "streamer-toolbox", "pluginDeveloper": "crazyDrage"}
 USER_DENIED = 50
+LOAD_COOLDOWN, LOAD_TRIES = 153, 4  # "model load cooldown": VTS loads one model every 2 seconds
 TRACKING = "vts.tracking"
 MODEL_LOADED = "vts.model_loaded"  # event: {model} when VTube Studio finished loading a model
 # VTS event → (toolbox event, its data from VTS's data); MODEL_LOADED is handled on its own (only when loaded)
@@ -75,7 +76,8 @@ class VtsConnection(ConnectionBase, ModelMover):
 
     def __init__(self, settings: dict[str, Any], token_path: Path, positions: VtsPositionStore,
                  client_factory: Callable[[str], Any] = VtsClient, token_timeout: float = 120,
-                 events: EventBus | None = None, tracking_seconds: float = SETTLE_SECONDS) -> None:
+                 events: EventBus | None = None, tracking_seconds: float = SETTLE_SECONDS,
+                 cooldown_seconds: float = 1.0) -> None:
         super().__init__({"url": "ws://127.0.0.1:8001"}, settings)
         self._token_path = token_path
         self._positions = positions
@@ -87,6 +89,7 @@ class VtsConnection(ConnectionBase, ModelMover):
         self._client: Any = None
         self._items = VtsItemActions(self._request)
         self._animation: tuple[asyncio.Task, VtsAnimationPlayer] | None = None  # the one playing (one at a time)
+        self._cooldown_seconds = cooldown_seconds  # between two tries of a model load VTS refused as too soon
 
     def fields(self) -> list[SettingField]:
         return [SettingField("url", "Address", hint="VTube Studio → Settings → Start API (port 8001)")]
@@ -219,7 +222,14 @@ class VtsConnection(ConnectionBase, ModelMover):
         found = next((m for m in models if model in (m["modelName"], m["modelID"])), None)
         if found is None:
             raise KeyError(f"VTube Studio has no model {model!r}")
-        await self._request("ModelLoadRequest", {"modelID": found["modelID"]})
+        for attempt in range(LOAD_TRIES):
+            try:
+                await self._request("ModelLoadRequest", {"modelID": found["modelID"]})
+                break
+            except VtsApiError as e:  # VTS loads one model every 2 s (seen 12-07): wait that out, then again
+                if e.error_id != LOAD_COOLDOWN or attempt == LOAD_TRIES - 1:
+                    raise
+                await asyncio.sleep(self._cooldown_seconds)
         if to_bool(wait_until_loaded):
             await self._wait_for_model(found["modelName"], float(seconds))
 

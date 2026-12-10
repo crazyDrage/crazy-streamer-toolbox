@@ -5,9 +5,9 @@ from typing import Any
 
 from streamer_toolbox.connections.obs.boxes.media_status import MediaStatus
 from streamer_toolbox.connections.obs.boxes.new_media_source import NewMediaSource
-from streamer_toolbox.connections.obs.boxes.obs_audio_box import monitor_type, track_numbers, TRACKS
-from streamer_toolbox.connections.obs.boxes.obs_media_playback_shared import (ADDRESS_STARTS, FINISHED, PLACE,
-                                                                              STARTED, _seconds)
+from streamer_toolbox.connections.obs.boxes.obs_audio_box import MONITORING, monitor_type, track_numbers, TRACKS
+from streamer_toolbox.connections.obs.boxes.obs_media_playback_shared import (ADDRESS_STARTS, FINISHED, STARTED,
+                                                                              _seconds, fitted_like)
 from streamer_toolbox.connections.obs.boxes.place_like_source import PlaceLikeSource
 from streamer_toolbox.connections.obs.boxes.play_video_once import PlayVideoOnce
 from streamer_toolbox.connections.obs.boxes.wait_until_media_is_over import WaitUntilMediaIsOver
@@ -37,10 +37,13 @@ class ObsMediaPlayback:
                     MediaStatus(self)):
             actions.add_box(box, "obs")
 
-    async def play_once(self, scene: str, file: str, monitoring: str = "monitor and output", tracks: Any = "",
-                        volume: float = 1.0, place_like: str = "", wait: bool = True,
-                        place: Any = "") -> dict[str, Any]:
-        made = await self.new_media_source(scene, file)
+    async def play_once(self, scene: str, file: str, monitoring: str = "", tracks: Any = "",
+                        volume: Any = "", place_like: str = "", wait: bool = True,
+                        place: Any = "", name: str = "") -> dict[str, Any]:
+        """His 12-09: the new source is called `name`; empty: the Place like source's name + _<hash>, without
+        one temp_video_<hash>."""
+        name = str(name or "").strip() or f"{str(place_like or '').strip() or 'temp_video'}_{uuid.uuid4().hex[:6]}"
+        made = await self.new_media_source(scene, file, name)
         name = made["source"]
         try:
             await self._set_up(scene, name, made["item_id"], monitoring, tracks, volume, place_like, place)
@@ -83,37 +86,72 @@ class ObsMediaPlayback:
         return {"state": str(status.get("mediaState", "")).removeprefix("OBS_MEDIA_STATE_").lower(),
                 "seconds": _seconds(status.get("mediaDuration")), "position": _seconds(status.get("mediaCursor"))}
 
-    async def _set_up(self, scene: str, name: str, item: int, monitoring: str, tracks: Any, volume: float,
+    async def _set_up(self, scene: str, name: str, item: int, monitoring: str, tracks: Any, volume: Any,
                       place_like: str, place: Any = "") -> None:
-        await self._requests("SetInputAudioMonitorType", {"inputName": name, "monitorType": monitor_type(monitoring)})
-        if str(tracks).strip():
+        """His 12-09: with a source to place like (the template), the new source goes right above it, and the sound
+        settings left empty (monitoring, tracks, volume) are the template's; its balance and sync offset too.
+        Without a template: monitor and output, OBS's default tracks, full volume, as before."""
+        place_like = str(place_like or "").strip()
+        template = await self._requests.scene_item_id(scene, place_like) if place_like else None
+        audio = await self._audio_of(place_like) if place_like else {}
+        monitoring = str(monitoring or "").strip()
+        await self._requests("SetInputAudioMonitorType", {"inputName": name, "monitorType": monitor_type(monitoring)
+                             if monitoring else audio.get("monitorType", MONITORING["monitor and output"])})
+        if str(tracks or "").strip():
             on = track_numbers(tracks)
             await self._requests("SetInputAudioTracks", {"inputName": name,
                                                          "inputAudioTracks": {t: t in on for t in TRACKS}})
-        if float(volume) != 1.0:
-            await self._requests("SetInputVolume", {"inputName": name, "inputVolumeMul": max(float(volume), 0.0)})
+        elif "inputAudioTracks" in audio:
+            await self._requests("SetInputAudioTracks", {"inputName": name,
+                                                         "inputAudioTracks": audio["inputAudioTracks"]})
+        mul = max(float(volume), 0.0) if str(volume if volume is not None else "").strip() else \
+            audio.get("inputVolumeMul", 1.0)
+        if mul != 1.0:
+            await self._requests("SetInputVolume", {"inputName": name, "inputVolumeMul": mul})
+        if audio.get("inputAudioBalance", 0.5) != 0.5:
+            await self._requests("SetInputAudioBalance", {"inputName": name,
+                                                          "inputAudioBalance": audio["inputAudioBalance"]})
+        if audio.get("inputAudioSyncOffset", 0):
+            await self._requests("SetInputAudioSyncOffset", {"inputName": name,
+                                                             "inputAudioSyncOffset": audio["inputAudioSyncOffset"]})
         if place not in (None, ""):  # a place of its own wins over "like a source"
             await self._requests("SetSceneItemTransform", {
                 "sceneName": scene, "sceneItemId": item,
                 "sceneItemTransform": ObsPlacement.from_value(place).to_transform()})
-        elif place_like:
-            await self._place_like(scene, item, place_like)
+        elif template is not None:
+            await self._place_like_item(scene, item, template)
+        if template is not None:  # right above the template (a new source starts on top of the scene)
+            index = (await self._requests("GetSceneItemIndex", {"sceneName": scene,
+                                                                "sceneItemId": template}))["sceneItemIndex"]
+            await self._requests("SetSceneItemIndex", {"sceneName": scene, "sceneItemId": item,
+                                                       "sceneItemIndex": index + 1})
+
+    async def _audio_of(self, source: str) -> dict[str, Any]:
+        """The template's sound settings OBS gives; a source without sound (an image, a colour) gives none."""
+        found: dict[str, Any] = {}
+        for request, key in (("GetInputAudioMonitorType", "monitorType"), ("GetInputAudioTracks", "inputAudioTracks"),
+                             ("GetInputVolume", "inputVolumeMul"), ("GetInputAudioBalance", "inputAudioBalance"),
+                             ("GetInputAudioSyncOffset", "inputAudioSyncOffset")):
+            try:
+                answer = await self._requests(request, {"inputName": source})
+            except ObsRequestError:
+                continue
+            if key in answer:
+                found[key] = answer[key]
+        return found
 
     async def _place_like(self, scene: str, item: int, other: str) -> None:
-        """Same spot, and fitted into the other source's box (its bounds, or the size it is shown at)."""
-        other_id = await self._requests.scene_item_id(scene, other)
+        await self._place_like_item(scene, item, await self._requests.scene_item_id(scene, other))
+
+    async def _place_like_item(self, scene: str, item: int, other_id: int) -> None:
+        """Same spot, and fitted into the other source's box (its bounds, or the size it is shown at). His 12-09
+        ("it doesn't use the size of the `Place like source`"): a source that has no size of its own right now
+        (an empty Media Source, sound only) gives its scale instead, so the new one is shown that much smaller or
+        bigger."""
         now = (await self._requests("GetSceneItemTransform", {"sceneName": scene,
                                                               "sceneItemId": other_id}))["sceneItemTransform"]
-        place = {k: now[k] for k in PLACE if k in now}
-        has_bounds = now.get("boundsType", "OBS_BOUNDS_NONE") != "OBS_BOUNDS_NONE"
-        place.update({"boundsType": now["boundsType"] if has_bounds else "OBS_BOUNDS_SCALE_INNER",
-                      "boundsWidth": now["boundsWidth"] if has_bounds else now.get("width", 0),
-                      "boundsHeight": now["boundsHeight"] if has_bounds else now.get("height", 0)})
-        if place["boundsWidth"] <= 0 or place["boundsHeight"] <= 0:  # the other one has no size (sound only)
-            for key in ("boundsType", "boundsWidth", "boundsHeight"):
-                place.pop(key)
         await self._requests("SetSceneItemTransform", {"sceneName": scene, "sceneItemId": item,
-                                                       "sceneItemTransform": place})
+                                                       "sceneItemTransform": fitted_like(now)})
 
     async def _play_and_remove(self, name: str) -> dict[str, Any]:
         try:

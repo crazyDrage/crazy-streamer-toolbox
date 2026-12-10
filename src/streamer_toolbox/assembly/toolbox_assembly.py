@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import logging
 from pathlib import Path
+from typing import Any
 
 from nicegui import Client, app, ui
 
@@ -12,6 +13,7 @@ from streamer_toolbox.api.media_router import build_media_router
 from streamer_toolbox.api.static_router import build_static_router
 from streamer_toolbox.api.inbound_router import build_inbound_router
 from streamer_toolbox.core.actions.registered_action import OptionsProvider
+from streamer_toolbox.core.connections.boxes.is_connected import IsConnected
 from streamer_toolbox.core.connections.boxes.wait_until_connected import WaitUntilConnected
 from streamer_toolbox.core.connections.connection_watcher import STATUS, ConnectionWatcher
 from streamer_toolbox.core.interfaces.connection import Connection
@@ -69,6 +71,9 @@ from streamer_toolbox.core.deck.deck_images import URL as DECK_IMAGES_URL
 from streamer_toolbox.core.deck.deck_images import DeckImages
 from streamer_toolbox.core.fonts.font_library import FontLibrary
 from streamer_toolbox.core.deck.boxes.show_live_page import ShowLivePage
+from streamer_toolbox.core.deck.boxes.set_button_value import SetButtonValue
+from streamer_toolbox.core.deck.boxes.get_button_value import GetButtonValue
+from streamer_toolbox.core.deck.boxes.set_button_label import SetButtonLabel
 from streamer_toolbox.core.deck.deck_pager import DeckPager
 from streamer_toolbox.core.deck.deck_states import DeckStates
 from streamer_toolbox.core.deck.deck_store import DeckStore
@@ -141,6 +146,7 @@ from streamer_toolbox.core.upgrades.shared_chat_upgrade import SharedChatUpgrade
 from streamer_toolbox.core.upgrades.chat_emotes_upgrade import ChatEmotesUpgrade
 from streamer_toolbox.core.upgrades.emoji_dict_upgrade import EmojiDictUpgrade
 from streamer_toolbox.core.upgrades.keep_emotes_upgrade import KeepEmotesUpgrade
+from streamer_toolbox.core.upgrades.button_ids_upgrade import ButtonIdsUpgrade
 from streamer_toolbox.core.upgrades.profile_picture_upgrade import ProfilePictureUpgrade
 from streamer_toolbox.core.upgrades.settings_version import SETTINGS_VERSION
 from streamer_toolbox.core.upgrades.youtube_accounts_upgrade import YouTubeAccountsUpgrade
@@ -334,7 +340,9 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     programs = ConnectionPrograms(connections.all, config.tables.get(PROGRAMS, {}), ConfigTableWriter(args.config),
                                   ProgramFinder(RunningPrograms().paths, InstalledPrograms().places))
     actions.add_box(StartProgram(programs), "system")
-    actions.add_box(CloseProgram(programs, ProgramCloser(RunningPrograms().processes)), "system")
+    closer = ProgramCloser(RunningPrograms().processes)
+    actions.add_box(CloseProgram(programs, closer), "system")
+    actions.add_box(IsConnected(connections), "system")  # Programs · Is connected, like If (his 12-09)
     actions.add_box(WaitUntilConnected(connections), "logic")  # next to Wait; after Start program (his 11-22)
     actions.sort_into(lambda: {category: SERVICES for c in connections.all()
                                for category in (c.id, BOX_CATEGORY.get(c.id, c.id))}
@@ -381,6 +389,9 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     deck_store = DeckStore(args.config.parent / "live_deck.json", lambda: flows.all())
     deck_pager = DeckPager()
     actions.add_box(ShowLivePage(deck_pager, deck_store), "live")
+    actions.add_box(SetButtonValue(deck_store, actions), "live")
+    actions.add_box(GetButtonValue(deck_store, actions), "live")
+    actions.add_box(SetButtonLabel(deck_store), "live")
     # values a flow keeps a while under a name (his round 90: a chatter's picture isn't asked every message)
     remembered = RememberedValues(args.config.parent / "cache" / "remembered_values.json")
     RememberedActions(remembered).add_to(actions)
@@ -456,7 +467,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
         SharedChatUpgrade(lambda: event_types.add_values("chat", (EventValue("channel"),
                                                                   EventValue("shared", "false", "yes_no"),
                                                                   EventValue("channel_icon"))), flows),
-        KeepEmotesUpgrade(flows)],
+        KeepEmotesUpgrade(flows), ButtonIdsUpgrade(deck_store.give_ids)],
         back_up=upgrade_backup)
     for line in upgrades.run() + conversion.leftovers():
         log.info("settings upgrade %s", line)
@@ -627,7 +638,9 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                                                              STATUS: connection_choices},
                                                             box_filters, switched_off, last_events,
                                                             test_view, trigger_accounts, practices).build)
-    shell.page("Variables", "/variables", VariablesPage(variables, flows).build)
+    variables_page = VariablesPage(variables, flows)
+    shell.page("Variables", "/variables", variables_page.build)
+    shell.sub_items["/variables"] = variables_page.side_items  # his 12-07: "the side tab (left) like in flows"
     ui_registry.tools.insert(0, ("toolbox", "Twitch", "live_tv", "Your channel point rewards (and more Twitch things "
                                  "later)", lambda: TwitchTool(twitch, flows).build()))
     ui_registry.tools.insert(1, ("toolbox", "Points", "toll", "Your own currency: how viewers earn it, and who has "
@@ -686,6 +699,10 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     # his 11-24 easter egg: "vex.hex" on Settings → About switches dev mode on (Settings → Dev)
     dev_mode = DevMode(bool(config.tables.get(DEV_TABLE, {}).get("enabled", False)), ConfigTableWriter(args.config))
     app.on_startup(listing.start)
+    mcp = toolbox_mcp(args.config.parent, secrets.path("mcp_key.txt"), actions, flows, runner, widget_store, variables,
+                      connections, port, activity)
+    if mcp is not None:
+        app.include_router(mcp[0].router())
     settings_page = SettingsPage(args.config, ui_registry, access, devices, port,
                                 restart, BoxFilterPanel(box_filters, actions),
                                 TestViewPanel(test_view, lambda: gate.items()),
@@ -694,7 +711,8 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                                 ExportPanel(exporter.finder, exporter, importer),
                                  FontsPanel(font_library), LogPanel(LogFile(args.config.parent / "logs")),
                                 AboutPanel(dev_mode), StaticFilesPanel(static_folder),
-                                (DevPanel(dev_mode, toolbox_update, restart, toolbox_folder), lambda: dev_mode.on))
+                                (DevPanel(dev_mode, toolbox_update, restart, toolbox_folder), lambda: dev_mode.on),
+                                (("MCP", "mcp", "smart_toy", mcp[1].build),) if mcp is not None else ())
     shell.page("Settings", "/settings", settings_page.build)
     shell.sub_items["/settings"] = settings_page.sections
 
@@ -719,3 +737,24 @@ def _is_login_client(client_id: str) -> bool:
     """Whether that open page is the login page: a device that isn't signed in may only use the socket for it."""
     client = Client.instances.get(client_id)
     return client is not None and client.page.path == "/login"
+
+
+def toolbox_mcp(folder: Path, key: Path, actions: ActionRegistry, flows: FlowLibrary, runner: FlowRunner,
+                widgets: WidgetStore, variables: VariableStore, connections: ConnectionManager, port: int,
+                activity: ActivityLog) -> tuple[Any, Any] | None:
+    """The MCP server and its Settings part (his 12-07), when this copy has it: it stays out of the public repo
+    until it is tested (his word), so a copy without its folder simply has no MCP."""
+    try:
+        from streamer_toolbox.gui.components.mcp_settings_panel import McpSettingsPanel
+        from streamer_toolbox.mcp_server.toolbox_mcp import ToolboxMcp
+    except ModuleNotFoundError as e:
+        if e.name and e.name.startswith(("streamer_toolbox.mcp_server", "streamer_toolbox.gui.components.mcp_")):
+            return None
+        raise
+    from streamer_toolbox.core.app_version import APP_VERSION
+    from streamer_toolbox.core.connections.secret_file import SecretFile
+
+    mcp = ToolboxMcp(folder / "mcp", SecretFile(key, "MCP key"), actions, flows, runner, widgets, variables,
+                     connections.all, TRIGGER_KINDS, APP_VERSION, port,
+                     lambda tool, ok, result: activity.add("MCP", tool, ok, result))
+    return mcp, McpSettingsPanel(mcp)

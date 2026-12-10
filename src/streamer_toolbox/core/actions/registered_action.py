@@ -148,6 +148,9 @@ class RegisteredAction:
     first_only: bool = False
     keeps: bool = False  # Create object: its value is made once per run and kept (Set in object changes it)
     writes_back: str = ""  # Set in object: run on a wire, its result goes into the keeping box this field reads
+    # {field: the field its list follows}: the field's options provider is called with that field's value (Get
+    # variable's Name lists the variables of its Group, his 12-08)
+    follows: dict[str, str] = field(default_factory=dict)
     # set by the registry for a connection with several accounts (ActionRegistry.accounts_for): is its Multiple
     # accounts switch on; the box then has an Account field (AccountHandler)
     accounts: Callable[[], bool] | None = None
@@ -196,7 +199,7 @@ class RegisteredAction:
 
     def choosers(self) -> set[str]:
         """The fields other fields' showing depends on."""
-        return {chooser for chooser, _ in self.shown.values()}
+        return {chooser for chooser, _ in self.shown.values()} | set(self.follows.values())
 
     def filled(self, params: Mapping[str, Any], name: str, value: Any) -> dict[str, Any]:
         """The box's values after `name` is set to `value`, with what `fills` gives for it (see the class)."""

@@ -88,6 +88,7 @@ class ThingActions:
 | `once_per_flow=True` | a flow takes one of it; Add box, paste and duplicate say no to a second (End) |
 | `retrigger="if_started_again"` | that field ("nothing", "restart", "add") says what a new start of the flow does while the box waits: the handler gets the run's `Retrigger` (`ctx.retrigger()`, `await .wait(seconds, mode)`) (Wait) |
 | `variable_fields=("name",)` | the field holds a variable's own name: it gets a variable picker, and renaming the variable renames it (Set variable) |
+| `follows={"name": "group"}` | that field's list follows another field: its `options` provider is called with the other field's value (`async def names(self, group: str = "")`, also called without it), the form is drawn again when that field changes, and a value that isn't in the new list is taken out (a wired or `${...}` value stays). Put the field it follows first in `run` (Get variable: Group, then Name) |
 | `keys_of="object"` | the keys of what is wired into (or typed in) that field become the box's data dots, following the wire and kept on the box (`FlowNode.outputs`) for when nothing is known (Object values) |
 | `output_names="outputs"` | that text field holds names separated by commas (`text, count`); each one becomes a data dot of the box, a key of its result (Run Python; kept on the box as `FlowNode.outputs`) |
 | `alongside="if_already_looping"` | a box with `entries` runs once at a time per flow; this field set to `"alongside"` gives every run its own copy (a stop from a run goes to its own copy, from a run without one to all) (Loop) |

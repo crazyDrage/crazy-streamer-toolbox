@@ -488,7 +488,7 @@ class FlowsPage:
         if self._copied is None:
             return
         made = self._library.paste_above(self._copied, above.name)
-        ui.notify(f"{made.label} pasted above {above.label}" + (" (without its triggers, so a redeem doesn't start "
+        ui.notify(f"{made.label} pasted above {above.label}" + (" (its triggers are off, so a redeem doesn't start "
                                                                 "both)" if self._copied.triggers else ""),
                   type="positive")
         self.build.refresh()
@@ -698,7 +698,7 @@ class FlowsPage:
 
     def _duplicate(self, flow: Flow) -> None:
         made = self._library.duplicate(flow)
-        ui.notify(f"{made.label} created" + (" (without its triggers, so a redeem doesn't start both)"
+        ui.notify(f"{made.label} created" + (" (its triggers are off, so a redeem doesn't start both)"
                                              if flow.triggers else ""), type="positive")
         self.build.refresh()
 

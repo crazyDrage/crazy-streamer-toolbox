@@ -8,6 +8,7 @@ from streamer_toolbox.connections.firebot_connection import FirebotConnection
 from streamer_toolbox.connections.heartrate.heart_rate import HeartRate
 from streamer_toolbox.connections.fansly_connection import FanslyConnection
 from streamer_toolbox.connections.hyperate_connection import HypeRateConnection
+from streamer_toolbox.connections.bluetooth_heart_rate_connection import BluetoothHeartRateConnection
 from streamer_toolbox.connections.keyboard.pynput_key_listener import PynputKeyListener
 from streamer_toolbox.connections.keyboard_connection import KeyboardConnection
 from streamer_toolbox.connections.lumia_connection import LumiaConnection
@@ -108,6 +109,7 @@ class BuiltInConnections:
             VoicemodConnection(tables.get("voicemod", {}), secret("voicemod_key.txt")),
             PulsoidConnection(tables.get("pulsoid", {}), secret("pulsoid_token.txt"), heart),
             HypeRateConnection(tables.get("hyperate", {}), secret("hyperate_key.txt"), heart),
+            BluetoothHeartRateConnection(tables.get("bluetooth_heart_rate", {}), heart),
             DiscordConnection(tables.get("discord", {}), secret("discord_webhook.txt")),
             TiltifyConnection(tables.get("tiltify", {}), secret("tiltify_secret.txt"), events),
             CrowdControlConnection(tables.get("crowdcontrol", {}), events),

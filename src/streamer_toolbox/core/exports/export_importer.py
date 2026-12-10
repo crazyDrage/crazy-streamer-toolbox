@@ -227,6 +227,8 @@ class ExportImporter:
 
     def _put_variable(self, key: str, data: dict[str, Any], entry, export, both: bool, renamed) -> None:
         self._variables.set(key, data.get("value"))
+        if data.get("group"):  # his 12-07: the group came along (an older export has none: it stays as it is)
+            self._variables.groups.put(key, str(data["group"]))
 
     def _put_widget(self, key: str, data: dict[str, Any], entry, export, both: bool, renamed) -> None:
         files = {name: export.files[place] for name, place in (entry.get("files") or {}).items()

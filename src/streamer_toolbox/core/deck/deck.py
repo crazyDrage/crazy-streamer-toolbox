@@ -28,6 +28,30 @@ class Deck:
         page.place()
         return cls([page])
 
+    def buttons(self) -> list[DeckButton]:
+        """Every button, page by page."""
+        return [button for page in self.pages for button in page.buttons]
+
+    def button(self, button_id: str) -> DeckButton | None:
+        return next((b for b in self.buttons() if b.id == button_id), None)
+
+    def give_ids(self) -> int:
+        """Every button without an ID, or with one an earlier button has (a copy, an imported page), gets a free
+        one: button_1, button_2, ... How many got one."""
+        taken = {b.id for b in self.buttons() if b.id}
+        seen: set[str] = set()
+        given = 0
+        for button in self.buttons():
+            if not button.id or button.id in seen:
+                number = 1
+                while f"button_{number}" in taken:
+                    number += 1
+                button.id = f"button_{number}"
+                taken.add(button.id)
+                given += 1
+            seen.add(button.id)
+        return given
+
     def page(self, name: str) -> DeckPage | None:
         return next((p for p in self.pages if p.name == name), None)
 

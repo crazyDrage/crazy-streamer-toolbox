@@ -1,8 +1,10 @@
 import json
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from streamer_toolbox.core.deck.deck import Deck
+from streamer_toolbox.core.deck.deck_button import DeckButton
 from streamer_toolbox.core.files.write_whole import write_whole
 from streamer_toolbox.core.flows.flow import Flow
 
@@ -70,8 +72,13 @@ class DeckStore:
         return True
 
     def load(self) -> Deck:
-        if not self._path.is_file():
-            return Deck.from_flows(self._flows())
+        """The deck; each button with its ID (one the file doesn't have yet is given while it is read, the same each
+        time; saving keeps it)."""
+        deck = self._read() if self._path.is_file() else Deck.from_flows(self._flows())
+        deck.give_ids()
+        return deck
+
+    def _read(self) -> Deck:
         return Deck.from_dict(json.loads(self._path.read_text(encoding="utf-8")))
 
     def keep(self) -> None:
@@ -82,8 +89,38 @@ class DeckStore:
             self.save(self.load())
 
     def save(self, deck: Deck) -> None:
+        """Writes the deck; a button without an ID (new, a copy) gets one first (Deck.give_ids)."""
+        deck.give_ids()
         self._path.parent.mkdir(parents=True, exist_ok=True)
         if self._path.is_file():
             self._history = [*self._history, self._path.read_text(encoding="utf-8")][-UNDO_STEPS:]
         write_whole(self._path, json.dumps(deck.to_dict(), indent=2, ensure_ascii=False))
         self._wrote()
+
+    def give_ids(self) -> int:
+        """Settings version 13 (ButtonIdsUpgrade): every saved button gets an ID; how many got one. A deck never
+        saved is left alone (its buttons get their IDs when it is first saved)."""
+        if not self._path.is_file():
+            return 0
+        deck = self._read()
+        given = deck.give_ids()
+        if given:
+            self.save(deck)
+        return given
+
+    def set_value(self, button_id: str, name: str, value: Any) -> DeckButton:
+        """One of the button's "Values it sends" (Set button value); the button."""
+        return self._change(button_id, lambda button: button.params.__setitem__(name, value))
+
+    def set_label(self, button_id: str, label: str) -> DeckButton:
+        """The text on the button (Set button label); the button."""
+        return self._change(button_id, lambda button: setattr(button, "label", label))
+
+    def _change(self, button_id: str, change: Callable[[DeckButton], None]) -> DeckButton:
+        deck = self.load()
+        button = deck.button(button_id)
+        if button is None:
+            raise KeyError(f"the Live deck has no button with the ID {button_id!r}")
+        change(button)
+        self.save(deck)
+        return button

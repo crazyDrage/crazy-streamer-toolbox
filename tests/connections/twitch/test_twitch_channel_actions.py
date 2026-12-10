@@ -29,6 +29,14 @@ class TestTwitchChannelActions(unittest.IsolatedAsyncioTestCase):
             "tags": ["English", "VTuber"]})
         self.assertEqual(self.helix.sent("GET", "streams"), [({"user_id": "42"}, {})])
 
+    async def test_channel_of_another_user(self) -> None:
+        """His 12-10: a raider's game and title (the raid's user_login in User)."""
+        info = await self.run_box("get_channel", user=" @Viewer ")
+        self.assertEqual((info["title"], info["category"]), ("Lizards!", "Just Chatting"))
+        self.assertEqual(self.helix.sent("GET", "users"), [({"login": "viewer"}, {})])
+        self.assertEqual(self.helix.sent("GET", "channels"), [({"broadcaster_id": "77"}, {})])
+        self.assertEqual(self.helix.sent("GET", "streams"), [({"user_id": "77"}, {})])
+
     async def test_channel_offline(self) -> None:
         self.helix.answers[("GET", "streams")] = {"data": []}
         info = await self.run_box("get_channel")

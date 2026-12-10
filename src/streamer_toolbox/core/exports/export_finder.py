@@ -202,7 +202,8 @@ class ExportFinder:
             data = {"name": key, **FlowStore.to_data(self._flows.get(key))}
             return data, _files_in(data)
         if kind == "variable":
-            return {"value": self._variables.get(key)}, {}
+            group = self._variables.groups.of(key)  # his 12-07: a variable's group goes along
+            return {"value": self._variables.get(key), **({"group": group} if group else {})}, {}
         if kind == "page":
             page = self._deck.load().page(key).to_dict()
             page.pop("buttons")  # they are parts of their own (their pictures, their flows)

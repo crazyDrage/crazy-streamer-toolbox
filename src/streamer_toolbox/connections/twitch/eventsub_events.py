@@ -63,6 +63,10 @@ def to_event(kind: str, e: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
             "message": text, "command": command, "args": args,
             "user": e.get("chatter_user_name", ""), "user_login": e.get("chatter_user_login", ""),
             "message_id": e.get("message_id", ""), "role": role(badges),
+            # Twitch's badge lists as it sent them (his 12-07: "as raw as possible"), [{"set_id", "id", "info"}]:
+            # every badge, also the ones role leaves out (a bot can be mod and VIP). source_badges = their badges
+            # in the channel a shared chat message was written in (Twitch: null outside shared chat -> [])
+            "badges": _raw_list(e.get("badges")), "source_badges": _raw_list(e.get("source_badges")),
             "user_id": e.get("chatter_user_id", ""), "color": e.get("color", ""),
             "emotes": emotes(e.get("message") or {}, len(written) - len(written.lstrip())),
             "channel": (e.get("source_broadcaster_user_name") if shared else e.get("broadcaster_user_name")) or "",
@@ -153,6 +157,10 @@ def emotes(message: dict[str, Any], cut: int = 0) -> list[dict[str, Any]]:
             found.append({"name": name, "id": str(emote["id"]), "start": at - cut, "end": at - cut + len(name) - 1})
         at += len(name)
     return found
+
+
+def _raw_list(value: Any) -> list[Any]:
+    return list(value) if isinstance(value, list) else []
 
 
 def role(badges: list[dict[str, Any]]) -> str:

@@ -23,7 +23,7 @@ class WaitUntilVariable(VariableBox):
 
     def __init__(self, variables: VariableStore) -> None:
         super().__init__(variables)
-        self.options = {"name": self.names, "op": fixed_choices(OPERATORS)}
+        self.options = {"name": self.names_by_group, "op": fixed_choices(OPERATORS)}
 
     async def run(self, name: str, op: str = "==", value: Any = "", seconds: float = 10.0) -> bool:
         changed = asyncio.Event()

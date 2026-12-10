@@ -132,6 +132,10 @@ class FlowStore:
                 entry["enabled"] = False
             if node.save_as:
                 entry["save_as"] = node.save_as
+            if node.save_as and node.save_group:
+                entry["save_group"] = node.save_group
+            if node.gives_settings:
+                entry["gives_settings"] = True
             if node.note:
                 entry["note"] = node.note
             if node.box is not None:
@@ -143,7 +147,8 @@ class FlowStore:
             nodes.append(entry)
         if flow.groups:
             data["groups"] = [{"id": g.id, "label": g.label, "color": g.color, "box": _rounded(g.box),
-                               "size": _rounded(g.size), **({"folded": True} if g.folded else {})}
+                               "size": _rounded(g.size), **({"folded": True} if g.folded else {}),
+                               **({"members": list(g.members)} if g.folded and g.members is not None else {})}
                               for g in flow.groups]
         data["nodes"] = nodes
         wires = tomlkit.array()
@@ -160,7 +165,14 @@ def _spot(data: dict[str, Any], key: str = "box") -> tuple[float, float] | None:
 
 def _group(g: dict[str, Any]) -> FlowGroup:
     return FlowGroup(str(g["id"]), str(g.get("label", "Group")), str(g.get("color", "blue")),
-                     _spot(g) or (0.0, 0.0), _spot(g, "size") or (420.0, 280.0), bool(g.get("folded", False)))
+                     _spot(g) or (0.0, 0.0), _spot(g, "size") or (420.0, 280.0), bool(g.get("folded", False)),
+                     _members(g))
+
+
+def _members(g: dict[str, Any]) -> tuple[str, ...] | None:
+    """A folded group's boxes (node ids); None when open or not saved yet (older files: found by its area)."""
+    members = g.get("members")
+    return tuple(str(m) for m in members) if g.get("folded") and isinstance(members, list) else None
 
 
 def _rounded(spot: tuple[float, float]) -> list[int]:
@@ -171,7 +183,8 @@ def _node(node_id: str, n: dict[str, Any]) -> FlowNode:
     return FlowNode(node_id, n["action"], dict(n.get("params", {})), bool(n.get("enabled", True)),
                     n.get("note", ""), n.get("save_as", ""), tuple(n["box"]) if "box" in n else None,
                     {str(k): str(v) for k, v in dict(n.get("outputs", {})).items()},
-                    FrozenBox.from_data(n["frozen"]) if isinstance(n.get("frozen"), dict) else None)
+                    FrozenBox.from_data(n["frozen"]) if isinstance(n.get("frozen"), dict) else None,
+                    str(n.get("save_group", "")), bool(n.get("gives_settings", False)))
 
 
 def _from_steps(steps: list[dict[str, Any]]) -> tuple[tuple[FlowNode, ...], tuple[FlowWire, ...]]:

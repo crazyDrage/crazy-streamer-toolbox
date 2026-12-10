@@ -11,7 +11,7 @@ from streamer_toolbox.core.data.box_value import understand
 from contextvars import ContextVar
 
 from streamer_toolbox.core.flows.box_signals import ALONGSIDE, ALWAYS, NEXT, BoxSignals
-from streamer_toolbox.core.flows.box_wire import WIRE_IN, field_of
+from streamer_toolbox.core.flows.box_wire import SETTINGS, WIRE_IN, field_of
 from streamer_toolbox.core.flows.flow import Flow
 from streamer_toolbox.core.flows.flow_gate import FlowGate
 from streamer_toolbox.core.flows.flow_node import FlowNode
@@ -20,9 +20,11 @@ from streamer_toolbox.core.flows.flow_skipped import FlowSkipped
 from streamer_toolbox.core.flows.flow_step_error import FlowStepError
 from streamer_toolbox.core.flows.flow_stopped import FlowStopped
 from streamer_toolbox.core.flows.flow_wire import DONE, INPUT, START
+from streamer_toolbox.core.flows.started_by import FROM, FROM_FLOW, FROM_TEST, ID, started_by
 from streamer_toolbox.core.flows.current_box import current_box, started_at
 from streamer_toolbox.core.flows.retrigger import ON_RETRIGGER
 from streamer_toolbox.core.variables.variable_store import VariableStore
+from streamer_toolbox.core.variables.boxes.variable_box import keep_in_group
 
 log = logging.getLogger(__name__)
 PLACEHOLDER = re.compile(r"\$\{(event|input|var|get|box)\.([\w.@]+)\}")  # @ = a helper (${box.n3.@keys})
@@ -95,6 +97,8 @@ class FlowRunner:
         and the first failure, instead of raising. event: what a trigger would give (its Start box's values),
         start: which Start box it starts at. start_at: a box id: "Test run from here", that box and what is wired
         after it run; a value from a box before it is what that box gave last time (like Test box)."""
+        if start == START:  # `from` on the Manual Start box
+            event = {FROM: FROM_TEST, ID: "", **(event or {})}
         try:
             return (await self._run(flow, event, inputs, start_at=start_at, start=start)).results, None
         except FlowStepError as e:
@@ -105,6 +109,8 @@ class FlowRunner:
     async def _run(self, flow: Flow, event: dict[str, Any] | None, inputs: dict[str, Any] | None,
                    ended: asyncio.Future | None = None, start_at: str | None = None, start: str = START) -> FlowRun:
         defaults = {i.name: i.default for i in flow.inputs if i.default is not None}
+        if start == START:
+            event = {**_came_from(), **(event or {})}
         run = FlowRun(flow, event or {}, {**defaults, **(inputs or {})}, test=start_at is not None, ended=ended,
                       start=start)
         task = asyncio.create_task(self._go(run, start_at))
@@ -140,7 +146,7 @@ class FlowRunner:
     async def _go(self, run: FlowRun, start_at: str | None) -> None:
         flow, start = run.flow, run.start
         if start_at is None:
-            self._last[(flow.name, start)] = dict(run.event) if start != START else {}  # its Last start, the
+            self._last[(flow.name, start)] = dict(run.event)  # its Last start (Manual: from, id), the
             self._last[(flow.name, INPUT)] = dict(run.inputs)                          # kinds of its dots
             await self._follow(run, start, "out")
         else:
@@ -170,6 +176,16 @@ class FlowRunner:
         """(True, result) if the box ran (or was tested) since the toolbox started, else (False, None)."""
         key = (flow_name, node_id)
         return key in self._last, self._last.get(key)
+
+    def forget(self, flow: Flow) -> int:
+        """Clear debug (his 12-08): the boxes' last results go, so the next run shows only its own. What the Start
+        boxes and the Input box got last stays (Test box reads it); a frozen box keeps what it saved. How many
+        went."""
+        keep = {INPUT, *flow.starts()}
+        gone = [key for key in self._last if key[0] == flow.name and key[1].split(SETTINGS)[0] not in keep]
+        for key in gone:
+            del self._last[key]
+        return len(gone)
 
     def register(self, flow: Flow) -> None:
         """Makes the flow the action flow.<name>; its inputs become the action's parameters. A flow with Flow
@@ -424,6 +440,8 @@ class FlowRunner:
                 params[key] = await self._typed(value, run, pulled)
             else:
                 params[key] = await self._fill(value, run, pulled)
+        if node.gives_settings:
+            self._keep(run, node.id + SETTINGS, _settings_of(action, params))
         token, dot_token = current_box.set((run.flow.name, node.id)), started_at.set(dot)
         try:
             result = await self._actions.run(node.action, **params)
@@ -432,6 +450,7 @@ class FlowRunner:
             current_box.reset(token)
         if node.save_as and not inspect.isasyncgen(result):
             self._variables.set(node.save_as, result)
+            keep_in_group(self._variables, node.save_as, node.save_group)  # "No group": out of its group
         return result
 
     async def _typed(self, value: Any, run: FlowRun, pulled: dict[str, Any]) -> Any:
@@ -468,20 +487,28 @@ class FlowRunner:
                 return field_of(started.get(first, ""), rest, first) if first else started
             if node_id not in pulled:
                 pulled[node_id] = await self._box_result(run, node_id)
+            first, _, rest = fields.partition(".")
+            if first == SETTINGS:
+                return field_of(self._settings(run, node_id), rest, f"box {node_id}'s settings")
             return field_of(pulled[node_id], fields, f"box {node_id}")
         source = run.event if kind == "event" else run.inputs
         return source.get(path, "")
 
-    @staticmethod
-    def _started(run: FlowRun, node_id: str) -> dict[str, Any] | None:
+    def _started(self, run: FlowRun, node_id: str) -> dict[str, Any] | None:
         """The values of a Start box or the Input box in this run; None for other boxes. A trigger's Start box that
-        didn't start this run gives nothing (each Start box on its own, his round 63)."""
+        didn't start this run gives nothing (each Start box on its own, his round 63). In a test (Test box) it gives
+        what it gave last time: his 12-08 Test box on a box after "!load" read the variable "vts_chat_state" instead
+        of "vts_chat_state_this", because the command's args were empty."""
         if node_id == INPUT:
             return run.inputs
-        if node_id == START:  # files from before round 63 read event and inputs here
-            return {**run.event, **run.inputs}
+        if node_id == START:  # files from before round 63 read event and inputs here; from, id
+            event = run.event or (self._last.get((run.flow.name, START)) or {} if run.test else {})
+            return {**event, **run.inputs}
         if run.flow.trigger(node_id) is not None:
-            return run.event if node_id == run.start else {}
+            if node_id == run.start:
+                return run.event
+            last = self._last.get((run.flow.name, node_id)) if run.test else None
+            return dict(last) if isinstance(last, dict) else {}
         return None
 
     async def _box_result(self, run: FlowRun, node_id: str) -> Any:
@@ -550,7 +577,8 @@ class FlowRunner:
         return task
 
     def _write_back(self, run: FlowRun, field: Any, result: Any) -> None:
-        """Set in object run on a wire (his 12-01): its object read whole from a keeping box (Create object)
+        """Set in object (or Insert into list, Remove at position) run on a wire (his 12-01, 12-07): its object or
+        list read whole from a keeping box (Create object, Create list)
         becomes the result, for the rest of this run. The kept dict is changed in place, so a round running
         alongside sees it too."""
         found = re.fullmatch(r"\$\{box\.([^.}]+)\}", str(field or "").strip())
@@ -562,15 +590,50 @@ class FlowRunner:
         if isinstance(kept, dict) and isinstance(result, dict):
             kept.clear()
             kept.update(result)
+        elif isinstance(kept, list) and isinstance(result, list):  # Create list (his 12-07), changed in place too
+            kept[:] = result
         else:
             self._remember(run, target, result)
 
     def _remember(self, run: FlowRun, node: FlowNode, result: Any) -> None:
-        run.values[node.id] = result
+        self._keep(run, node.id, result)
+
+    def _keep(self, run: FlowRun, key: str, value: Any) -> None:
+        """A box's result (key = its id) or its settings (id + SETTINGS), for the data wires of this run (and this
+        round), and as its last one for a Test box."""
+        run.values[key] = value
         mine = _ROUND.get()
         if mine is not None:
-            mine[node.id] = result
-        self._last[(run.flow.name, node.id)] = result
+            mine[key] = value
+        self._last[(run.flow.name, key)] = value
+
+    def _settings(self, run: FlowRun, node_id: str) -> dict[str, Any]:
+        """What box node_id ran with in this run (its `settings` dot); a test run may use the last known."""
+        node = run.flow.node(node_id)
+        if node is None or not node.gives_settings:
+            raise KeyError(f"box {node_id} gives no settings: switch on \"Give its settings\" in its window")
+        key = node_id + SETTINGS
+        mine = _ROUND.get()
+        if mine is not None and key in mine:
+            return mine[key]
+        if key in run.values:
+            return run.values[key]
+        known, last = self.last_result(run.flow.name, key)
+        if run.test and known:
+            return last
+        raise RuntimeError(f"box {node_id} hasn't run yet, so it has no settings to give")
+
+
+def _settings_of(action: Any, params: dict[str, Any]) -> dict[str, Any]:
+    """Every field of the box, as it ran: the filled-in values, a field left empty with its default, in the
+    box's own order (his 12-08: "every input that can be set")."""
+    handler = getattr(action, "handler", None)
+    fields = {}
+    if handler is not None:
+        for p in inspect.signature(handler).parameters.values():
+            if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY) and p.default is not p.empty:
+                fields[p.name] = p.default
+    return {**fields, **params}
 
 
 def _log_failure(task: asyncio.Task) -> None:
@@ -582,3 +645,10 @@ def _port(ports: tuple[str, ...], result: Any) -> str:
     if isinstance(result, str) and result in ports:
         return result
     return ports[0] if result else ports[1]
+
+
+def _came_from() -> dict[str, str]:
+    """What started a run at the Manual Start box: another flow (a box of it is running right now; the button that
+    started that one stays), else what the caller set (a Live button, the API, MCP; the toolbox by default)."""
+    came, came_id = started_by.get()
+    return {FROM: FROM_FLOW if current_box.get() is not None else came, ID: came_id}

@@ -153,6 +153,26 @@ class TestFlowRunnerDataWires(unittest.IsolatedAsyncioTestCase):
         await self.runner.run(flow, event={"user": "Kit"})  # Manual Start: no wire, nothing runs
         self.assertEqual(len(self.calls), 1)
 
+    async def test_test_box_reads_what_a_start_box_gave_last_time(self) -> None:
+        # his 12-08: Test box after "!load this" read "vts_chat_state" (empty args) instead of "..._this"
+        node = FlowNode("n1", "a.record", {"said": "${box.t1.args}"})
+        flow = Flow("f", "F", (node,), (FlowWire("t1", "out", "n1"),), (FlowTrigger("twitch.chat", {}, "t1"),))
+        await self.runner.run_node(flow, node)
+        await self.runner.run(flow, event={"args": "this"}, start="t1")
+        await self.runner.run_node(flow, node)
+        self.assertEqual(self.calls, [{"said": ""}, {"said": "this"}, {"said": "this"}])
+
+    async def test_clear_debug_forgets_box_results_but_keeps_what_start_boxes_got(self) -> None:
+        node = FlowNode("n1", "a.record", {"said": "${box.t1.args}"})
+        flow = Flow("f", "F", (node,), (FlowWire("t1", "out", "n1"),), (FlowTrigger("twitch.chat", {}, "t1"),))
+        other = Flow("g", "G", (node,), (FlowWire("t1", "out", "n1"),), (FlowTrigger("twitch.chat", {}, "t1"),))
+        await self.runner.run(flow, event={"args": "this"}, start="t1")
+        await self.runner.run(other, event={"args": "that"}, start="t1")
+        self.assertEqual(1, self.runner.forget(flow))
+        self.assertEqual((False, None), self.runner.last_result("f", "n1"))
+        self.assertEqual((True, {"args": "this"}), self.runner.last_result("f", "t1"))
+        self.assertTrue(self.runner.last_result("g", "n1")[0])  # another flow keeps its own
+
     async def test_a_flow_with_output_boxes_gives_them_back_as_named_outputs(self) -> None:
         # "Play video"-like inner flow: gives back seconds; the outer flow reads it over a data wire
         inner = Flow("inner", "Inner", (FlowNode("n1", "a.position"),

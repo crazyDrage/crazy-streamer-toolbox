@@ -328,6 +328,21 @@ class TestVtsConnection(unittest.IsolatedAsyncioTestCase):
                 await actions.run("vts.load_model", model="Human", seconds=0.5)
             await connection.stop()
 
+    async def test_load_model_waits_out_vts_cooldown(self) -> None:
+        """Seen 12-07 (his !load test flow): VTS refuses a second model load within 2 seconds (error 153)."""
+        async with FakeVtsServer() as server:
+            connection = self._paired(server)
+            connection._cooldown_seconds = 0
+            actions = ActionRegistry()
+            connection.add_actions(actions)
+            server.cooldown_refusals = 2
+            await actions.run("vts.load_model", model="Human")
+            self.assertEqual(server.model["modelName"], "Human")
+            server.cooldown_refusals = 4  # still refused after the last try: the box fails
+            with self.assertRaisesRegex(Exception, "cooldown"):
+                await actions.run("vts.load_model", model="Dragon")
+            await connection.stop()
+
     async def test_record_a_pin_spot_by_clicking_the_model_then_pin_there(self) -> None:
         click = {"modelLoaded": True, "loadedModelName": "Dragon", "modelWasClicked": True, "artMeshHits": [
             {"artMeshOrder": 1, "hitInfo": {"modelID": "d1", "artMeshID": "face_skin", "vertexID1": 1,

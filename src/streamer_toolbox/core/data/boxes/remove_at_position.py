@@ -5,10 +5,14 @@ from streamer_toolbox.core.interfaces.box import Box
 
 
 class RemoveAtPosition(Box):
+    """The list without one value. Without a wire into it, it works out its value whenever a field needs it; run on
+    a wire with a Create list in its List (his 12-07), the new list goes back into that Create list."""
+
     name = "remove_at"
-    data_only = True  # no run wire: only works out a value from its inputs (his rule, round 62 A / notes 10-29)
+    writes_back = "items"
     label = "Remove at position"
-    help = "The list without the value at a position (1 = first, -1 = last)"
+    help = "The list without the value at a position (1 = first, -1 = last). Run on a wire with a Create list in " \
+           "List: that Create list gets the new list"
     group = "New list"
     flow_only = True
 

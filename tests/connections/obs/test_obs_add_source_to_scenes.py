@@ -51,6 +51,28 @@ class TestObsAddSourceToScenes(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "which source"):
             await self.actions.run("obs.add_source_to_scenes", source="", places="Gaming")
 
+    async def test_place_like_source_names_the_template_and_fits_into_its_size(self) -> None:
+        # his 12-09: "`OBS · Add source to scenes` has the same problem as `OBS · Play video once` had"; his flow
+        # gives places that name the clip itself, the template's name went into the yes/no field
+        self.obs.responses["GetSceneItemTransform"] = {"sceneItemTransform": {
+            "positionX": 100.0, "positionY": 50.0, "rotation": 0.0, "alignment": 5, "scaleX": 0.5, "scaleY": 0.5,
+            "width": 640.0, "height": 360.0, "boundsType": "OBS_BOUNDS_NONE", "boundsWidth": 0.0}}
+        await self.actions.run("obs.add_source_to_scenes", source="so_clip_abc", like="so_clip",
+                               place_like="so_clip", places=[{"scene": "Gaming", "source": "so_clip_abc",
+                                                              "item_id": 9}])
+        self.assertEqual(self.obs.sent("GetSceneItemId"), [{"sceneName": "Gaming", "sourceName": "so_clip"}])
+        self.assertEqual(self.obs.sent("SetSceneItemTransform"), [{"sceneName": "Gaming", "sceneItemId": 11,
+                                                                   "sceneItemTransform": {
+            "positionX": 100.0, "positionY": 50.0, "rotation": 0.0, "alignment": 5,
+            "boundsType": "OBS_BOUNDS_SCALE_INNER", "boundsWidth": 640.0, "boundsHeight": 360.0}}])
+        self.assertEqual(self.obs.sent("GetSceneItemIndex"), [{"sceneName": "Gaming", "sceneItemId": 5}])
+        self.assertEqual(self.obs.sent("SetSceneItemIndex")[0]["sceneItemIndex"], 3)
+
+    async def test_it_is_never_placed_like_itself(self) -> None:
+        await self.actions.run("obs.add_source_to_scenes", source="so_clip_abc",
+                               places=[{"scene": "Gaming", "source": "so_clip_abc"}])
+        self.assertEqual((self.obs.sent("SetSceneItemTransform"), self.obs.sent("SetSceneItemIndex")), ([], []))
+
     async def test_take_out_keeps_the_source(self) -> None:
         taken = await self.actions.run("obs.take_out_of_scenes", places=[
             {"scene": "Gaming", "source": "clip-player", "item_id": 11},
