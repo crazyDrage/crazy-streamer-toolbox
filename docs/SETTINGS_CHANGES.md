@@ -30,6 +30,11 @@ need a step; they are listed under "Without a step" in their version's entry.
 
 ## Next version (not released yet)
 
+Nothing yet.
+
+
+## In v0.7.0 (2026-12-13): still version 13, no step
+
 Without a step:
 - The `twitch` table can have `variables_made = "yes"` (his 12-11): the first connect made the variables of the group `twitch_variables` (Latest follower, Sub points, ..., the lists `twitch_follows` / `twitch_subs` / `twitch_cheers` / `twitch_raids`, `twitch_stream_started`, `twitch_month`), each with its name in texts. Variables already there keep their value. An older toolbox ignores the key and leaves the variables as they are (it doesn't update them).
 - `follower_check` in the `twitch` table is shown as "Update events every (seconds)" now: the same check also asks subs, sub points and this month's bits and corrects the twitch_variables. Same key, same value.
