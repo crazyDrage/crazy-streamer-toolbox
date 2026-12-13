@@ -240,20 +240,21 @@ class ToolboxUpdate:
     def _unpack(archive: Path, target: Path) -> Path:
         """The archive into target (no name in it can lead out of it); the folder in it that holds src/. In the long
         path form on Windows: the deepest library files are longer than 260 characters there (12-13)."""
-        target = long_path(target)
-        shutil.rmtree(target, ignore_errors=True)
-        target.mkdir(parents=True)
+        long = long_path(target)
+        shutil.rmtree(long, ignore_errors=True)
+        long.mkdir(parents=True)
         if archive.name.endswith(".zip"):
             with zipfile.ZipFile(archive) as packed:
-                packed.extractall(target)  # zipfile drops "..", drive letters and leading slashes
+                packed.extractall(long)  # zipfile drops "..", drive letters and leading slashes
         else:
             with tarfile.open(archive) as packed:
-                packed.extractall(target, filter="data")
-        new = next((d.parent.parent for d in sorted(target.glob("*/src/streamer_toolbox")) if d.is_dir()), None)
+                packed.extractall(long, filter="data")
+        new = next((d.parent.parent for d in sorted(long.glob("*/src/streamer_toolbox")) if d.is_dir()), None)
         if new is None:
-            shutil.rmtree(target, ignore_errors=True)
+            shutil.rmtree(long, ignore_errors=True)
             raise RuntimeError("the download has no toolbox in it")
-        return Path(str(new).removeprefix("\\\\?\\"))  # the usual form for ready.json and the swap's start
+        # in the form target came in (for ready.json and the swap's start; GitHub's runner: RUNNER~1, 12-13)
+        return target / new.relative_to(long)
 
     def _read(self, name: str) -> dict[str, Any]:
         try:
