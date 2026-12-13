@@ -121,6 +121,7 @@ class Packager:
             shutil.rmtree(folder)
         folder.mkdir(parents=True)
         python = self._version
+        launcher = False
         copied = self._files(folder)  # before the Linux Python: it installs from the copied requirements.txt
         if self._target == LINUX:
             python = self._linux_python.put(folder, folder / "requirements.txt")
@@ -128,11 +129,14 @@ class Packager:
             self._python(folder / "python")
             self._tkinter(folder / "python")
             self._libraries(folder / "python" / "Lib" / "site-packages")
-            if not self._launcher.build(folder):
+            launcher = self._launcher.build(folder)
+            if not launcher:
                 print(f"no {EXE} in this build (this PC has no gcc for Windows programs): only the .bat files")
         self._start_scripts(folder, self._target)
         self._licences(folder)
         self._compile(folder)
+        if self._target != LINUX and launcher and not (folder / EXE).is_file():
+            print(f"{EXE} is gone before packing: it was made earlier in this build")  # dev.1 / dev.2: missing
         archive = self._tar(folder, name) if self._target == LINUX else self._zip(folder, name)
         # no arrow in it: not every console can print one
         print(f"everything in it (Settings, What you see): {copied} toolbox files, Python {python} -> {archive} ({archive.stat().st_size / 1e6:.1f} MB)")

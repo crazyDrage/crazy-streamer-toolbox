@@ -98,7 +98,11 @@ jobs:
         if: matrix.target == 'windows'
         shell: bash
         # no grep -q: it would stop reading at the match and unzip dies of SIGPIPE (exit 141 under pipefail)
-        run: unzip -l build/${{ matrix.file }} | grep "crazy-streamer-toolbox-windows/crazy-streamer-toolbox.exe"
+        run: |
+          ls -la build/crazy-streamer-toolbox-windows/*.exe 2>&1 | sed 's/^/::notice::in the build folder: /' || true
+          unzip -l build/${{ matrix.file }} > listing.txt || echo "::warning::unzip -l said $?"
+          grep -F "crazy-streamer-toolbox-windows/crazy-streamer-toolbox.exe" listing.txt \
+            || { echo "::error::the zip has no crazy-streamer-toolbox.exe ($(grep -c . listing.txt) lines listed)"; exit 1; }
       # the three ways to start (his 2026-11-03), and tkinter for Start settings (the embeddable Python has none:
       # the packager copies it from setup-python's)
       - name: The Windows download has its three start files and tkinter

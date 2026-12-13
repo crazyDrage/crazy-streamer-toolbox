@@ -27,4 +27,6 @@ class WindowsLauncher:
             return False
         subprocess.run([compiler, "-O2", "-s", "-municode", "-mwindows", str(SOURCE), "-o", str(folder / EXE)],
                        check=True)
+        made = folder / EXE
+        print(f"{EXE}: {made.stat().st_size if made.is_file() else 'NOT THERE'} bytes, made with {compiler}")
         return True
