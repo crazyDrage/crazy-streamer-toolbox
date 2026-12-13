@@ -8,6 +8,7 @@ from nicegui import ui
 from streamer_toolbox.connections.discord.discord_actions import DiscordActions
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.not_connected_error import NotConnectedError
@@ -32,6 +33,7 @@ class DiscordConnection(ConnectionBase):
     id = "discord"
     title = "Discord"
     icon = "forum"
+    kind = connection_kinds.MESSAGES
 
     def __init__(self, settings: dict[str, Any], webhook_path: Path,
                  transport: httpx.AsyncBaseTransport | None = None) -> None:

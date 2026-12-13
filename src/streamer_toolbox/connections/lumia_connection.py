@@ -9,6 +9,7 @@ from nicegui import ui
 from streamer_toolbox.connections.lumia.lumia_actions import LumiaActions
 from streamer_toolbox.connections.websocket.line_connection import LineConnection
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.not_connected_error import NotConnectedError
@@ -39,6 +40,7 @@ class LumiaConnection(LineConnection):
     id = "lumia"
     title = "Lumia Stream"
     icon = "lightbulb"
+    kind = connection_kinds.STREAM_TOOL
     program = ("Lumia Stream.exe",)  # Start program, Find (his 11-22)
 
     def __init__(self, settings: dict[str, Any], token_path: Path, events: EventBus,

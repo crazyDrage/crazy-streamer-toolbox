@@ -37,7 +37,9 @@ trigger matches start; alerts and widgets listen to the same bus.
 
 - A flow trigger is the event's name plus field patterns (`*` wildcards). Chat triggers have two special
   keys: `words` and `who` (the lowest role that may start it).
-- Redeem triggers keep the reward's id, so a renamed reward still matches.
+- Redeem triggers keep the redeem's own id (the local redeem list, connections/twitch/redeem_list.py), so a
+  renamed reward, or one taken off Twitch and put on again with a new Twitch id, still matches. A redeem
+  event's `reward_id` is that own id.
 - Every trigger of a flow is a Start box of its own (id t1, t2, ...): the run starts there, and
   `${box.t1.user}` reads its event (empty when another Start box started the run). When two triggers of one
   flow fit an event, the first one starts it.

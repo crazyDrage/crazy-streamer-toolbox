@@ -21,8 +21,21 @@ class TestWidgetHub(unittest.IsolatedAsyncioTestCase):
         self.hub.test("chat_box", "follower-latest")  # another widget's
         self.hub.reload("goal")
         back = self.hub.greeting("goal", self.hub.sent.run, 0)
-        self.assertEqual([m["type"] for m in back], ["hello", "event", "reload"])
-        self.assertEqual(self.hub.greeting("goal", self.hub.sent.run, back[-1]["id"])[1:], [])
+        self.assertEqual([m["type"] for m in back], ["hello", "event", "reload", "variables"])
+        self.assertEqual(self.hub.greeting("goal", self.hub.sent.run, back[-2]["id"])[1:-1], [])
+
+    def test_named_variables_reach_every_page_when_one_changes(self) -> None:
+        """His 12-11: a widget's text shows [Sub points] and changes with the variable."""
+        values = {"Sub points": 3}
+        self.hub.variables = lambda: dict(values)
+        inbox = self.hub.listen("goal")
+        self.assertEqual(self.hub.greeting("goal")[-1], {"type": "variables", "values": {"Sub points": 3}})
+        self.hub.variables_changed()
+        self.hub.variables_changed()  # nothing new: not sent again
+        values["Sub points"] = 4
+        self.hub.variables_changed()
+        sent = [inbox.get_nowait() for _ in range(inbox.qsize())]
+        self.assertEqual([m["values"]["Sub points"] for m in sent], [3, 4])
 
     def test_toolbox_events_in_streamelements_words(self) -> None:
         self.assertEqual(se_event("twitch.follow", {"user": "Dragon"}),

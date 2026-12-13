@@ -94,13 +94,15 @@ class TestFlowLibrary(unittest.IsolatedAsyncioTestCase):
                                (FlowWire("start", "out", "n1"),), (trigger,)))
         text = self.library.export_text("tick")
         self.assertIn('label = "Tick"', text)
-        copy = self.library.import_text(text, "tick.toml")  # Tick exists: a copy without triggers
-        self.assertEqual((copy.name, copy.label, copy.triggers), ("tick_imported", "Tick (imported)", ()))
+        copy = self.library.import_text(text, "tick.toml")  # Tick exists: a copy with its triggers off
+        self.assertEqual((copy.name, copy.label, [t.kind for t in copy.triggers], copy.triggers_enabled),
+                         ("tick_imported", "Tick (imported)", ["timer"], False))
+        self.assertEqual(len(copy.wires), 2)  # the trigger's wire stays too
         self.library.delete("tick")
         again = self.library.import_text(text, "tick.toml")  # nothing in the way: as it was, triggers too
         self.assertEqual((again.name, again.label, again.triggers), ("tick", "Tick", (replace(trigger, id="t1"),)))
         self.assertIn(FlowWire("t1", "out", "n1"), again.wires)  # its Start box, wired like Start
-        self.assertFalse([w for w in copy.wires if w.source == "t1"])  # the copy has no trigger, no wire from it
+        self.assertTrue([w for w in copy.wires if w.source == "t1"])  # its trigger stays, switched off, wired
         await self.actions.run("flow.tick")
         self.assertEqual(self.calls, [{"n": 1}])
         for bad in ("not = [toml", 'label = "no boxes"'):
@@ -142,9 +144,9 @@ class TestFlowLibrary(unittest.IsolatedAsyncioTestCase):
         text = self.library.folder_pack("lizard").to_text()
 
         copies = self.library.import_file(text, "lizard.flows.toml")  # both labels are taken here
-        self.assertEqual([(f.name, f.label, f.folder, f.triggers) for f in copies],
-                         [("add_imported", "Add (imported)", "lizard", ()),
-                          ("plus_one_imported", "Plus one (imported)", "lizard", ())])
+        self.assertEqual([(f.name, f.label, f.folder, f.triggers_enabled) for f in copies],
+                         [("add_imported", "Add (imported)", "lizard", False),
+                          ("plus_one_imported", "Plus one (imported)", "lizard", False)])
         self.assertEqual(copies[1].nodes[0].action, "flow.add_imported")  # its box runs the copy, not the old one
         await self.actions.run("flow.plus_one_imported")
         self.assertEqual(self.calls, [{"n": 1}])

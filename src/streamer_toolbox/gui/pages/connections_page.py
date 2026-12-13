@@ -1,10 +1,12 @@
 import secrets
 from pathlib import Path
 
-from nicegui import ui
+from nicegui import app, ui
 
 from streamer_toolbox.core.config.toolbox_config import ToolboxConfig
 from streamer_toolbox.core.connections.connection_manager import ConnectionManager
+from streamer_toolbox.core.connections.connection_sorting import (BY_NAME, BY_STATE, SORTS, sorted_connections,
+                                                                  sorted_groups)
 from streamer_toolbox.core.event_types.event_flows import EventFlows
 from streamer_toolbox.core.flows.default_flows import DefaultFlows
 from streamer_toolbox.core.interfaces.connection import Connection
@@ -17,12 +19,17 @@ from streamer_toolbox.gui.services.ui_registry import UiRegistry
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 TOOLBOX = "toolbox"  # ?show=toolbox: the toolbox's own API and callers
+SORT_KEY = "connections_sort"  # app.storage.general: Name / Type / Connected (his 12-11)
+CLOSED_KEY = "connections_closed"  # app.storage.general: the groups he folded away, "<sort>:<group>"
+GRID = "grid gap-3 w-full sm:grid-cols-2 xl:grid-cols-3 items-stretch"
 
 
 class ConnectionsPage:
     """Everything that talks to the toolbox or that it talks to. /connections is the overview: one card per
-    Connection (OBS, SAMMI, Mix It Up, ...) with its state, and the toolbox's own API. /connections?show=<id> is
-    one connection's settings (the left menu lists them under Connections), ?show=toolbox the API and callers.
+    Connection (OBS, SAMMI, Mix It Up, ...) with its state, and the toolbox's own API, sorted by name, type
+    or connected (his 12-11; groups with a separator that opens and closes them; the side menu in the same
+    order). /connections?show=<id> is one connection's settings (the left menu lists them under Connections),
+    ?show=toolbox the API and callers.
     Connections are set up right here; the API and callers are changed in config/toolbox.toml (restart needed).
     The overview and the menu leave out the connections his checks hide (`view`, Settings → What you see): such
     a connection stays as it is (connected or not), and its address still opens it."""
@@ -41,10 +48,16 @@ class ConnectionsPage:
         self._event_flows = event_flows
 
     def shown(self) -> list[Connection]:
-        """The connections the overview and the side menu list now."""
-        return [connection for connection in self._connections.all()
-                if not self._connections.is_paused(connection.id)
-                and (self._view is None or self._view.shows_key(f"{CONNECTION}:{connection.id}"))]
+        """The connections the overview and the side menu list now, in the order he sorted them by."""
+        return sorted_connections([connection for connection in self._connections.all()
+                                   if not self._connections.is_paused(connection.id)
+                                   and (self._view is None or self._view.shows_key(f"{CONNECTION}:{connection.id}"))],
+                                  self._sort())
+
+    @staticmethod
+    def _sort() -> str:
+        by = app.storage.general.get(SORT_KEY, BY_NAME)
+        return by if by in SORTS else BY_NAME
 
     def build(self) -> None:
         show = ui.context.client.request.query_params.get("show", "")
@@ -70,10 +83,63 @@ class ConnectionsPage:
         if hidden:
             ui.label(f"{hidden} connections hidden: {self._view.why()}. They stay as they are (connected or "
                      "not). Change it in Settings → What you see").classes("text-xs opacity-60")
-        with ui.element("div").classes("grid gap-3 w-full sm:grid-cols-2 xl:grid-cols-3 items-stretch"):
+        with ui.row().classes("items-center gap-2"):
+            ui.label("Sort by").classes("text-sm opacity-70")
+            ui.toggle(SORTS, value=self._sort(), on_change=lambda e: self._sort_by(e.value)) \
+                .props("dense no-caps unelevated")
+        self._groups()
+
+    def _sort_by(self, by: str) -> None:
+        app.storage.general[SORT_KEY] = by
+        ui.navigate.reload()  # drawn again: the side menu follows the new order too
+
+    @ui.refreshable
+    def _groups(self) -> None:
+        """His 12-11: by name one grid; by type or connected a separator per group (its name, how many) that
+        opens and closes it. Sorted by connected, a connection moves to its new group when its state changes."""
+        shown, by = self.shown(), self._sort()
+        with ui.element("div").classes(GRID):
             self._tile("lan", "Toolbox", TOOLBOX, "Its own API, and who may call it")
-            for connection in shown:
+            if by == BY_NAME:
+                for connection in shown:
+                    self._tile(connection.icon, connection.title, connection.id)
+        if by == BY_NAME:
+            return
+        for key, title, group in sorted_groups(shown, by):
+            self._group(f"{by}:{key}", title, group)
+        if by == BY_STATE:
+            states = {"seen": tuple(c.status.state for c in shown)}
+
+            def follow() -> None:
+                if states["seen"] != tuple(c.status.state for c in shown):
+                    self._groups.refresh()
+
+            ui.timer(2.0, follow)
+
+    def _group(self, key: str, title: str, group: list[Connection]) -> None:
+        closed = list(app.storage.general.get(CLOSED_KEY, []))
+        with ui.row().classes("items-center w-full gap-2 mt-3 no-wrap cursor-pointer select-none") as head:
+            arrow = ui.icon("chevron_right" if key in closed else "expand_more").classes("text-xl opacity-70")
+            ui.label(title).classes("text-sm font-semibold whitespace-nowrap")
+            ui.badge(str(len(group)), color="grey")
+            ui.element("div").classes("flex-1 border-t border-gray-500/40")
+        with ui.element("div").classes(GRID) as grid:
+            for connection in group:
                 self._tile(connection.icon, connection.title, connection.id)
+        grid.set_visibility(key not in closed)
+
+        def flip() -> None:
+            folded = list(app.storage.general.get(CLOSED_KEY, []))
+            if key in folded:
+                folded.remove(key)
+            else:
+                folded.append(key)
+            app.storage.general[CLOSED_KEY] = folded
+            grid.set_visibility(key not in folded)
+            arrow.name = "chevron_right" if key in folded else "expand_more"
+
+        head.on("click", flip)
+        head.tooltip("Open or close this group")
 
     def _tile(self, icon: str, title: str, show: str, note: str = "") -> None:
         """One card of the overview: a click opens that connection; its state stays current."""

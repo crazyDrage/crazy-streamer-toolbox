@@ -46,6 +46,17 @@ class TestLicenceList(unittest.TestCase):
             LicenceList(self.folder).write(self.site)
         self.assertFalse((self.folder / FILE).exists())
 
+    def test_a_library_whose_text_is_in_ours(self) -> None:
+        """proxy_tools (pywebview's, 12-13) has no licence file: its repository's text is in other-libraries.txt."""
+        self._library("proxy_tools", "0.1.0", "MIT", file="")
+        with self.assertRaisesRegex(ValueError, "proxy_tools 0.1.0 has no licence file"):  # not there yet
+            LicenceList(self.folder).write(self.site)
+        (self.folder / "licenses" / "other-libraries.txt").write_text(
+            "====\nproxy_tools 0.1.0 (brought by pywebview) (BSD)\n====\nCopyright ...", encoding="utf-8")
+        text = LicenceList(self.folder).write(self.site).read_text(encoding="utf-8")
+        self.assertIn("proxy_tools 0.1.0\n  licence: MIT\n  source:  https://example.invalid/proxy_tools\n"
+                      "  text:    licenses/other-libraries.txt", text)
+
     def test_a_missing_text_or_no_libraries_stops_it(self) -> None:
         with self.assertRaisesRegex(ValueError, "no libraries found"):
             LicenceList(self.folder).write(None)

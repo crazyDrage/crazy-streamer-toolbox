@@ -125,17 +125,69 @@ class ElementDesignTest(unittest.TestCase):
         self.design.remove(self.always, "Title")
         self.assertEqual(["Text", "Picture"], list(self.design.pieces(self.always)))
 
-    def test_a_reaction_on_follows(self) -> None:
-        name = self.design.add(self.always, "image")
-        self.assertEqual([], self.design.reaction(self.always, name)["events"])
-        self.design.set_reaction(self.always, name, ["follower", "nonsense"], "shake", 1.2)
-        self.assertEqual({"events": ["follower"], "animation": "shake", "seconds": 1.2},
-                         self.design.reaction(self.always, name))
-        self.assertEqual({"follower"}, self.design.events())
-        self.design.set_reaction(self.always, name, [])
+    def test_a_reaction_on_any_event_type(self) -> None:
+        """His 12-11: every event type of Overlay → Events, and Update text."""
+        name = self.design.add(self.always, "text")
+        self.assertEqual([], self.design.reactions(self.always, name))
+        self.design.set_reactions(self.always, name, [{"type": "heart_rate", "animation": "none", "seconds": 1.2,
+                                                       "update": True}],
+                                  {"heart_rate": "heart_rate", "follow": "follower-latest"})
+        self.assertEqual([{"type": "heart_rate", "animation": "none", "seconds": 1.2, "update": True}],
+                         self.design.reactions(self.always, name))
+        self.assertEqual("heart_rate", self.design.piece(self.always, name)["toolbox"]["react"]["on"][0]["listener"])
+        self.assertEqual({"heart_rate"}, self.design.reaction_types())
+        self.design.set_reactions(self.always, name, [])
         self.assertNotIn("toolbox", self.design.piece(self.always, name))
         self.design.add_alert("raid")
-        self.assertEqual({"raid"}, self.design.events())
+        self.assertIn("raid", self.design.events())  # a new text names the latest follower: follower too
+
+    def test_each_event_has_its_own_reaction(self) -> None:
+        """His 12-11: Update text, It does and Seconds on every event separately."""
+        name = self.design.add(self.always, "text")
+        self.design.set_reactions(self.always, name, [
+            {"type": "heart_rate", "animation": "none", "seconds": 0.8, "update": True},
+            {"type": "follow", "animation": "shake", "seconds": 2, "update": False},
+            {"type": "follow", "animation": "spin"}], {"follow": "follower-latest"})
+        self.assertEqual([{"type": "heart_rate", "animation": "none", "seconds": 0.8, "update": True},
+                          {"type": "follow", "animation": "shake", "seconds": 2.0, "update": False}],
+                         self.design.reactions(self.always, name))
+        saved = self.design.piece(self.always, name)["toolbox"]["react"]["on"]
+        self.assertEqual(["", "follower-latest"], [entry["listener"] for entry in saved])
+        self.assertEqual({"heart_rate", "follow"}, self.design.reaction_types())
+
+    def test_a_reaction_saved_for_all_its_types_gives_each_type_that_reaction(self) -> None:
+        name = self.design.add(self.always, "text")
+        self.design.piece(self.always, name)["toolbox"] = {"react": {
+            "types": ["heart_rate", "follow"], "listeners": ["heart_rate", "follower-latest"], "animation": "pop",
+            "seconds": 1.5, "update": True}}
+        self.assertEqual([{"type": "heart_rate", "animation": "pop", "seconds": 1.5, "update": True},
+                          {"type": "follow", "animation": "pop", "seconds": 1.5, "update": True}],
+                         self.design.reactions(self.always, name))
+
+    def test_a_type_overlay_events_does_not_know_keeps_the_listener_it_had(self) -> None:
+        name = self.design.add(self.always, "text")
+        self.design.piece(self.always, name)["toolbox"] = {"react": {
+            "types": ["heart_rate", "follow"], "listeners": ["heart_rate", "follower-latest"], "update": True}}
+        self.design.set_reactions(self.always, name, self.design.reactions(self.always, name), {})
+        saved = self.design.piece(self.always, name)["toolbox"]["react"]["on"]
+        self.assertEqual(["heart_rate", "follower-latest"], [entry["listener"] for entry in saved])
+        self.design.set_reactions(self.always, name, self.design.reactions(self.always, name)[:1], {})
+        self.assertEqual("heart_rate", self.design.piece(self.always, name)["toolbox"]["react"]["on"][0]["listener"])
+
+    def test_a_reaction_keeps_the_names_of_its_event_values(self) -> None:
+        """His 12-12: element.js shows [heart_rate] empty until the event comes: it needs the event's value names."""
+        name = self.design.add(self.always, "text")
+        entry = {"type": "heart_rate", "update": True}
+        self.design.set_reactions(self.always, name, [entry], {}, {"heart_rate": ["bpm", "user", "bpm"]})
+        self.assertEqual(["bpm", "user"], self.design.piece(self.always, name)["toolbox"]["react"]["on"][0]["values"])
+        self.design.set_reactions(self.always, name, [entry], {}, {})
+        self.assertEqual(["bpm", "user"], self.design.piece(self.always, name)["toolbox"]["react"]["on"][0]["values"])
+
+    def test_a_reaction_saved_before_gives_its_event_types(self) -> None:
+        name = self.design.add(self.always, "image")
+        self.design.piece(self.always, name)["toolbox"] = {"react": {"events": ["follower", "cheer"],
+                                                                     "animation": "shake"}}
+        self.assertEqual(["follow", "cheer"], [entry["type"] for entry in self.design.reactions(self.always, name)])
 
     def test_a_copy_is_its_own(self) -> None:
         copy = self.design.copy()

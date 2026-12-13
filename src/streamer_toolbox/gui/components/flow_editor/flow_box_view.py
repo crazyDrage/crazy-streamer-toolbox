@@ -278,18 +278,27 @@ class FlowBoxView:
         self.side_panel.refresh()
 
     async def _add(self, spot: tuple[float, float] | None = None) -> None:
-        action = await self._editor.picker().pick()
-        if not action or self._refused(action):
-            return
-        await self.sync()
-        node: NodeDraft = self._draft.new_node(action)
-        if spot is not None:
-            node.box = spot
-        self._editor.prepare(node)
-        self._selected = node.id
-        self._draw()
-        self.side_panel.refresh()
-        ui.run_javascript(f"tbFlowPanel('{PANEL_ID}', true)")
+        added = 0
+
+        async def put(action: str) -> None:  # Keep open (his 12-12): each next one a bit right of and below
+            nonlocal added
+            if self._refused(action):
+                return
+            await self.sync()
+            node: NodeDraft = self._draft.new_node(action)
+            if spot is not None:
+                node.box = (spot[0] + 40 * added, spot[1] + 60 * added)
+            added += 1
+            self._editor.prepare(node)
+            self._selected = node.id
+            self._draw()
+            self.side_panel.refresh()
+
+        action = await self._editor.picker().pick(more=put)
+        if action:
+            await put(action)
+        if action or added:
+            ui.run_javascript(f"tbFlowPanel('{PANEL_ID}', true)")
 
     def _boxes(self, node_id: str | None = None) -> list[str]:
         """The boxes an action is for: all picked ones when there are several (and node_id, if given, is one of

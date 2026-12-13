@@ -11,6 +11,7 @@ from streamer_toolbox.connections.rumble.rumble_news import PLATFORM
 from streamer_toolbox.core.connections.account_keys import AccountKeys, fit_name
 from streamer_toolbox.core.connections.account_settings import ACCOUNT_DEFAULTS, AccountSettings
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.current_account import ACCOUNT
@@ -38,6 +39,7 @@ class RumbleConnection(ConnectionBase, AccountHolder):
     id = "rumble"
     title = "Rumble"
     icon = "smart_display"
+    kind = connection_kinds.PLATFORM
 
     def __init__(self, settings: dict[str, Any], keys: AccountKeys, events: EventBus,
                  transport: httpx.AsyncBaseTransport | None = None,

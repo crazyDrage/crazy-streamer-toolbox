@@ -5,6 +5,7 @@ from typing import Any
 from streamer_toolbox.connections.keyboard.key_name import KeyName
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.setting_field import SettingField
@@ -22,6 +23,7 @@ class KeyboardConnection(ConnectionBase):
     id = "keyboard"
     title = "Keyboard"
     icon = "keyboard"
+    kind = connection_kinds.DEVICE
 
     def __init__(self, settings: dict[str, Any], listener: KeyListener, events: EventBus,
                  wanted: Callable[[str], bool]) -> None:

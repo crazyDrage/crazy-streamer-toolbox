@@ -45,6 +45,11 @@ class Flow:
         """A copy without its triggers and their Start boxes' wires (an imported or copied flow)."""
         return replace(self, triggers=(), wires=tuple(w for w in self.wires if self.trigger(w.source) is None))
 
+    def with_triggers_off(self) -> "Flow":
+        """A copy whose triggers stay, switched off ("Triggers on" in the editor): an imported flow next to his
+        own with the same name, so nothing runs twice and the trigger's boxes still read from it."""
+        return replace(self, triggers_enabled=False)
+
     def starts(self) -> list[str]:
         """The ids of its Start boxes: Manual, then one per trigger."""
         return [START, *(t.id for t in self.triggers if t.id)]

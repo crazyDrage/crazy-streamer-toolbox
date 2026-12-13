@@ -3,6 +3,7 @@ from typing import Any
 
 from nicegui import ui
 
+from streamer_toolbox.core.event_types.event_type import EventType
 from streamer_toolbox.core.widgets.design_values import DesignValues
 from streamer_toolbox.core.widgets.element_design import (ANIMATIONS_IN, ANIMATIONS_OUT, KINDS, REACTIONS,
                                                           ElementDesign)
@@ -24,20 +25,24 @@ ALIGN = (("align_horizontal_left", "To the left edge", "left"),
 EVENT_NAMES = {"follower": "Follow", "subscriber": "Sub", "communityGiftPurchase": "Gifted subs",
                "cheer": "Cheer", "raid": "Raid", "tip": "Tip"}
 
-# change(key, what): `what` changes the design; the key groups a run of changes into one undo step (typing)
-Change = Callable[[str, Callable[[ElementDesign], Any]], None]
+# change(key, what, whole=False): `what` changes the design; the key groups a run of changes into one undo step
+# (typing); whole: the panel is drawn again too
+Change = Callable[..., None]
 
 
 class DesignPiecePanel:
     """The settings of the piece picked in the widget editor (WidgetDesigner): its text and the values in it,
     its file, look, place and how it moves; a shape's colours, a goal bar's and a ticker's settings
-    (DesignLivePanel), an event list's (DesignListPanel, through `list_panel`). Each change goes through `change`, which redraws the canvas and saves; the panel itself
-    is drawn again only when another piece is picked."""
+    (DesignLivePanel), an event list's (DesignListPanel, through `list_panel`). Each change goes through
+    `change`, which redraws the canvas and saves; the panel itself is drawn again only when another piece is
+    picked or an event is added to "When an event comes"."""
 
     def __init__(self, design: ElementDesign, layer: int, name: str, change: Change,
                  pick_file: Callable[[], Awaitable[None]], upload: Callable[[Any], Awaitable[None]],
                  try_reaction: Callable[[list[str]], None], align: Callable[[str], None],
-                 list_panel: Callable[[], None] | None = None) -> None:
+                 list_panel: Callable[[], None] | None = None,
+                 event_types: Callable[[], list[EventType]] = lambda: [],
+                 named: Callable[[], dict[str, Any]] = lambda: {}) -> None:
         self._design = design
         self._layer = layer
         self._name = name
@@ -47,6 +52,8 @@ class DesignPiecePanel:
         self._try = try_reaction
         self._align = align
         self._list_panel = list_panel
+        self._event_types = event_types  # Overlay → Events: what "When an event comes" offers (his 12-11)
+        self._named = named  # the variables with a name in texts, {name: value}: what "Add a value" offers
 
     def build(self) -> None:
         piece = self._design.piece(self._layer, self._name)
@@ -104,17 +111,59 @@ class DesignPiecePanel:
                           on_change=lambda e: self._set("text", lambda d: d.set_text(
                               self._layer, self._name, DesignValues.to_codes(e.value or "")))) \
             .props(FIELD + " autogrow").classes("w-full")
-        names = [name for name, _ in DesignValues.names(alert)]
 
-        def add_value(e) -> None:
-            if e.value:
-                box.set_value((box.value or "").rstrip(" ") + f" [{e.value}]")
-                e.sender.set_value(None)
-        ui.select(names, label="Add a value to the text", on_change=add_value).props(FIELD).classes("w-full") \
-            .tooltip("A value shows as [its name] in the text and is filled in on stream"
-                     + ("; in an alert the event's own values too (their name, the amount)" if alert else ""))
+        async def add_value() -> None:
+            name = await self._pick_value(alert)
+            if name:
+                box.set_value((box.value or "").rstrip(" ") + f" [{name}]")
+        # his 12-11: a button, with the variables (by their name in texts) to pick from
+        ui.button("Add a value", icon="data_object", on_click=add_value).props("flat dense no-caps") \
+            .tooltip("A value shows as [its name] in the text and is filled in on stream; {name} works too")
         if alert:
             self._emoji()
+
+    async def _pick_value(self, alert: bool) -> str | None:
+        """The Add a value window: the variables with a name in texts (they update the text when they change), the
+        event's own values for an alert or an Update text reaction, and the values of before."""
+        variables = self._named()
+        event_values = [name for name, _ in DesignValues.names(True)[:4]] if alert else []
+        kinds = {k.name: k for k in self._event_types()}
+        event_values += [v.name for entry in self._design.reactions(self._layer, self._name) if entry["update"]
+                         and entry["type"] in kinds for v in kinds[entry["type"]].values]
+        older = [name for name, _ in DesignValues.names(False) if name.casefold() not in
+                 {n.casefold() for n in variables}]
+        with ui.dialog() as dialog, ui.card().classes("w-[480px] max-w-[96vw] gap-2"):
+            ui.label("Add a value").classes("text-lg font-semibold")
+            search = ui.input(placeholder="Search").props("dense outlined clearable autofocus").classes("w-full")
+
+            @ui.refreshable
+            def choices() -> None:
+                wanted = (search.value or "").casefold()
+                with ui.scroll_area().classes("w-full h-[50vh]"):
+                    for title, names, values in (("The event's values", list(dict.fromkeys(event_values)), {}),
+                                                 ("Variables", sorted(variables, key=str.casefold), variables),
+                                                 ("Values of before", older, {})):
+                        shown = [n for n in names if wanted in n.casefold()]
+                        if not shown:
+                            continue
+                        ui.label(title).classes("text-xs uppercase opacity-60 pt-2")
+                        for name in shown:
+                            value = values.get(name, "")
+                            with ui.item(on_click=lambda n=name: dialog.submit(n)).props("clickable dense"):
+                                with ui.item_section():
+                                    ui.item_label(f"[{name}]")
+                                    if name in values:
+                                        ui.item_label(str(value)[:60] or "(empty)").props("caption")
+                    if not variables:
+                        ui.label("A variable shows here once it has a name in texts (Variables → Change).") \
+                            .classes("text-xs opacity-60 pt-2")
+            choices()
+            search.on_value_change(choices.refresh)
+            with ui.row().classes("w-full justify-end"):
+                ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
+        picked = await dialog
+        dialog.delete()
+        return picked
 
     def _emoji(self) -> None:
         """His 11-16: an alert's text shows the words of the event's emoji dictionary as their pictures."""
@@ -265,25 +314,50 @@ class DesignPiecePanel:
                       on_change=lambda e: set_("out_seconds", e.value or 0)).props(FIELD).classes("w-24")
 
     def _reaction(self) -> None:
-        now = self._design.reaction(self._layer, self._name)
-        state = dict(now)
+        reactions = self._design.reactions(self._layer, self._name)
+        kinds = {k.name: k for k in self._event_types()}
+        texts = self._design.piece(self._layer, self._name).get("type") in ("text", "latestTicker")
 
-        def set_(**changes: Any) -> None:
-            state.update(changes)
-            self._set("react", lambda d: d.set_reaction(self._layer, self._name, state["events"],
-                                                        state["animation"], state["seconds"]))
+        def save(whole: bool = False) -> None:
+            listeners = {t: kinds[t].listener for t in kinds}
+            values = {t: [n for v in kinds[t].values for n in (v.name, *v.also_known_as)] for t in kinds}
+            self._change(f"{self._layer}/{self._name}/react" + ("/on" if whole else ""),
+                         lambda d: d.set_reactions(self._layer, self._name, reactions, listeners, values), whole=whole)
+
+        def pick(types: list[str]) -> None:
+            had = {entry["type"]: entry for entry in reactions}
+            reactions[:] = [had.get(t) or {"type": t, "animation": "pop", "seconds": 0.8, "update": texts}
+                            for t in types]
+            save(whole=True)  # a block for each event: the panel is drawn again
+
+        def set_(entry: dict[str, Any], **changes: Any) -> None:
+            entry.update(changes)
+            save()
         ui.label("When an event comes").classes("text-sm font-semibold pt-1")
-        ui.select(EVENT_NAMES, value=now["events"], multiple=True, label="On",
-                  on_change=lambda e: set_(events=list(e.value or []))).props(FIELD + " use-chips") \
-            .classes("w-full").tooltip("E.g. the latest follower's name pops when someone follows")
-        with ui.row().classes("w-full no-wrap items-center gap-2"):
-            ui.select(REACTIONS, value=now["animation"], label="It does",
-                      on_change=lambda e: set_(animation=e.value)).props(FIELD).classes("flex-1 min-w-0")
-            ui.number("Seconds", value=now["seconds"], min=0.1, max=10, step=0.1,
-                      on_change=lambda e: set_(seconds=e.value or 0.8)).props(FIELD).classes("w-24")
-            ui.button(icon="play_arrow", on_click=lambda: self._try(state["events"])) \
-                .props("flat round dense").tooltip("Try it: a test event in the preview")
-
+        # his 12-11: every event of the toolbox (Overlay → Events), not only the alerts' ones; each its own reaction
+        types = [entry["type"] for entry in reactions]
+        options = sorted(set(kinds) | set(types), key=str.casefold)
+        ui.select(options, value=types, multiple=True, label="On", with_input=True,
+                  on_change=lambda e: pick(list(e.value or []))).props(FIELD + " use-chips") \
+            .classes("w-full").tooltip("Overlay → Events: e.g. the latest follower's name pops on follow, the heart "
+                                       "rate text updates on heart_rate")
+        for entry in reactions:
+            with ui.column().classes("w-full gap-1 pl-2 border-l-2 border-gray-400"):
+                with ui.row().classes("w-full no-wrap items-center gap-2"):
+                    ui.label(entry["type"]).classes("text-sm font-medium flex-1 min-w-0 truncate")
+                    ui.button(icon="play_arrow", on_click=lambda e=entry: self._try([e["type"]])) \
+                        .props("flat round dense").tooltip("Try it: a test event in the preview")
+                if texts:
+                    ui.switch("Update text (the event's values: [bpm], [user], ...)", value=entry["update"],
+                              on_change=lambda e, it=entry: set_(it, update=bool(e.value))) \
+                        .tooltip("The text is filled again with this event's own values each time it comes")
+                with ui.row().classes("w-full no-wrap items-center gap-2"):
+                    ui.select(REACTIONS, value=entry["animation"], label="It does",
+                              on_change=lambda e, it=entry: set_(it, animation=e.value)) \
+                        .props(FIELD).classes("flex-1 min-w-0")
+                    ui.number("Seconds", value=entry["seconds"], min=0.1, max=10, step=0.1,
+                              on_change=lambda e, it=entry: set_(it, seconds=e.value or 0.8)) \
+                        .props(FIELD).classes("w-24")
 
 def _degrees(text: Any) -> float:
     """"15deg" → 15; 0 for nothing or anything else."""

@@ -41,6 +41,10 @@ class VariablesPage:
             with ui.row().classes("items-start gap-3 w-full"):
                 with ui.column().classes("gap-0 min-w-[10rem] flex-1"):
                     ui.label(name).classes("font-semibold break-all")
+                    called = self._variables.text_names.of(name)
+                    if called:
+                        ui.label(f"[{called}] in texts").classes("text-xs text-primary") \
+                            .tooltip("Its name in texts: widgets and Build text show its value there")
                     ui.label(_type(value)).classes("text-xs opacity-60")
                 ui.code(json.dumps(value, indent=1, ensure_ascii=False), language="json") \
                     .classes("flex-[2] min-w-[12rem] text-xs")
@@ -94,10 +98,12 @@ class VariablesPage:
             values = self._variables.all()
             groups = self._variables.groups
             shown["values"] = (values, {name: groups.of(name) for name in values})
+            shown["names"] = self._variables.text_names.all()
             wanted = (search.value or "").casefold()
             rows = [(name, value) for name, value in values.items()
                     if wanted in name.casefold() or wanted in json.dumps(value).casefold()
-                    or wanted and wanted in groups.of(name).casefold()]
+                    or wanted and wanted in groups.of(name).casefold()
+                    or wanted and wanted in self._variables.text_names.of(name).casefold()]
             if not rows:
                 ui.label("No variables yet." if not values else "Nothing matches.").classes("opacity-70")
             with ui.column().classes("w-full gap-2"):
@@ -131,7 +137,8 @@ class VariablesPage:
 
         def refresh_if_changed() -> None:
             values = self._variables.all()
-            if shown["values"] != (values, {name: self._variables.groups.of(name) for name in values}):
+            if shown["values"] != (values, {name: self._variables.groups.of(name) for name in values}) \
+                    or shown.get("names") != self._variables.text_names.all():
                 table.refresh()
 
         ui.timer(1.0, refresh_if_changed)
@@ -142,6 +149,10 @@ class VariablesPage:
             name_input = ui.input("Name", value=name).classes("w-full").props("autofocus" if not name else "")
             group_input = ui.input("Group (empty = none)", value=self._variables.groups.of(name),
                                    autocomplete=self._variables.groups.names()).classes("w-full")
+            text_name = ui.input("Name in texts (empty = none)", value=self._variables.text_names.of(name)) \
+                .classes("w-full")
+            ui.label("E.g. Sub points: a widget's text or Build text shows the value at [Sub points] or "
+                     "{Sub points}. Each name belongs to one variable.").classes("text-xs opacity-60 -mt-2")
             text = value if isinstance(value, str) else json.dumps(value, indent=1, ensure_ascii=False)
             value_input = ui.textarea("Value", value=text).props("autogrow").classes("w-full font-mono")
             ui.label("Text, a number, true/false, or JSON like {\"x\": 0.5, \"y\": -1}").classes("text-xs opacity-60")
@@ -149,13 +160,18 @@ class VariablesPage:
                 ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("no-caps flat")
                 ui.button("Save", icon="save", on_click=lambda: dialog.submit((name_input.value.strip(),
                                                                                  value_input.value,
-                                                                                 group_input.value or ""))) \
+                                                                                 group_input.value or "",
+                                                                                 text_name.value or ""))) \
                     .props("no-caps unelevated")
         result = await dialog
         dialog.delete()
         if not result:
             return
-        new_name, raw, group = result
+        new_name, raw, group, called = result
+        owner = self._variables.text_names.variable(called)
+        if owner and owner not in (name, new_name):
+            ui.notify(f"{owner} is already called {called!r} in texts: pick another name", type="warning")
+            return
         if not name and new_name in self._variables.names():
             ui.notify(f"There already is a variable {new_name}: pick another name or change that one",
                       type="warning")
@@ -169,6 +185,10 @@ class VariablesPage:
             ui.notify(f"Not saved: {e}", type="negative")
             return
         self._variables.groups.put(new_name, group)
+        try:
+            self._variables.text_names.put(new_name, called)
+        except ValueError as e:
+            ui.notify(f"Saved, but not its name in texts: {e}", type="warning")
         if renamed:
             self._tell_renamed(name, new_name)
             return

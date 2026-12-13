@@ -1,15 +1,15 @@
 from nicegui import ui
 
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
-from streamer_toolbox.core.interfaces.reward_manager import RewardManager
+from streamer_toolbox.core.interfaces.local_redeems import LocalRedeems
 from streamer_toolbox.gui.components.twitch_tool.redeems_tab import RedeemsTab
 
 
 class TwitchTool:
     """Twitch on the Tools page, with sub tabs: Redeems for now; more tabs go next to it (one class each)."""
 
-    def __init__(self, rewards: RewardManager, flows: FlowLibrary) -> None:
-        self._rewards = rewards
+    def __init__(self, redeems: LocalRedeems, flows: FlowLibrary) -> None:
+        self._redeems = redeems
         self._flows = flows
 
     def build(self) -> None:
@@ -17,4 +17,4 @@ class TwitchTool:
             redeems = ui.tab("redeems", label="Redeems", icon="redeem")
         with ui.tab_panels(tabs, value=redeems).props("animated=false").classes("w-full bg-transparent"):
             with ui.tab_panel(redeems).classes("p-0 pt-2"):
-                RedeemsTab(self._rewards, self._flows).build()
+                RedeemsTab(self._redeems, self._flows).build()

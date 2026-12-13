@@ -10,6 +10,7 @@ from nicegui import ui
 
 from streamer_toolbox.connections.heartrate.heart_rate import HeartRate
 from streamer_toolbox.connections.websocket.line_connection import LineConnection
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.secret_file import SecretFile
@@ -41,6 +42,7 @@ class PulsoidConnection(LineConnection):
     id = "pulsoid"
     title = "Pulsoid"
     icon = "monitor_heart"
+    kind = connection_kinds.HEART_RATE
 
     def __init__(self, settings: dict[str, Any], token_path: Path, heart: HeartRate, url: str = PULSOID_URL,
                  connect: Callable[..., Any] = websockets.connect, retry_delay: float = 5.0,

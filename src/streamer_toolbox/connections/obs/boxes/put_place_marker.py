@@ -34,6 +34,6 @@ class PutPlaceMarker(ObsPlacementBox):
                     "sceneItemTransform": {"positionX": at.x, "positionY": at.y, "rotation": at.rotation,
                                            "alignment": at.alignment}})
             except BaseException:
-                await self._requests("RemoveInput", {"inputName": name})
+                await self._requests.remove_input(name, missing_ok=True)
                 raise
         return {"source": name, "scene": scene}

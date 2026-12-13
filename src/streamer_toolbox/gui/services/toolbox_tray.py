@@ -11,7 +11,8 @@ log = logging.getLogger(__name__)
 class ToolboxTray:
     """The toolbox's icon next to the clock, so people see it is open (feedback someone gave him, 11-08; OPEN 130).
     Shown by the launcher for every start (start.bat, a browser tab, headless), so it stays through a restart;
-    the starter has its own (StarterTray). Its menu: open the toolbox in the browser (also a double click),
+    the starter has its own (StarterTray). Its menu: open the toolbox (also a double click: its app window again when it was started in one, else
+    a browser tab),
     restart, stop. pystray draws it on Windows and Linux (Linux needs a desktop with a tray); without one the
     toolbox simply has no tray. The choices run on pystray's thread: restart and stop only close the child's
     stdin (ToolboxLauncher)."""

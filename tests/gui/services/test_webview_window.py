@@ -1,0 +1,79 @@
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from streamer_toolbox.core.system.window_close_setting import ASK, BACKGROUND, STOP, WindowCloseSetting
+from streamer_toolbox.gui.services.webview_window import WebviewWindow
+from tests.fakes.fake_webview import FakeWebview
+
+
+class TestWebviewWindow(unittest.TestCase):
+    """His 12-13: the toolbox's own window asks before it closes, and Remember keeps the answer."""
+
+    def setUp(self) -> None:
+        self._dir = tempfile.TemporaryDirectory()
+        self.folder = Path(self._dir.name)
+        self.setting = WindowCloseSetting(self.folder / "toolbox.toml")
+        self.webview = FakeWebview()
+        self.stopped: list[bool] = []
+        self.answers: list[tuple[str, bool]] = []
+        self.hideable = True
+        self.window = WebviewWindow(self.webview, "toolbox", self.setting, lambda: self.stopped.append(True),
+                                    lambda: self.answers.pop(0), self.folder / "web", hideable=lambda: self.hideable)
+        self.fake = self.webview.window
+
+    def tearDown(self) -> None:
+        self._dir.cleanup()
+
+    def x(self) -> bool:
+        closes = self.fake.close()
+        time.sleep(0.05)  # hide / minimize run on a thread of their own
+        return closes
+
+    def test_cancel_keeps_the_window(self) -> None:
+        self.answers.append(("cancel", False))
+        self.assertFalse(self.x())
+        self.assertEqual(([], []), (self.fake.done, self.stopped))
+
+    def test_in_the_background_hides_it_and_the_tray_brings_it_back(self) -> None:
+        self.answers.append((BACKGROUND, False))
+        self.assertFalse(self.x())
+        self.assertEqual((["hide"], []), (self.fake.done, self.stopped))
+        self.window.show()
+        self.assertEqual(["hide", "show", "restore"], self.fake.done)
+        self.assertEqual(ASK, self.setting.value())  # not remembered: asks again next time
+
+    def test_stop_hides_it_and_stops_the_toolbox(self) -> None:
+        self.answers.append((STOP, False))
+        self.assertFalse(self.x())  # it goes for good once the launcher ended
+        self.assertEqual((["hide"], [True]), (self.fake.done, self.stopped))
+
+    def test_remember_answers_from_then_on(self) -> None:
+        self.answers.append((BACKGROUND, True))
+        self.x()
+        self.assertEqual(BACKGROUND, self.setting.value())
+        self.x()  # no question left to pop: it didn't ask
+        self.assertEqual(["hide", "hide"], self.fake.done)
+
+    def test_without_a_tray_icon_it_minimizes(self) -> None:
+        self.hideable = False
+        self.setting.choose(BACKGROUND)
+        self.x()
+        self.assertEqual(["minimize"], self.fake.done)
+
+    def test_run_opens_the_page_and_the_window_goes_when_the_launcher_ends(self) -> None:
+        def launcher() -> int:
+            self.window.open("http://127.0.0.1:8850")
+            return 3
+
+        self.assertEqual(3, self.window.run(launcher))
+        self.assertEqual("http://127.0.0.1:8850", self.fake.url)
+        self.assertEqual(["load", "show", "restore", "destroy"], self.fake.done)
+        self.assertTrue(self.fake.close())  # closing after the end asks nothing
+        self.assertEqual(("edgechromium", False), (self.webview.started["gui"], self.webview.started["private_mode"]))
+        self.assertTrue(self.webview.settings["ALLOW_DOWNLOADS"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -21,6 +21,9 @@ class Connection(ABC):
     id: str      # toml table name and tab id, e.g. "obs"
     title: str   # tab text
     icon: str    # Material icon name
+    # what sort of thing it talks to: its group under Connections → sort by Type (core/connections/
+    # connection_kinds.py: platform, avatar, ...; a word of its own makes its own group)
+    kind: str = "other"
     # its program's file names on the PC ("obs64.exe"): its tab gets Program (path, Find, Start) and the Start
     # program box offers it (his 11-22). (): a web service, nothing to start
     program: tuple[str, ...] = ()

@@ -6,6 +6,7 @@ from nicegui import app, ui
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.actions.box_filter_store import BoxFilterStore
 from streamer_toolbox.gui.components.sure_to_delete import sure_to_delete
+from streamer_toolbox.gui.components.file_dialog import FileDialog
 from streamer_toolbox.gui.components.flow_editor.action_picker import SwitchedOff
 from streamer_toolbox.gui.components.flow_editor.gone_fields import remove_gone_fields
 from streamer_toolbox.gui.components.flow_editor.practice_guide import PracticeGuide
@@ -20,6 +21,7 @@ from streamer_toolbox.core.events.last_events import LastEvents
 from streamer_toolbox.core.files.box_value_files import BoxValueFiles
 from streamer_toolbox.core.flows.flow import Flow
 from streamer_toolbox.core.flows.flow_input import FlowInput
+from streamer_toolbox.core.flows.flow_runner import KINDS
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
 from streamer_toolbox.core.flows.flow_runner import FlowRunner
 from streamer_toolbox.core.events.event_fields import EVENT_FIELDS
@@ -283,21 +285,43 @@ class FlowEditor:
             if box is not None:
                 box.props(f'label="Inputs ({len(self._draft.inputs)})"')
             for index, item in enumerate(self._draft.inputs):
-                with ui.row().classes("items-center no-wrap gap-2 w-full"):
-                    ui.input("name", value=item.name, on_change=lambda e, i=index: self._set_input(i, name=e.value)) \
-                        .props("dense").classes("w-32") \
-                        .on("blur", lambda i=index, drawn=[item.name]: self._input_renamed(i, drawn))
-                    ui.input("default", value=item.default or "",
-                             on_change=lambda e, i=index: self._set_input(i, default=e.value or None)) \
-                        .props("dense").classes("flex-1")
-                    ui.button(icon="delete", on_click=lambda i=index: self._changed(
-                        edit=lambda: (self._draft.inputs.pop(i), rows.refresh()))) \
-                        .props("flat round dense")
+                # his 12-12: the default on a line of its own (next to name and kind it had no room)
+                with ui.column().classes("gap-0 w-full pb-2"):
+                    with ui.row().classes("items-center no-wrap gap-2 w-full"):
+                        ui.input("name", value=item.name,
+                                 on_change=lambda e, i=index: self._set_input(i, name=e.value)) \
+                            .props("dense").classes("flex-1 min-w-0") \
+                            .on("blur", lambda i=index, drawn=[item.name]: self._input_renamed(i, drawn))
+                        # his 12-12 soundboard: a kind gives the input's field a picker (a sound file on a Live
+                        # button)
+                        ui.select({k: KINDS.get(k).title for k in KINDS.names()}, value=item.kind or "text",
+                                  label="kind", on_change=lambda e, i=index: (self._set_input(
+                                      i, kind="" if e.value == "text" else e.value), rows.refresh())) \
+                            .props("dense options-dense").classes("w-32") \
+                            .tooltip("What the input holds: a sound, picture or video file gets a file picker on "
+                                     "its Live button and on its box in other flows; Number and Yes / no their field")
+                        ui.button(icon="delete", on_click=lambda i=index: self._changed(
+                            edit=lambda: (self._draft.inputs.pop(i), rows.refresh()))) \
+                            .props("flat round dense")
+                    with ui.row().classes("items-center no-wrap gap-1 w-full"):
+                        default = ui.input("default", value=item.default or "",
+                                           on_change=lambda e, i=index: self._set_input(i, default=e.value or None)) \
+                            .props("dense").classes("flex-1 min-w-0")
+                        kind = KINDS.get(item.kind) if item.kind in KINDS else None
+                        if kind is not None and kind.extra == "files":
+                            ui.button(icon="folder_open", on_click=lambda f=default, k=kind.setting: self._pick_default(
+                                f, k)).props("flat round dense").tooltip("Pick a file on this PC")
             ui.button("Add input", icon="add", on_click=lambda: self._changed(edit=lambda: (
                 self._draft.inputs.append(FlowInput(f"value{len(self._draft.inputs) + 1}")), rows.refresh()))) \
                 .props("no-caps flat dense")
 
         rows()
+
+    @staticmethod
+    async def _pick_default(field: ui.input, endings: tuple[str, ...]) -> None:
+        path = await FileDialog(endings).open(field.value or "")
+        if path:
+            field.set_value(path)
 
     def _input_renamed(self, index: int, drawn: list[str]) -> None:
         """The name field left: the fields wired to the input (or using ${input.old}) follow the new name. Done
@@ -313,7 +337,8 @@ class FlowEditor:
     def _set_input(self, index: int, **changes) -> None:
         item = self._draft.inputs[index]
         self._draft.inputs[index] = FlowInput(changes.get("name", item.name).strip(),
-                                              changes.get("default", item.default), item.description)
+                                              changes.get("default", item.default), item.description,
+                                              changes.get("kind", item.kind))
 
     def _triggers(self, box: ui.expansion) -> None:
         """The triggers on top of the list view; the box view shows each as its Start box."""
@@ -430,7 +455,7 @@ class FlowEditor:
         ids = {title: reward_id for reward_id, title in choices.items()}
         pick.set_options(sorted(set(ids) | ({name} if name else set()), key=str.casefold), value=name or None)
         if saved and saved not in choices:
-            pick.props(f'hint="this {key} isn\'t on Twitch anymore (deleted?): pick it again"')
+            pick.props(f'hint="this {key} isn\'t in the redeem list anymore (deleted?): pick it again"')
         elif saved and name != match.get(key):
             self._set_trigger(trigger_id, match={**match, key: name})  # renamed on Twitch: show and save it
 

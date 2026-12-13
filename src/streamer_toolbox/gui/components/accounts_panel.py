@@ -34,7 +34,7 @@ class AccountsPanel:
 
     def _seen(self) -> tuple:
         holder = self._holder
-        return (holder.main_account(), holder.multiple_accounts,
+        return (holder.main_account(), holder.multiple_accounts, holder.chat_account(),
                 tuple((n, holder.is_bot(n), holder.listens(n), holder.account_state(n))
                       for n in holder.account_names()))
 
@@ -50,6 +50,13 @@ class AccountsPanel:
             ui.select(names, value=main, label="Main account",
                       on_change=lambda e: self._set_main(e.value)).classes("min-w-[14rem]")
             ui.label("Used wherever no account is picked.").classes("text-xs opacity-60")
+        if holder.writes_chat():  # his 12-10: e.g. a bot writes, without an Account field on every box
+            with ui.row().classes("items-center gap-3 w-full"):
+                ui.select({"": "the main account", **{n: n for n in names}}, value=holder.chat_account()
+                          if holder.chat_account() in names else "", label="Send chat messages as",
+                          on_change=lambda e: self._set_chat_account(e.value)).classes("min-w-[14rem]")
+                ui.label("Wherever a chat message is sent without picking an account.") \
+                    .classes("text-xs opacity-60")
         ui.switch("Multiple accounts", value=holder.multiple_accounts,
                   on_change=lambda e: holder.set_multiple_accounts(e.value))
         ui.label(f'On: {holder.title} boxes and triggers get an "Account" field (empty = the main account).') \
@@ -102,6 +109,11 @@ class AccountsPanel:
             await self._holder.remove_account(name)
             ui.notify(f"{name} removed")
             self._list.refresh()
+
+    def _set_chat_account(self, name: str) -> None:
+        if (name or "") != self._holder.chat_account():
+            self._holder.set_chat_account(name or "")
+            ui.notify(f"Chat messages go out as {name or 'the main account'}")
 
     async def _set_main(self, name: str) -> None:
         if name and name != self._holder.main_account():

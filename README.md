@@ -106,7 +106,8 @@ Nothing is installed on your PC. The toolbox lives in its own folder; to remove 
 
 1. Download the Windows archive and unpack it anywhere you like (not inside `Program Files`: the toolbox
    writes its settings into its own folder).
-2. Double-click **crazy-streamer-toolbox.exe**. It opens in its own window; closing the window stops it.
+2. Double-click **crazy-streamer-toolbox.exe**. It opens in its own window. Closing the window asks whether
+   it keeps running in the background (the tray icon next to the clock opens it again) or stops.
    **Start settings.bat** lets you pick how it opens (browser tab, less memory, no window) and back it up;
    **Start without a window.bat** runs it without one.
 3. The first time, Windows may show "Windows protected your PC": *More info* → *Run anyway*. The program is

@@ -39,7 +39,9 @@ class AppWindowPageOpener(PageOpener):
     Linux); falls back when none is installed.
 
     With a profile folder the window gets a browser process of its own (not handed to an Edge that's already
-    open), so the process ends when the window is closed and on_closed runs: the X closes the toolbox."""
+    open), so the process ends when the window is closed and on_closed runs (the X: WindowCloseChoice asks
+    whether the toolbox keeps running). Opened again while one is open (the tray's Open), the new window joins
+    that browser process: on_closed runs once, when the last one is closed."""
 
     def __init__(self, fallback: PageOpener, browsers: Sequence[Path] | None = None,
                  launch: Callable[[list[str]], object] = subprocess.Popen,
@@ -53,6 +55,7 @@ class AppWindowPageOpener(PageOpener):
         self._profile_dir = profile_dir
         self._on_closed = on_closed
         self._flags = list(flags)
+        self._watching = False  # a window's browser process is being waited for
 
     def open(self, url: str) -> None:
         browser = next((b for b in self._browsers if b.exists()), None)
@@ -66,7 +69,9 @@ class AppWindowPageOpener(PageOpener):
         command += self._flags
         new_profile = self._profile_dir is not None and not self._profile_dir.exists()
         process = self._launch(command)
-        if self._profile_dir is not None and self._on_closed is not None and hasattr(process, "wait"):
+        if self._profile_dir is not None and self._on_closed is not None and hasattr(process, "wait") \
+                and not self._watching:  # a second window's process hands it to the first one's and ends
+            self._watching = True
             threading.Thread(target=self._wait_then_close, args=(command, process, new_profile),
                              daemon=True).start()
 
@@ -76,4 +81,5 @@ class AppWindowPageOpener(PageOpener):
         if new_profile and time.monotonic() - started < FIRST_START_SECONDS:
             self._wait_then_close(command, self._launch(command), False)  # the browser's first start, not his X
             return
+        self._watching = False
         self._on_closed()

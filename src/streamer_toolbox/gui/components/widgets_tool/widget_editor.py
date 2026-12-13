@@ -5,6 +5,7 @@ from typing import Any
 
 from nicegui import app, ui
 
+from streamer_toolbox.core.widgets.element_design import ElementDesign
 from streamer_toolbox.core.widgets.element_settings import ElementSettings
 from streamer_toolbox.core.widgets.streamelements_media import StreamElementsMedia
 from streamer_toolbox.core.widgets.widget import Widget, check_name
@@ -24,7 +25,7 @@ PARTS = (("html", "HTML", "HTML"), ("css", "CSS", "CSS"), ("js", "JS", "JavaScri
 DATA_FILES = {"store.json": "what the widget's own code kept (its counters, lists, last state)",
               "channels.json": "channel pictures and ids looked up on Twitch",
               "emotes.json": "emote lists from BetterTTV and FrankerFaceZ"}
-CANVAS = (1920, 1080)  # the preview shows the widget as on a canvas of this size, shrunk to fit
+CANVAS = (1920, 1080)  # the preview shows a widget with its own code on a canvas this size, shrunk to fit
 PANES_KEY = "widget_editor_panes"  # app.storage.general: which side of the page shows (SplitPanes)
 FIELDS_VIEW_KEY = "widget_fields_view"  # app.storage.general: the FIELDS tab as "code" or "list"
 
@@ -79,7 +80,9 @@ class WidgetEditor:
 
     def _preview(self, name: str) -> None:
         box, frame = f"box_{uuid.uuid4().hex[:8]}", f"frame_{uuid.uuid4().hex[:8]}"
-        width, height = CANVAS
+        # a widget made in the widget editor (or an imported Element) has a size of its own (his 12-12)
+        design = ElementDesign.of(self._widget) if self._widget else None
+        width, height = design.canvas() if design else CANVAS
         with ui.element("div").props(f"id={box}").classes("w-full rounded overflow-hidden border border-gray-500/30") \
                 .style(f"aspect-ratio: {width} / {height}; background: repeating-conic-gradient(#2a2a2a 0% 25%, "
                        "#1c1c1c 0% 50%) 0 0 / 24px 24px"):
@@ -127,9 +130,11 @@ class WidgetEditor:
                     with ui.column().classes("w-full gap-2 max-h-[75vh] overflow-y-auto pr-1"):
                         element = ElementSettings.of(widget)
                         if element is not None:
+                            design = ElementDesign.of(widget)
+                            width, height = design.canvas() if design else CANVAS
                             ui.label("This is an Element from StreamElements. Each piece of it is a section: its "
                                      "text, colours, size, volume, how long it stays and where it sits "
-                                     "(in pixels on a 1920 × 1080 canvas).").classes("text-sm opacity-80")
+                                     f"(in pixels on its {width} × {height} canvas).").classes("text-sm opacity-80")
                             WidgetFieldsForm(Widget(widget.name, fields=element.fields()), self._set_element,
                                              lambda field, value: None).build()
                         else:

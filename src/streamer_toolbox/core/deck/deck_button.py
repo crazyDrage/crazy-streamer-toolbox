@@ -18,7 +18,8 @@ class DeckButton:
     runs: an action (a flow is flow.<name>) with fixed values for its fields (a flow's inputs, e.g. do = stop).
     Its spot on the page is in cells of the page's grid: x, y (from the top left, 0 first) and w, h; x = -1
     means it has none yet (DeckPage.place gives it one). A picture (a file name in DeckImages) shows instead
-    of the icon, whole (fill = False) or filling the button.
+    of the icon, whole (fill = False) or filling the button. An empty icon = none, only the label (his 12-10:
+    "an option to not have an icon (just text)").
 
     State (his 11-18): `state` names an output of its flow (`active`); while that output's latest value means on
     (DeckStates), the button shows its on look: on_label / on_color / on_icon / on_text_color, each empty = the
@@ -55,7 +56,7 @@ class DeckButton:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "DeckButton":
         return cls(str(data.get("label", "")), str(data.get("action", "")), dict(data.get("params") or {}),
-                   str(data.get("color") or COLORS[0]), str(data.get("icon") or "play_arrow"),
+                   str(data.get("color") or COLORS[0]), str(data.get("icon", "play_arrow") or ""),
                    int(data.get("x", -1)), int(data.get("y", -1)), int(data.get("w", 1)), int(data.get("h", 1)),
                    str(data.get("text_color") or TEXT_COLOR), str(data.get("image") or ""),
                    bool(data.get("fill", False)), bool(data.get("confirm", False)), str(data.get("state") or ""),

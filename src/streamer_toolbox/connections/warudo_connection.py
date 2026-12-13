@@ -12,6 +12,7 @@ from streamer_toolbox.connections.websocket.socket_inbox import SocketInbox
 from streamer_toolbox.connections.websocket.socket_message_sender import SocketMessageSender
 from streamer_toolbox.connections.websocket.visit_connection import VisitConnection
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.inbox_address import inbox_address
@@ -44,6 +45,7 @@ class WarudoConnection(VisitConnection):
     id = "warudo"
     title = "Warudo"
     icon = "view_in_ar"
+    kind = connection_kinds.AVATAR
     program = ("Warudo.exe",)  # Start program, Find (his 11-22)
 
     def __init__(self, settings: dict[str, Any], sender: SocketMessageSender | None = None,

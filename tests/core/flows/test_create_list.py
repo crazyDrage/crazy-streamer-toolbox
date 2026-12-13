@@ -40,6 +40,17 @@ class TestCreateList(unittest.IsolatedAsyncioTestCase):
                  FlowWire("n2", "done", "n5"), FlowWire("n5", "done", "n4"))
         self.assertEqual(["a", "b", "c"], await self._made(Flow("f", "F", nodes, wires)))  # "first" taken out
 
+    async def test_remove_at_position_gives_the_value_it_took_out_too(self) -> None:
+        """His 12-12: "should give out the item removed, because I need it"; the list stays its result."""
+        nodes = (FlowNode("n1", "list.create", {"value_1": "Just_chatting", "value_2": "Gaming"}),
+                 FlowNode("n5", "list.remove_at", {"items": "${box.n1}", "position": 1}),
+                 FlowNode("n4", "logic.end", {"made": "${box.n5}", "removed": "${box.n5.removed}",
+                                              "kept": "${box.n1}"}))
+        wires = (FlowWire("start", "out", "n1"), FlowWire("n1", "done", "n5"), FlowWire("n5", "done", "n4"))
+        results = await self.runner.run(Flow("f", "F", nodes, wires))
+        end = next(r["result"] for r in results if r["action"] == "logic.end")
+        self.assertEqual((["Gaming"], "Just_chatting", ["Gaming"]), (end["made"], end["removed"], end["kept"]))
+
     async def test_without_a_run_wire_insert_still_just_gives_a_value(self) -> None:
         nodes = (FlowNode("n1", "list.create", {"value_1": "x"}),
                  FlowNode("n3", "list.insert", {"items": "${box.n1}", "value": "y"}),

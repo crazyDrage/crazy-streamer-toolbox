@@ -23,6 +23,7 @@ from streamer_toolbox.core.flows.flow_wire import DONE, INPUT, START
 from streamer_toolbox.core.flows.started_by import FROM, FROM_FLOW, FROM_TEST, ID, started_by
 from streamer_toolbox.core.flows.current_box import current_box, started_at
 from streamer_toolbox.core.flows.retrigger import ON_RETRIGGER
+from streamer_toolbox.core.values.value_kinds import ValueKinds
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.core.variables.boxes.variable_box import keep_in_group
 
@@ -30,6 +31,7 @@ log = logging.getLogger(__name__)
 PLACEHOLDER = re.compile(r"\$\{(event|input|var|get|box)\.([\w.@]+)\}")  # @ = a helper (${box.n3.@keys})
 # what a start gives back when it only stretched the Wait box of a run that was already going
 NO_FOLDER = "No folder"  # the Add box sub group of flows outside a folder
+KINDS = ValueKinds()  # the kinds a flow's input can have (the global ones: sound, image, number, yes_no, ...)
 STRETCHED = {"box": START, "action": "flow.stretched", "result": "stretched the wait of the running flow"}
 MAX_RUNS = 500  # box runs per flow run (per round of a Repeat / For each / Loop); stops a wire loop
 KEEP_RESULTS = 1000  # a Loop running for hours keeps only its latest box results
@@ -217,13 +219,21 @@ class FlowRunner:
             return dict(run.outputs) if outputs else run.results
 
         # what the Live page, the SAMMI deck and GET /actions see as its parameters
+        kinds = {i.name: KINDS.get(i.kind) for i in flow.inputs if i.kind in KINDS}
         run_flow.__signature__ = inspect.Signature([
             inspect.Parameter(i.name, inspect.Parameter.KEYWORD_ONLY,
-                              default=inspect.Parameter.empty if i.default is None else i.default)
+                              default=inspect.Parameter.empty if i.default is None else i.default,
+                              annotation=kinds[i.name].annotation if i.name in kinds else inspect.Parameter.empty)
             for i in flow.inputs])
+        extras: dict[str, Any] = {}  # an input's kind gives its field the kind's picker (a sound file, a colour)
+        for name, kind in kinds.items():
+            if kind.extra == "colors":
+                extras["colors"] = (*extras.get("colors", ()), name)
+            elif kind.extra:
+                extras.setdefault(kind.extra, {})[name] = kind.setting
         self._actions.add(flow.action_name, run_flow, flow.description or f"Runs the flow {flow.label}", flow.label,
                           group=flow.folder or NO_FOLDER, outputs={name: "" for name in outputs},
-                          offered=flow.as_box)  # sorted by his folders in Add box (his round 56)
+                          offered=flow.as_box, **extras)  # sorted by his folders in Add box (his round 56)
 
     async def _follow(self, run: FlowRun, source: str, port: str) -> None:
         starts = [(run.flow.node(t), "") for t in run.flow.targets(source, port)]

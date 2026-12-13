@@ -60,3 +60,15 @@ class AccountHolder(ABC):
     def has_bots(self) -> bool:
         """Whether the platform can have bot accounts (one that can write in chat)."""
         return False
+
+    def writes_chat(self) -> bool:
+        """Whether the toolbox can write in its chat: then the tab has "Send chat messages as" (his 12-10)."""
+        return False
+
+    def chat_account(self) -> str:
+        """The account chat messages are sent as when no account is picked; "" = the main account."""
+        return ""
+
+    def set_chat_account(self, name: str) -> None:
+        """His drop-down "Send chat messages as"."""
+        raise NotImplementedError(f"{self.title} can't get chat messages from the toolbox")

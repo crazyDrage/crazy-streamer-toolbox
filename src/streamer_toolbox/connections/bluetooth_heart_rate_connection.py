@@ -7,6 +7,7 @@ from streamer_toolbox.connections.heartrate.bleak_strap import BleakStrap, none_
 from streamer_toolbox.connections.heartrate.heart_rate import HeartRate
 from streamer_toolbox.connections.heartrate.heart_rate_packet import HeartRatePacket
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.setting_field import SettingField
@@ -27,6 +28,7 @@ class BluetoothHeartRateConnection(ConnectionBase):
     id = "bluetooth_heart_rate"
     title = "Heart rate (Bluetooth)"
     icon = "bluetooth"
+    kind = connection_kinds.HEART_RATE
 
     def __init__(self, settings: dict[str, Any], heart: HeartRate, strap: HeartRateStrap | None = None,
                  retry_delay: float = 5.0, scan: float = SCAN) -> None:

@@ -104,22 +104,59 @@
       y: inside ? Math.floor(((mouseY - box.top) / box.height) * Number(board.dataset.rows)) : -1 });
   });
 
-  // Fit the screen: the deck as wide as it can be while all of it stays in the window (full screen: the css)
+  // Fit the screen: the deck fills the width and the height left above the footer; the cells stretch, like in
+  // full screen (his 12-10: "should fit the higth and width"). Full screen: the css
   let fitting = false;
   const fit = () => {
     fitting = false;
     const full = Boolean(document.fullscreenElement);
+    const footer = document.querySelector(".q-footer");
+    const bottom = window.innerHeight - (footer ? footer.offsetHeight : 0);
     document.querySelectorAll(".tb-deck").forEach((board) => {
-      if (full || board.dataset.fit !== "screen") {
-        board.style.maxWidth = "";
+      const fill = !full && board.dataset.fit === "screen";
+      board.classList.toggle("tb-deck-fill", fill);
+      if (!fill) {
+        board.style.height = "";
         return;
       }
-      const left = window.innerHeight - board.getBoundingClientRect().top - 8;
-      const columns = Number(board.dataset.columns);
-      const rows = Number(board.dataset.rows);
-      board.style.maxWidth = `${Math.max(columns * 16, (left * columns) / rows)}px`;
+      const least = Number(board.dataset.rows) * 16;
+      board.style.height = `${Math.max(least, bottom - board.getBoundingClientRect().top - 8)}px`;
+      // the page's own padding below the deck would still make it scroll: take that off too
+      const over = document.documentElement.scrollHeight - window.innerHeight;
+      if (over > 0) board.style.height = `${Math.max(least, board.offsetHeight - over)}px`;
     });
+    document.querySelectorAll(".tb-deck-text").forEach(fitText);
   };
+  // a button with only text (his 12-10): the biggest text that still fits it, found by halving (8 tries)
+  const sized = new WeakSet();
+  const fitText = (face) => {
+    if (!sized.has(face)) { sized.add(face); resized.observe(face); }
+    const label = face.querySelector(".tb-deck-label");
+    if (!label || !face.clientHeight) return;
+    // the label keeps its whole height (live_deck.css): it fits when it is no higher than the inside of the button
+    // and no word sticks out sideways (1 px for rounding)
+    const style = getComputedStyle(face);
+    const room = face.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const fits = () => label.scrollWidth <= label.clientWidth + 1 && label.offsetHeight <= room + 1;
+    const least = 8;
+    const largest = () => {
+      let low = least;
+      let high = Math.max(low, face.clientHeight);
+      for (let i = 0; i < 8; i++) {
+        const middle = (low + high) / 2;
+        label.style.fontSize = `${middle}px`;
+        if (fits()) low = middle; else high = middle;
+      }
+      return Math.floor(low);
+    };
+    label.style.overflowWrap = "";
+    label.style.fontSize = `${least}px`;
+    // one word too long even at the smallest size: then it may break inside the word
+    if (!fits()) label.style.overflowWrap = "anywhere";
+    label.style.fontSize = `${largest()}px`;
+  };
+  // a button changing size (dragged bigger in edit mode, the deck refitted): its text again
+  const resized = new ResizeObserver(() => fitSoon());
   const fitSoon = () => { if (!fitting) { fitting = true; requestAnimationFrame(fit); } };
   window.addEventListener("resize", fitSoon);
   document.addEventListener("fullscreenchange", fitSoon);

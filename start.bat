@@ -2,7 +2,8 @@
 rem Start streamer-toolbox (GUI + HTTP API) and open the dashboard in its own window (Edge/Chrome app window).
 rem start-settings.bat lets you pick (browser tab, less memory, ...) and back up. Extra options are passed on,
 rem e.g. start.bat --port 8851 --config config\other.toml   or   start.bat --open none
-rem Closing the dashboard window stops the toolbox (SAMMI and Kit can't reach it then). start-headless.bat keeps it
+rem Closing the dashboard window asks whether the toolbox keeps running in the background (the tray icon opens
+rem it again) or stops (SAMMI and Kit can't reach it then). start-headless.bat keeps it
 rem running without a window. Settings -> Restart starts it again; the window stays open.
 setlocal
 cd /d "%~dp0"

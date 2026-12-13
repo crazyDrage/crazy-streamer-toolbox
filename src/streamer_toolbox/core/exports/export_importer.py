@@ -35,8 +35,8 @@ class ExportImporter:
     bring (a box from a plugin, a Twitch reward, an event that isn't in it). run() imports with his choices.
 
     Keep both gives the part a free name and keeps the export's links right: a flow that runs another flow of
-    the export, an alert's or widget's event, a Send box's "Only to". A kept-both flow comes without its
-    triggers and a kept-both alert comes switched off, so nothing plays twice. The export's files go into the
+    the export, an alert's or widget's event, a Send box's "Only to". A kept-both flow comes with its
+    triggers switched off and a kept-both alert comes switched off, so nothing plays twice. The export's files go into the
     settings folder (media/<export title>/), so the toolbox stays portable; a widget's go into its own folder."""
 
     def __init__(self, flows: FlowLibrary, alerts: AlertStore, widgets: WidgetStore, events: EventTypeStore,
@@ -251,7 +251,7 @@ class ExportImporter:
         if self._flows.upgrade is not None:
             flow = self._flows.upgrade(flow, export.settings_version)
         if both:
-            flow = replace(flow.without_triggers(), label=f"{flow.label} (imported)")
+            flow = replace(flow.with_triggers_off(), label=f"{flow.label} (imported)")
         self._flows.save(replace(flow, name=key))
 
     def _put_page(self, key: str, data: dict[str, Any], entry, export, both: bool, renamed) -> None:

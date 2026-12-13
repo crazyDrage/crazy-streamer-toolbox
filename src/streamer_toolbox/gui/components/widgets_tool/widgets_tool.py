@@ -6,6 +6,7 @@ from streamer_toolbox.core.event_types.event_flows import EventFlows
 from streamer_toolbox.core.event_types.event_type_store import EventTypeStore
 from streamer_toolbox.core.event_types.event_users import EventUsers
 from streamer_toolbox.core.widgets.widget_hub import WidgetHub
+from streamer_toolbox.core.widgets.widget_rename import WidgetRename
 from streamer_toolbox.core.widgets.widget_store import WidgetStore
 from streamer_toolbox.gui.components.item_exchange import ItemExchange
 from streamer_toolbox.gui.components.overlay_source import OverlaySource
@@ -18,12 +19,15 @@ from streamer_toolbox.gui.components.widgets_tool.widget_designer import address
 class WidgetsTool:
     """The Widgets part of the Overlay page: custom widgets in StreamElements' format (the HTML / CSS / JS / FIELDS
     people share), each with its own overlay address for a Browser source. A row per widget: whether OBS shows it,
-    its address, Open (its own page: WidgetEditor, build_editor), Add it to OBS, Delete. Importing them from StreamElements or
+    its address, Open (its own page: WidgetEditor, build_editor), Add it to OBS, Duplicate, Rename (OBS's Browser
+    sources too, if he wants), Delete. Importing them from StreamElements or
     another program is Overlay → Import (his round 64: the import apart, its result handed to Widgets)."""
 
     def __init__(self, store: WidgetStore, hub: WidgetHub, source: OverlaySource, port: int, events: EventTypeStore,
                  users: EventUsers, flows: EventFlows,
-                 fallback: StreamElementsFallback | None = None, exchange: ItemExchange | None = None) -> None:
+                 fallback: StreamElementsFallback | None = None, exchange: ItemExchange | None = None,
+                 renamer: WidgetRename | None = None) -> None:
+        self._renamer = renamer  # Rename (his 12-13); without it the button isn't there
         self._exchange = exchange  # Export / Import (his round 98): right-click on a row, buttons on its page
         self._events = events
         self._users = users
@@ -94,10 +98,11 @@ class WidgetsTool:
             ui.label("No widgets yet.").classes("opacity-70")
         for name in names:
             address = self._address(name)
-            with ui.card().classes("w-full"), ui.row().classes("items-center no-wrap w-full gap-2"):
+            # wraps on a phone: the buttons go under the name and address instead of squeezing them
+            with ui.card().classes("w-full"), ui.row().classes("items-center w-full gap-2"):
                 if self._exchange is not None:
                     self._exchange.context_menu("widget", name, name)
-                with ui.column().classes("gap-0 flex-1 min-w-0"):
+                with ui.column().classes("gap-0 flex-1 min-w-[16rem]"):
                     ui.label(name).classes("text-lg font-semibold")
                     with ui.row().classes("items-center gap-1"):
                         ui.label(address).classes("font-mono text-xs break-all")
@@ -113,6 +118,11 @@ class WidgetsTool:
                     .tooltip("Preview, settings, test events and its code")
                 ui.button("Add it to OBS", icon="add_to_queue", on_click=lambda n=name: self._add_to_obs(windows, n)) \
                     .props("no-caps outline")
+                ui.button(icon="library_add", on_click=lambda n=name: self._duplicate(windows, n)) \
+                    .props("flat round dense").tooltip("Duplicate: a second widget like this one")
+                if self._renamer is not None:
+                    ui.button(icon="drive_file_rename_outline", on_click=lambda n=name: self._rename(windows, n)) \
+                        .props("flat round dense").tooltip("Rename (its address changes with it)")
                 ui.button(icon="delete", on_click=lambda n=name: self._delete(windows, n)).props("flat round dense") \
                     .tooltip("Delete this widget")
 
@@ -138,7 +148,71 @@ class WidgetsTool:
 
     async def _add_to_obs(self, windows: ui.element, name: str) -> None:
         with windows:
-            await self._source.ask_and_add(f"toolbox widget {name}", self._address(name))
+            widget = self._store.get(name)
+            design = ElementDesign.of(widget) if widget is not None else None  # his 12-12: its own size
+            await self._source.ask_and_add(f"toolbox widget {name}", self._address(name),
+                                           design.canvas() if design else None)
+
+    async def _ask_name(self, windows: ui.element, title: str, text: str, start: str, button: str,
+                        obs: bool) -> tuple[str, bool] | None:
+        """A window asking for a widget name (and, with obs, whether to change OBS too); None: cancelled."""
+        with windows, ui.dialog() as dialog, ui.card().classes("w-96 gap-3"):
+            ui.label(title).classes("text-lg font-semibold")
+            ui.label(text).classes("text-sm opacity-80")
+            field = ui.input("New name", value=start).props("outlined dense autofocus").classes("w-full") \
+                .tooltip("Letters, digits, _ and - (no spaces)")
+            in_obs = ui.checkbox("Also in OBS: its Browser sources show the new address", value=True) \
+                .props("dense") if obs else None
+            with ui.row().classes("w-full justify-end"):
+                ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
+                ui.button(button, on_click=lambda: dialog.submit(
+                    (field.value.strip(), bool(in_obs and in_obs.value)))).props("unelevated no-caps")
+            field.on("keydown.enter", lambda: dialog.submit((field.value.strip(), bool(in_obs and in_obs.value))))
+        answer = await dialog
+        dialog.delete()
+        return answer
+
+    async def _duplicate(self, windows: ui.element, name: str) -> None:
+        answer = await self._ask_name(windows, f"Duplicate {name}", "A second widget with the same code, settings, "
+                                      "pictures and events, and its own address. What the first one gathered "
+                                      "while it ran (its data) stays with it.", self._store.free_name(name),
+                                      "Duplicate", obs=False)
+        if not answer:
+            return
+        new = answer[0]
+        with windows:
+            try:
+                self._store.copy(name, new)
+            except (ValueError, KeyError) as e:
+                ui.notify(str(e).strip("'\""), type="negative")
+                return
+            self._users.give_events(new)
+            ui.notify(f"{new} is in the list: Add it to OBS shows it", type="positive")
+        self._rows.refresh()
+
+    async def _rename(self, windows: ui.element, name: str) -> None:
+        answer = await self._ask_name(windows, f"Rename {name}", "Its address changes with its name. Flows that "
+                                      "send only to this widget are changed too.", name, "Rename", obs=True)
+        if not answer or answer[0] == name:
+            return
+        new, in_obs = answer
+        with windows:
+            try:
+                flows = self._renamer.rename(name, new)
+            except (ValueError, KeyError) as e:
+                ui.notify(str(e).strip("'\""), type="negative")
+                return
+            said = [f"{name} is called {new} now."]
+            if flows:
+                said.append(f"Flows changed: {', '.join(flows)}.")
+            if in_obs:
+                moved = await self._source.move(self._address(name), self._address(new), f"toolbox widget {name}",
+                                                f"toolbox widget {new}")
+                said.append("OBS couldn't be reached: change the Browser source's URL there by hand."
+                            if moved is None else f"OBS: {', '.join(moved)} show it now." if moved
+                            else "No Browser source in OBS showed it.")
+            ui.notify(" ".join(said), type="warning" if in_obs and moved is None else "positive", multi_line=True)
+        self._rows.refresh()
 
     async def _delete(self, windows: ui.element, name: str) -> None:
         with windows, ui.dialog() as dialog, ui.card().classes("w-96 gap-3"):

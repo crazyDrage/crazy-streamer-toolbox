@@ -41,7 +41,7 @@ class TestObsPlacementActions(unittest.IsolatedAsyncioTestCase):
     async def test_cancel_only_removes_the_marker(self) -> None:
         gone = await self.actions.run("obs.take_place_marker", scene="s", source="toolbox place marker ab12cd",
                                       keep="false")
-        self.assertEqual((gone, self.obs.kinds()), ({}, ["RemoveInput"]))
+        self.assertEqual((gone, self.obs.kinds()), ({}, ["GetSceneList", "RemoveInput"]))  # in no scene here
 
     async def test_a_marker_that_cant_be_read_is_still_removed(self) -> None:
         self.obs.responses["GetSceneItemTransform"] = None

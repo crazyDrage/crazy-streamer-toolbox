@@ -61,7 +61,11 @@ ANIMATIONS_OUT = {"": "Just gone", "fade": "Fade out", "slide_up": "Slide out up
                   "slide_down": "Slide out downwards", "slide_left": "Slide out to the left",
                   "slide_right": "Slide out to the right", "zoom": "Shrink"}
 # what a piece that is always there does when an event comes (his "animation on follow")
-REACTIONS = {"pop": "Pop", "shake": "Shake", "jump": "Jump", "pulse": "Pulse", "spin": "Spin", "flash": "Flash"}
+REACTIONS = {"pop": "Pop", "shake": "Shake", "jump": "Jump", "pulse": "Pulse", "spin": "Spin", "flash": "Flash",
+             "none": "No move (only Update text)"}
+# a reaction of before (the alerts' events) → the event type (Overlay → Events) it is now (his 12-11: any of them)
+OLD_REACT = {"follower": "follow", "subscriber": "sub", "communityGiftPurchase": "community_gift", "cheer": "cheer",
+             "raid": "raid", "tip": "tip"}
 ENDINGS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
            ".webp": "image/webp", ".svg": "image/svg+xml", ".apng": "image/apng",
            ".webm": "video/webm", ".mp4": "video/mp4",
@@ -80,8 +84,8 @@ class ElementDesign:
 
     The editor's own additions, which StreamElements doesn't know (element.js plays them): the alert editor's
     animations as `animationName`; on a piece `toolbox.react` (what a piece that is always there does when an
-    event comes: {events, animation, seconds}), `toolbox.goal` and `toolbox.ticker`; on a layer `toolbox.off`
-    and `toolbox.front`; the shape and goal kinds of piece."""
+    event comes, one per event: {on: [{type, listener, animation, seconds, update, values}]}), `toolbox.goal` and
+    `toolbox.ticker`; on a layer `toolbox.off` and `toolbox.front`; the shape and goal kinds of piece."""
 
     def __init__(self, config: dict[str, Any]) -> None:
         self.config = config
@@ -651,25 +655,52 @@ class ElementDesign:
         if not own:
             piece.pop("toolbox", None)
 
-    def reaction(self, layer: int, name: str) -> dict[str, Any]:
-        """What a piece that is always there does on an event: {events, animation, seconds}; no events: nothing."""
+    def reactions(self, layer: int, name: str) -> list[dict[str, Any]]:
+        """What a piece that is always there does on each event (his 12-11: every event its own):
+        [{type (Overlay → Events), animation, seconds, update (fill its text again with the event's values)}];
+        empty: nothing. One saved before had one set for all its types (or the alerts' events: follower, ...):
+        each of them gets that set."""
         found = (self.piece(layer, name).get("toolbox") or {}).get("react") or {}
-        return {"events": [e for e in found.get("events") or [] if e in EVENTS],
-                "animation": found.get("animation") if found.get("animation") in REACTIONS else "pop",
-                "seconds": float(found.get("seconds") or 0.8)}
+        if "on" in found:
+            return [_reaction(entry.get("type"), entry) for entry in found["on"]
+                    if str(entry.get("type") or "").strip()]
+        types = [str(t) for t in found.get("types") or [] if str(t).strip()] \
+            or [OLD_REACT[e] for e in found.get("events") or [] if e in OLD_REACT]
+        return [_reaction(kind, found) for kind in dict.fromkeys(types)]
 
-    def set_reaction(self, layer: int, name: str, events: list[str], animation: str = "pop",
-                     seconds: float = 0.8) -> None:
+    def set_reactions(self, layer: int, name: str, reactions: list[dict[str, Any]],
+                      listeners: dict[str, str] | None = None, values: dict[str, list[str]] | None = None) -> None:
+        """reactions: [{type, animation, seconds, update}], one per event type; listeners: what the widget hears
+        each type as (EventType.listener, element.js matches by it); values: the names of each type's values
+        (element.js shows them empty until the event comes, his 12-12). A type they don't name keeps what was
+        saved."""
         piece = self.piece(layer, name)
         own = piece.setdefault("toolbox", {})
-        events = [e for e in events if e in EVENTS]
-        if not events:
-            own.pop("react", None)
+        saved = own.get("react") or {}
+        heard = {entry.get("type"): entry.get("listener") for entry in saved.get("on") or []}
+        named = {entry.get("type"): entry.get("values") for entry in saved.get("on") or []}
+        if len(saved.get("types") or []) == len(saved.get("listeners") or []):
+            heard |= dict(zip(saved.get("types") or [], saved.get("listeners") or []))
+        kept = {}
+        for entry in reactions:
+            kind = str(entry.get("type") or "").strip()
+            if kind and kind not in kept:
+                listener = (listeners or {}).get(kind) or heard.get(kind) or ""
+                kept[kind] = {**_reaction(kind, entry), "listener": listener}
+                found = (values or {}).get(kind) or named.get(kind)
+                if found:
+                    kept[kind]["values"] = list(dict.fromkeys(found))
+        if kept:
+            own["react"] = {"on": list(kept.values())}
         else:
-            own["react"] = {"events": events, "animation": animation if animation in REACTIONS else "pop",
-                            "seconds": max(0.1, min(float(seconds), 10.0))}
+            own.pop("react", None)
         if not own:
             piece.pop("toolbox", None)
+
+    def reaction_types(self) -> set[str]:
+        """The event types its pieces react to (the widget must get them: their flows send them)."""
+        return {entry["type"] for number, state in enumerate(self.config["configStates"]) if self._on(state)
+                for name in self.pieces(number) for entry in self.reactions(number, name)}
 
     def events(self) -> set[str]:
         """The events it needs (follower, subscriber, ...): an alert's, a piece's reaction, the kinds its
@@ -682,7 +713,6 @@ class ElementDesign:
             if state.get("categoryId") in EVENTS:
                 found.add(state["categoryId"])
             for name, piece in self.pieces(number).items():
-                found.update(self.reaction(number, name)["events"])
                 found.update(KIND_OF.findall(self.text(number, name)))
                 if piece.get("type") == "goal":
                     found.add(self.goal(number, name)["value"].split("-")[0])
@@ -823,3 +853,10 @@ def _list_settings(given: dict[str, Any]) -> dict[str, Any]:
             "stays": number("stays", 0, 0, 86400), "keep": given.get("keep", True) is not False,
             "enter": given.get("enter") if given.get("enter") in LIST_ANIMATIONS else "fade",
             "enter_seconds": number("enter_seconds", 0.4, 0, 10), "entries": entries}
+
+
+def _reaction(kind: Any, found: dict[str, Any]) -> dict[str, Any]:
+    """One event's reaction, its values checked: pop and 0.8 s when it has none."""
+    return {"type": str(kind).strip(), "animation": found.get("animation") if found.get("animation") in REACTIONS
+            else "pop", "seconds": max(0.1, min(float(found.get("seconds") or 0.8), 10.0)),
+            "update": bool(found.get("update"))}

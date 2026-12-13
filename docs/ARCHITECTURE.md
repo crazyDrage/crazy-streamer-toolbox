@@ -61,7 +61,9 @@ core/                    shared building blocks, no service-specific code. Every
                          toolbox with `--settings temp/test_settings --port 8855`; TestList.numbers numbers the rows
   config/                ToolboxConfig + its dataclasses (reads config/toolbox.toml), ConfigTableWriter
   connections/           the framework around Connection: ConnectionBase, ConnectionManager,
-                         ConnectionStatus, ConnectionState, SettingField, NotConnectedError;
+                         ConnectionStatus, ConnectionState, SettingField, NotConnectedError; connection_kinds
+                         (Connection.kind: the groups of sort by Type) and connection_sorting (the overview's
+                         Name / Type / Connected order, the side menu's too);
                          boxes/wait_until_connected = logic.wait_until_connected (his 11-22: after Start program;
                          looks at the status, ConnectionManager.check = one keep_alive every 2 s while it waits)
                          boxes/is_connected = system.is_connected (his 12-09: Programs · Is connected, then /
@@ -217,7 +219,10 @@ core/                    shared building blocks, no service-specific code. Every
                          "No group" = in none, never a group's name; remember() keeps a group typed in a box
                          until a variable is in it, not saved). boxes/variable_box.py: what every variable box
                          shares: groups_and_none, names_in_group, in_group (reading: only that group counts),
-                         keep_in_group (writing: put / "No group" takes out / "" leaves it), GROUP_HINT
+                         keep_in_group (writing: put / "No group" takes out / "" leaves it), GROUP_HINT.
+                         VariableNames (variables.text_names: variable_names.json {name: name in texts}, one
+                         name one variable; his 12-11 [Sub points]); TextValues fills {name} and [name] in a
+                         text: a value of its own first (Build text's lines), then a variable by that name
   connections/left_out   LEFT_OUT: the connections this copy leaves out (empty in the project; a build
                          adds the untested ones at start, see core/testing), and
                          which events go with a connection (hides triggers of off / left-out ones)
@@ -317,6 +322,15 @@ connections/             ONLY the connection classes, one per service
                          TwitchChannelActions (channel info, title, category, ads, users, followers; via
                          TwitchApi.helix); TwitchPictureLookup (profile picture addresses for the box "Twitch
                          profile picture": by id, batched, nothing kept: Remembered value keeps them, round 90)
+                         The local redeem list (his 12-11, more than Twitch's 50): RedeemList (LocalRedeem items in
+                         connections/twitch/redeems.json; a redeem's own id, what flows keep, and the id Twitch
+                         has now), TwitchRedeems (LocalRedeems: put on = made on Twitch, take off = deleted there;
+                         TwitchFull past 50). TwitchConnection turns a redeem event's reward_id into the own id
+                         and the boxes' / refunds' ids back into Twitch's.
+                         TwitchVariables (his 12-11): the widget values as variables in twitch_variables, made
+                         at the first connect ([twitch] variables_made), heard() from the main account's
+                         events, correct() with Twitch's values at each "update events" (follower check +
+                         subscriptions + bits leaderboard of the month); this stream / month from the lists
 core/cache/remembered_values  RememberedValues: values a flow keeps a while under a name (box "Remembered
                          value", cache.value; his round 90), by group with its own most count, each with the max
                          age it was kept with (none = a month, never forever), in cache/remembered_values.json.
@@ -371,10 +385,13 @@ gui/
                          ValueLinesInput (a Value box's lines), ActionPicker (Add menu with search),
                          FlowListView (SAMMI-like list), FlowBoxView + DrawflowGraph (boxes and wires),
                          AnimationInput / AnimationDialog / AnimationMap (a box's own model animation)
-    twitch_tool/         TwitchTool (Tools page, first tab; sub tabs, one class each): RedeemsTab (every reward,
-                         its flows, Make a flow, edit / pause / on / delete the toolbox's own) + RewardDialog.
-                         Talks to TwitchConnection through RewardManager (core/interfaces; TwitchReward in
-                         connections/twitch). Twitch: only rewards this app made may be changed or refunded
+    twitch_tool/         TwitchTool (Tools page, first tab; sub tabs, one class each): RedeemsTab (the local
+                         redeem list as a table: every column sorts, search, group pick and group on / off, On
+                         Twitch switch, paused, flows, Connect, Move, edit, delete) + RedeemDialog,
+                         MakeRoomDialog (Twitch full: take some off, wait), MoveRedeemDialog (a dashboard
+                         reward: he deletes it there, it waits, the toolbox makes it again). Talks to
+                         TwitchRedeems through LocalRedeems (core/interfaces). Twitch: only rewards this app
+                         made may be changed, deleted or refunded
     alerts_tool/         AlertsTool (the Alerts tab of the Overlay page: a short block per event: on / off,
                          summary, Test, Settings) and AlertEditor (one alert's own page, &alert=<id>: the
                          overlay page in a frame with ?edit=1, fed by postMessage; dragging a piece or the
@@ -400,7 +417,8 @@ gui/
                          = the last 50 saves in memory; DeckStates = what flows last gave back, for buttons with
                          a state (FlowRunner.outputs_heard; on / off of the followed ones kept in config/live_states.json); DeckPager + boxes/ShowLivePage = a flow turns the
                          open Live pages)
-  static/                served at /static: drawflow/ (vendored Drawflow 0.0.60, MIT), flow_boxes.js/.css
+  static/                served at /static: guides/ (pictures of step-by-step guides, e.g. youtube/ for
+                         YouTubeSetupGuide), drawflow/ (vendored Drawflow 0.0.60, MIT), flow_boxes.js/.css
   services/              non-visual GUI helpers: RemoteLoginMiddleware (an ASGI gate for pages and NiceGUI's
                          socket: another device gets /login until signed in, and a socket only for a login page;
                          the API keeps its own tokens), OpenPages (every open page; AppShell attaches each one), confirm
@@ -653,6 +671,12 @@ class attributes are the RegisteredAction options below, `help` / `label` the te
   rainbow_phase 1-6; per round Get from list (which colour, where to: Value lists) → If below? → Choose value
   + / - → Math on variable → Clamp → Set variable → Colour from numbers → Tint model, and If arrived → phase + 1
   → If > 6 → phase 1.
+- The Colour group (his 12-10, Add box → Logic → Colour): Colour from numbers, Colour from text
+  (logic.color_from_text), Colour as text (logic.color_as_text, "Give it as" + red / green / blue / alpha dots),
+  Invert colour (logic.invert_color, "Keep light and dark" = hue + 180°, same light and saturation). All read a
+  colour through core/flows/boxes/color_text.py ColorText.read: #rgb(a), #rrggbb(aa), rgb() / rgba() / hsl() /
+  hsla(), 3 or 4 plain numbers (alpha 0-1 a share, above 1 counted 0-255, 50% too), CSS names (css_colors.py).
+  They give #RRGGBB, or #RRGGBBAA when see-through.
 - `flow_only=True`: not on Live, in the SAMMI deck, GET /actions or POST /action/<name> (If, Wait, Run program).
 - End box (logic.end, 2026-10-02): FlowRunner.register runs a flow used as a box in its own task and goes on
   when the End box is reached (FlowRun.ended) or the flow is done; the rest runs on (a failure there is logged).

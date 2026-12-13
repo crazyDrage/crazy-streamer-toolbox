@@ -69,27 +69,47 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      # what the packager says about tkinter goes into the annotations too
+      # the start program needs MinGW's gcc: v0.7.0-dev.1's run (2026-12-13) built none, 12-10's still did. The
+      # runner's own msys64 when gcc isn't on the PATH, else Chocolatey's mingw
+      - name: A compiler for the start program
+        if: matrix.target == 'windows'
+        shell: bash
+        run: |
+          if command -v x86_64-w64-mingw32-gcc > /dev/null || command -v gcc > /dev/null; then
+            echo "::notice::gcc on the PATH: $(command -v x86_64-w64-mingw32-gcc || command -v gcc)"
+          elif [ -x /c/msys64/mingw64/bin/gcc.exe ]; then
+            echo 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
+            echo "::notice::gcc from C:\msys64\mingw64\bin"
+          else
+            choco install mingw -y --no-progress > /dev/null
+            echo 'C:\ProgramData\mingw64\mingw64\bin' >> "$GITHUB_PATH"
+            echo "::notice::gcc from Chocolatey's mingw"
+          fi
+      # what the packager says about tkinter and the start program goes into the annotations too
       - shell: bash
         run: |
           set -o pipefail
           python -m streamer_toolbox.devtools.package ${{ matrix.target }} 2>&1 | tee package.log
-          grep -E "tkinter" package.log | sed 's/^/::notice::/' || true
+          grep -E "tkinter|crazy-streamer-toolbox.exe" package.log | sed 's/^/::notice::/' || true
         env:
           PYTHONPATH: src
       # without a compiler the packager leaves the start program out and only says so: here that is an error
       - name: The Windows download has its start program
         if: matrix.target == 'windows'
         shell: bash
-        # no grep -q: it would stop reading at the match and unzip dies of SIGPIPE (exit 141 under pipefail)
-        run: unzip -l build/${{ matrix.file }} | grep "crazy-streamer-toolbox-windows/crazy-streamer-toolbox.exe"
+        # the zip listed by Python: the Windows runner's Git Bash has no unzip any more (v0.7.0-dev.3: exit 127)
+        run: |
+          ls -la build/crazy-streamer-toolbox-windows/*.exe 2>&1 | sed 's/^/::notice::in the build folder: /' || true
+          python -c "import sys, zipfile; print(*zipfile.ZipFile(sys.argv[1]).namelist(), sep='\n')" build/${{ matrix.file }} > listing.txt
+          grep -F "crazy-streamer-toolbox-windows/crazy-streamer-toolbox.exe" listing.txt \
+            || { echo "::error::the zip has no crazy-streamer-toolbox.exe ($(grep -c . listing.txt) lines listed)"; exit 1; }
       # the three ways to start (his 2026-11-03), and tkinter for Start settings (the embeddable Python has none:
       # the packager copies it from setup-python's)
       - name: The Windows download has its three start files and tkinter
         if: matrix.target == 'windows'
         shell: bash
         run: |
-          unzip -l build/${{ matrix.file }} > listing.txt
+          python -c "import sys, zipfile; print(*zipfile.ZipFile(sys.argv[1]).namelist(), sep='\n')" build/${{ matrix.file }} > listing.txt
           grep -E "python/(_tkinter|tcl|tk|zlib)" listing.txt | head -8 || true
           for name in "Start streamer-toolbox.bat" "Start without a window.bat" "Start settings.bat" \
                       "python/_tkinter.pyd" "python/tkinter/__init__.py" "python/tcl/"; do

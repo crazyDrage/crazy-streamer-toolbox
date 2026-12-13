@@ -1,3 +1,4 @@
+from streamer_toolbox.connections.obs.boxes.add_source_to_scene import AddSourceToScene
 from streamer_toolbox.connections.obs.boxes.add_source_to_scenes import AddSourceToScenes
 from streamer_toolbox.connections.obs.boxes.get_transition import GetTransition
 from streamer_toolbox.connections.obs.boxes.scene_sources import SceneSources
@@ -22,6 +23,6 @@ class ObsSceneActions:
 
     def add_to(self, actions: ActionRegistry) -> None:
         for box in (SetTransition(self._requests), GetTransition(self._requests), SceneSources(self._requests),
-                    SourcesInScenes(self._requests), ShowHideSources(self._requests), AddSourceToScenes(self._requests),
-                    TakeOutOfScenes(self._requests)):
+                    SourcesInScenes(self._requests), ShowHideSources(self._requests), AddSourceToScene(self._requests),
+                    AddSourceToScenes(self._requests), TakeOutOfScenes(self._requests)):
             actions.add_box(box, "obs")

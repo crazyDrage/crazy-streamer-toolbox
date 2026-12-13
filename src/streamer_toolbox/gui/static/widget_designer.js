@@ -46,8 +46,10 @@
     const {outer, data} = stage;
     outer.replaceChildren();
     const canvas = stage.canvas = document.createElement("div");
+    // the font settings of the overlay page, not the toolbox page's (its line height 1.5 put a text lower than on
+    // stream, his 12-12: "It is on the top side")
     canvas.style.cssText = `position: absolute; left: 0; top: 0; width: ${data.width}px; height: ${data.height}px; ` +
-      "transform-origin: top left; overflow: hidden";
+      "transform-origin: top left; overflow: hidden; font: initial; letter-spacing: normal";
     outer.append(canvas);
     for (const piece of data.pieces) canvas.append(make(stage, piece));
     for (const side of ["x", "y"]) {

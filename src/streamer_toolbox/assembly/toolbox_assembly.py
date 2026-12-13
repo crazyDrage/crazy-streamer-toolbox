@@ -13,6 +13,7 @@ from streamer_toolbox.api.media_router import build_media_router
 from streamer_toolbox.api.static_router import build_static_router
 from streamer_toolbox.api.inbound_router import build_inbound_router
 from streamer_toolbox.core.actions.registered_action import OptionsProvider
+from streamer_toolbox.core.any_platform.boxes.send_message import SendMessage
 from streamer_toolbox.core.connections.boxes.is_connected import IsConnected
 from streamer_toolbox.core.connections.boxes.wait_until_connected import WaitUntilConnected
 from streamer_toolbox.core.connections.connection_watcher import STATUS, ConnectionWatcher
@@ -43,6 +44,7 @@ from streamer_toolbox.connections.sammi.toolbox_deck import toolbox_deck
 from streamer_toolbox.connections.twitch.boxes.bttv_emote_list import BttvEmoteList
 from streamer_toolbox.connections.twitch.boxes.bttv_emotes import BttvEmotes
 from streamer_toolbox.connections.twitch.boxes.twitch_emotes import TwitchEmotes
+from streamer_toolbox.connections.twitch.redeem_list import RedeemList
 from streamer_toolbox.connections.twitch_connection import TwitchConnection
 from streamer_toolbox.core.actions.action_registry import PLUGINS, SERVICES, ActionRegistry
 from streamer_toolbox.core.actions.box_filter_store import BoxFilterStore
@@ -169,6 +171,7 @@ from streamer_toolbox.core.widgets.widget_helpers import WidgetHelpers
 from streamer_toolbox.core.widgets.widget_hub import LOADED as WIDGET_LOADED, WidgetHub
 from streamer_toolbox.core.widgets.widget_page import WidgetPage
 from streamer_toolbox.core.widgets.widget_session import WidgetSession
+from streamer_toolbox.core.widgets.widget_rename import WidgetRename
 from streamer_toolbox.core.widgets.widget_store import WidgetStore
 from streamer_toolbox.gui.components.alerts_tool.alerts_tool import AlertsTool
 from streamer_toolbox.gui.components.events_tool.events_tool import EventsTool
@@ -232,6 +235,11 @@ from streamer_toolbox.plugins.plugin_loader import PluginLoader
 from streamer_toolbox.plugins.plugin_power import PluginPower
 from streamer_toolbox.plugins.plugin_switches import PluginSwitches
 from streamer_toolbox.plugins.plugin_template import PluginTemplate
+from streamer_toolbox.core.media.miniaudio_sound_player import MiniaudioSoundPlayer
+from streamer_toolbox.core.media.sound_output import SoundOutput
+from streamer_toolbox.gui.components.sound_output_panel import SoundOutputPanel
+from streamer_toolbox.gui.components.window_close_panel import WindowClosePanel
+from streamer_toolbox.core.system.window_close_setting import WindowCloseSetting
 
 log = logging.getLogger("streamer_toolbox")
 
@@ -304,8 +312,11 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     def set_twitch_main(name: str) -> None:
         save_twitch({"main_account": name})
 
+    variables = VariableStore(args.config.parent / "variables", args.config.parent / "variables.json")
     twitch = TwitchConnection(config.tables.get("twitch", {}), twitch_tokens, events, folder=args.config.parent,
-                              raw=raw_event, save_settings=save_twitch)
+                              raw=raw_event, save_settings=save_twitch,
+                              redeems=RedeemList(args.config.parent / "connections" / "twitch" / "redeems.json"),
+                              variables=variables)
 
     probe = Mp4HeaderProbe()
 
@@ -343,12 +354,12 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     closer = ProgramCloser(RunningPrograms().processes)
     actions.add_box(CloseProgram(programs, closer), "system")
     actions.add_box(IsConnected(connections), "system")  # Programs · Is connected, like If (his 12-09)
+    actions.add_box(SendMessage(actions, connections), "any")  # Any platform · Send message (his 12-10)
     actions.add_box(WaitUntilConnected(connections), "logic")  # next to Wait; after Start program (his 11-22)
     actions.sort_into(lambda: {category: SERVICES for c in connections.all()
                                for category in (c.id, BOX_CATEGORY.get(c.id, c.id))}
                       | {HEART_RATE: SERVICES}  # HypeRate's and Pulsoid's box
                       | {plugin_id: PLUGINS for plugin_id in loader.loaded})
-    variables = VariableStore(args.config.parent / "variables", args.config.parent / "variables.json")
     LogicActions(variables).add_to(actions)
     DebugActions(activity.add).add_to(actions)
     chat_memory = ChatMemory()
@@ -368,8 +379,11 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
         return off | plugins_off
 
     box_filters = BoxFilterStore(args.config.parent / "box_filters.json")
+    # his 12-12: the output the toolbox's sounds play on (Settings → Sound), not whatever Windows has now
+    sound_output = SoundOutput(config.tables.get("sound", {}), ConfigTableWriter(args.config))
+    sound_player = MiniaudioSoundPlayer(lambda: sound_output.name)
     OwnBoxes(variables, probe, NiceGuiMessageService(pages), confirm,
-             config.tables.get("sound", {}).get("folder"), boxes).add_to(actions)
+             config.tables.get("sound", {}).get("folder"), boxes, sound_player).add_to(actions)
     # pictures and videos from the web kept on this PC, served at /toolbox/media/ (his ideas of 11-14, 11-15)
     media_buffer = MediaBuffer(args.config.parent / "cache" / "media")
     MediaActions(media_buffer).add_to(actions)
@@ -431,6 +445,13 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                            channel_info)
     widget_fallback = StreamElementsFallback(config.tables.get("widgets", {}), ConfigTableWriter(args.config))
     events.subscribe(widget_hub.handle)  # the session data only: what a widget shows comes from flows
+
+    def named_variables() -> dict[str, Any]:
+        """The variables with a name in texts, by that name: what widget texts show as [name]."""
+        return {name: variables.get(variable) for name, variable in variables.text_names.all().items()
+                if variables.get(variable, KeyError) is not KeyError}
+    widget_hub.variables = named_variables
+    variables.on_change(widget_hub.variables_changed)
     widget_hub.on_loaded = lambda name, preview: events.publish(WIDGET_LOADED, {"widget": name, "preview": preview})
     missed_subs = MissedSubscribers(twitch.helix, channel_info, widget_hub.session, history,
                                     args.config.parent / "history" / "subscribers.json")
@@ -642,7 +663,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     shell.page("Variables", "/variables", variables_page.build)
     shell.sub_items["/variables"] = variables_page.side_items  # his 12-07: "the side tab (left) like in flows"
     ui_registry.tools.insert(0, ("toolbox", "Twitch", "live_tv", "Your channel point rewards (and more Twitch things "
-                                 "later)", lambda: TwitchTool(twitch, flows).build()))
+                                 "later)", lambda: TwitchTool(twitch.redeems, flows).build()))
     ui_registry.tools.insert(1, ("toolbox", "Points", "toll", "Your own currency: how viewers earn it, and who has "
                                  "how much", lambda: PointsTool(points, earner, mixitup_points).build()))
 
@@ -654,10 +675,10 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     shell.page("Overlay", "/overlays", OverlayPage(
         AlertsTool(alert_store, alert_queue, flows, event_types, event_users, exchange),
         WidgetsTool(widget_store, widget_hub, overlay_source, port, event_types, event_users, event_flows,
-                    widget_fallback, exchange),
+                    widget_fallback, exchange, WidgetRename(widget_store, flows)),
         ImportTool(ui_registry.importers_on, WidgetImportTarget(widget_store, event_users)),
         EventsTool(event_types, event_users, event_flows, exchange), alert_queue, alert_backup, overlay_source, port,
-        DesignerTool(widget_store, widget_hub, event_users)).build)
+        DesignerTool(widget_store, widget_hub, event_users, overlay_source, port)).build)
     tools_page = ToolsPage(ui_registry, test_view)
     shell.page("Tools", "/tools", tools_page.build)
     shell.sub_items["/overlays"] = [("Alerts", "/overlays?show=alerts", "campaign"),
@@ -712,7 +733,10 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                                  FontsPanel(font_library), LogPanel(LogFile(args.config.parent / "logs")),
                                 AboutPanel(dev_mode), StaticFilesPanel(static_folder),
                                 (DevPanel(dev_mode, toolbox_update, restart, toolbox_folder), lambda: dev_mode.on),
-                                (("MCP", "mcp", "smart_toy", mcp[1].build),) if mcp is not None else ())
+                                (("Sound", "sound", "volume_up", SoundOutputPanel(sound_output, sound_player).build),
+                                 ("Window", "window", "web_asset", WindowClosePanel(
+                                     WindowCloseSetting(args.config, ConfigTableWriter(args.config))).build),
+                                 *((("MCP", "mcp", "smart_toy", mcp[1].build),) if mcp is not None else ())))
     shell.page("Settings", "/settings", settings_page.build)
     shell.sub_items["/settings"] = settings_page.sections
 

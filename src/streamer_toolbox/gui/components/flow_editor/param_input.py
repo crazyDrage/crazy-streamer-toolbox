@@ -199,6 +199,8 @@ class ParamInput:
                                             select.set_value(path)))
             self._color_button(lambda color: (select.set_options(_sorted(select.options, [color])),
                                               select.set_value(color)))
+            self._many_button(lambda picked: (select.set_options(_sorted(select.options, [picked])),
+                                              select.set_value(picked)))
         hint = _hint("")
 
         async def load() -> None:

@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 
 from streamer_toolbox.core.app_version import APP_VERSION, channel_takes, is_newer, version_numbers
+from streamer_toolbox.core.files.long_path import long_path
 from streamer_toolbox.core.files.write_whole import write_whole
 from streamer_toolbox.core.system.settings_backup import SettingsBackup
 from streamer_toolbox.core.system.starter_settings import StarterSettings
@@ -113,8 +114,28 @@ class ToolboxUpdate:
             self._write(CHECKED, {"checked": self._now(), "release": release.__dict__ if release else None})
             return self.newest
 
-    async def prepare(self, release: ToolboxRelease) -> Path:
-        """Downloads and unpacks the release; the folder with the new toolbox in it (ready.json names it)."""
+    async def older(self) -> list[ToolboxRelease]:
+        """The releases older than this toolbox that the channel takes, newest first, to go back to (his 12-11:
+        "going a version back should be possible"). Fails with the reason when GitHub can't be asked."""
+        async with web_client(self._transport, timeout=30, follow_redirects=True) as client:
+            try:
+                answer = await client.get(ALL.format(repo=REPO), headers={"Accept": "application/vnd.github+json"})
+                answer.raise_for_status()
+                data = answer.json()
+            except (httpx.HTTPError, ValueError) as e:
+                raise RuntimeError(f"GitHub didn't answer ({web_error(e)})") from None
+        found = [self._release(r, newer=False) for r in data if isinstance(r, dict) and not r.get("draft")] \
+            if isinstance(data, list) else []
+        older = [r for r in found if r is not None and r.url and is_newer(self._version, r.version)]
+        return sorted(older, key=lambda r: version_numbers(r.version), reverse=True)
+
+    def backups(self) -> list[Path]:
+        """The settings copies made before an update or going back, newest first (the ones to put back)."""
+        return SettingsBackup(self._settings).before_updates() if self._settings is not None else []
+
+    async def prepare(self, release: ToolboxRelease, restore: Path | None = None) -> Path:
+        """Downloads and unpacks the release; the folder with the new toolbox in it (ready.json names it). Also an
+        older one (going back): restore = a settings copy the starter puts back before the swap."""
         if not self.installable:
             raise RuntimeError("this toolbox runs from its code, not from a download: get the new version from "
                                f"{release.page}")
@@ -142,7 +163,7 @@ class ToolboxUpdate:
                 raise RuntimeError(f"the download failed ({web_error(e)})") from None
             finally:
                 archive.unlink(missing_ok=True)
-            return await self._ready(release.version, new)
+            return await self._ready(release.version, new, restore)
 
     async def prepare_file(self, archive: Path) -> str:
         """A toolbox download from a file on this PC instead of GitHub (Settings → Dev, his 11-24: "update a
@@ -164,10 +185,10 @@ class ToolboxUpdate:
             await self._ready(version, new)
             return version
 
-    async def _ready(self, version: str, new: Path) -> Path:
+    async def _ready(self, version: str, new: Path, restore: Path | None = None) -> Path:
         if self._settings is not None:  # no copy, no update: a failed copy stops it here
-            await asyncio.to_thread(self.back_up, version)
-        self._write(READY, {"version": version, "new": str(new)})
+            await asyncio.to_thread(self.back_up, version, restore)
+        self._write(READY, {"version": version, "new": str(new), **({"restore": str(restore)} if restore else {})})
         return new
 
     @staticmethod
@@ -180,13 +201,14 @@ class ToolboxUpdate:
         found = re.search(r'^APP_VERSION\s*=\s*"([^"]+)"', text, re.M)
         return found.group(1) if found else "unknown"
 
-    def back_up(self, version: str) -> Path:
+    def back_up(self, version: str, spare: Path | None = None) -> Path:
         """The settings folder as it is now, in backups/before-<version>-<date and time>.zip (SettingsBackup:
         without the downloads, the backups and the window's browser data), then the old ones beyond the starter's
         daily / monthly counts go. Unpack it over the settings folder to go back."""
         backup = SettingsBackup(self._settings, self._now)
         target = backup.make(f"before-{version}")
-        backup.prune(StarterSettings.read(self._settings).policy)
+        # the copy going back puts back is never pruned (12-13: it went, made the same day as this one)
+        backup.prune(StarterSettings.read(self._settings).policy, (spare,) if spare else ())
         log.info("settings kept in %s before the update to %s", target, version)
         return target
 
@@ -205,9 +227,9 @@ class ToolboxUpdate:
             if item.is_dir():
                 shutil.rmtree(item, ignore_errors=True)
 
-    def _release(self, data: dict[str, Any]) -> ToolboxRelease | None:
+    def _release(self, data: dict[str, Any], newer: bool = True) -> ToolboxRelease | None:
         version = str(data.get("tag_name", "")).strip().removeprefix("v")
-        if not self._wanted(version) or not is_newer(version, self._version):
+        if not self._wanted(version) or (newer and not is_newer(version, self._version)):
             return None
         name = ASSETS.get(self._system, "")
         asset = next((a for a in data.get("assets") or [] if a.get("name") == name), {})
@@ -216,20 +238,23 @@ class ToolboxUpdate:
 
     @staticmethod
     def _unpack(archive: Path, target: Path) -> Path:
-        """The archive into target (no name in it can lead out of it); the folder in it that holds src/."""
-        shutil.rmtree(target, ignore_errors=True)
-        target.mkdir(parents=True)
+        """The archive into target (no name in it can lead out of it); the folder in it that holds src/. In the long
+        path form on Windows: the deepest library files are longer than 260 characters there (12-13)."""
+        long = long_path(target)
+        shutil.rmtree(long, ignore_errors=True)
+        long.mkdir(parents=True)
         if archive.name.endswith(".zip"):
             with zipfile.ZipFile(archive) as packed:
-                packed.extractall(target)  # zipfile drops "..", drive letters and leading slashes
+                packed.extractall(long)  # zipfile drops "..", drive letters and leading slashes
         else:
             with tarfile.open(archive) as packed:
-                packed.extractall(target, filter="data")
-        new = next((d.parent.parent for d in sorted(target.glob("*/src/streamer_toolbox")) if d.is_dir()), None)
+                packed.extractall(long, filter="data")
+        new = next((d.parent.parent for d in sorted(long.glob("*/src/streamer_toolbox")) if d.is_dir()), None)
         if new is None:
-            shutil.rmtree(target, ignore_errors=True)
+            shutil.rmtree(long, ignore_errors=True)
             raise RuntimeError("the download has no toolbox in it")
-        return new
+        # in the form target came in (for ready.json and the swap's start; GitHub's runner: RUNNER~1, 12-13)
+        return target / new.relative_to(long)
 
     def _read(self, name: str) -> dict[str, Any]:
         try:

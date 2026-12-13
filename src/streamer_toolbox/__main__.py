@@ -7,6 +7,8 @@ Everything the toolbox keeps (flows, variables, tokens, ...) is in the folder of
 This process is the launcher: it opens the page and runs the toolbox itself as a child (--child), which it starts
 again when the toolbox asks for a restart (Settings → Restart)."""
 import argparse
+import atexit
+import asyncio
 import logging
 import os
 import secrets
@@ -16,14 +18,20 @@ from pathlib import Path
 from streamer_toolbox.core.app_name import APP_NAME
 from streamer_toolbox.core.config.toolbox_config import ToolboxConfig
 from streamer_toolbox.core.files.write_whole import write_whole
+from streamer_toolbox.core.system.closed_connection_filter import ClosedConnectionFilter
 from streamer_toolbox.core.system.log_file import LogFile
 from streamer_toolbox.core.system.parent_watch import ParentWatch
+from streamer_toolbox.core.system.stop_recorder import StopRecorder
 from streamer_toolbox.core.system.toolbox_launcher import ToolboxLauncher
 from streamer_toolbox.core.system.update_starter import UpdateStarter
 from streamer_toolbox.gui.services.app_window_page_opener import LEAN_FLAGS, AppWindowPageOpener
 from streamer_toolbox.gui.services.tied_launch import TiedLaunch
 from streamer_toolbox.gui.services.browser_page_opener import BrowserPageOpener
+from streamer_toolbox.core.system.window_close_setting import WindowCloseSetting
+from streamer_toolbox.gui.services.keep_running_question import ask_keep_running
 from streamer_toolbox.gui.services.toolbox_tray import ToolboxTray
+from streamer_toolbox.gui.services.webview_check import webview_ready
+from streamer_toolbox.gui.services.window_close_choice import WindowCloseChoice
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 log = logging.getLogger("streamer_toolbox")
@@ -66,7 +74,24 @@ def main() -> None:
     _, restart = assemble(args, config)
     # the launcher closes our stdin: window closed, Ctrl+C. Watched once the server runs: app.shutdown() before
     # that fails, and a stop while it starts was lost (the toolbox ran on with nobody to stop it)
-    app.on_startup(lambda: ParentWatch(sys.stdin.fileno(), app.shutdown).start())
+    # his 12-12 "check why the toolbox doesn't stop": each step of a stop in the log, and where it waits when it
+    # still runs 30 s later (logs/stop_stacks.txt; the launcher ends it at 45 s)
+    recorder = StopRecorder(args.config.parent / "logs")
+
+    def stop() -> None:
+        recorder.stopping(loop)
+        app.shutdown()
+
+    def watch() -> None:
+        nonlocal loop
+        loop = asyncio.get_running_loop()
+        ParentWatch(sys.stdin.fileno(), stop).start()
+
+    loop: asyncio.AbstractEventLoop | None = None
+    app.on_startup(watch)
+    app.on_shutdown(recorder.steps_done)  # the last of the shutdown steps (they run in order)
+    atexit.register(recorder.ended)
+    app.on_startup(lambda: ClosedConnectionFilter.install(asyncio.get_running_loop()))  # his console 12-12
     ui.run(host=config.host, port=args.port or config.port, title=APP_NAME, show=False, reload=False,
            storage_secret=_session_secret(args.config.parent / "session_secret.txt"))
     sys.exit(restart.exit_code)
@@ -78,31 +103,55 @@ def _launch(args: argparse.Namespace, config: ToolboxConfig) -> int:
                "--plugins", str(args.plugins)] + (["--port", str(args.port)] if args.port else [])
     host = "127.0.0.1" if config.host in ("0.0.0.0", "::") else config.host  # 0.0.0.0 isn't an address to open
     launcher: ToolboxLauncher | None = None
+    tray_shown = False  # the tray icon is there: the way back to a toolbox kept running without its window
+    on_close = WindowCloseSetting(args.config)  # Settings → Window: ask, in the background or stop (his 12-13)
     opener = None
-    if args.open != "none":
+    window = None  # the toolbox's own window (WebviewWindow): its X asks before it closes
+    lean = LEAN_FLAGS if args.open == "lean-window" else ()
+    if args.open in ("window", "lean-window") and not args.tied and webview_ready():
+        import webview
+
+        from streamer_toolbox.gui.services.close_question_dialog import ask_on_close
+        from streamer_toolbox.gui.services.webview_window import WebviewWindow
+        opener = window = WebviewWindow(webview, APP_NAME, on_close, lambda: launcher.stop(), ask_on_close,
+                                        args.config.resolve().parent / "app_window_webview", flags=lean,
+                                        hideable=lambda: tray_shown)
+    elif args.open != "none":
         opener = BrowserPageOpener()
         if args.open in ("window", "lean-window"):
-            # closing the window stops the toolbox (his wish, round 12); a restart keeps the window, and the
-            # window goes when the toolbox stops, also when its console is closed (OPEN 93)
+            # Linux, no WebView2 or the test window: an Edge app window. Closing it asks (after: Edge's X can't be
+            # held) whether the toolbox keeps running in the background (his 12-13; before: it stopped, round 12);
+            # a restart keeps the window, and the window goes when the toolbox stops, also when its console is
+            # closed (OPEN 93)
             # a full path: with a relative one (--config temp\x\toolbox.toml) Edge finds no profile of its own and
             # hands the page to an Edge that's already open, where it didn't work ("no ES modules", 2026-11-03)
             opener = AppWindowPageOpener(opener, launch=TiedLaunch(),
                                          profile_dir=args.config.resolve().parent / "app_window",
-                                         on_closed=lambda: launcher.stop(),
-                                         flags=LEAN_FLAGS if args.open == "lean-window" else ())
+                                         on_closed=lambda: WindowCloseChoice(
+                                             launcher.stop, lambda: launcher.stopping,
+                                             ask_keep_running if tray_shown else None, on_close)(),
+                                         flags=lean)
     # an update (his next release plan, part 1): the swap starts the toolbox again the way it was started now
     restart = UpdateStarter.restart_command(REPO_ROOT, [a for a in sys.argv[1:] if a != "--tied"],
                                             args.open == "window")
-    updates = UpdateStarter(args.config.parent / "cache" / "update", REPO_ROOT, restart)
+    updates = UpdateStarter(args.config.parent / "cache" / "update", REPO_ROOT, restart, settings=args.config.parent)
     url = f"http://{host}:{args.port or config.port}"
     launcher = ToolboxLauncher(command, url, opener, update=updates.start)
     tray = None
     if args.tied:
         ParentWatch(sys.stdin.fileno(), launcher.stop).start()
     else:  # started by another program (the test window): that one shows it is open
-        tray = ToolboxTray(url, launcher.restart, launcher.stop)
-        tray.start()
+        # Open the toolbox: the way it was opened (its app window again, his 12-13), else a browser tab
+        show = (lambda _url: window.show()) if window is not None else opener.open if opener is not None else None
+        tray = ToolboxTray(url, launcher.restart, launcher.stop, **({"open_page": show} if show else {}))
+        tray_shown = tray.start()
     try:
+        if window is not None:
+            try:
+                return window.run(launcher.run)  # the window on this thread, the launcher beside it
+            except KeyboardInterrupt:  # Ctrl+C in the console: the toolbox stops, the window goes with it
+                launcher.stop()
+                return 0
         return launcher.run()
     finally:
         if tray is not None:

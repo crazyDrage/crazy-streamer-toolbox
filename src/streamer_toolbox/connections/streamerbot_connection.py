@@ -11,6 +11,7 @@ from streamer_toolbox.connections.streamerbot.streamerbot_events import EVENT, a
 from streamer_toolbox.connections.websocket.line_connection import LineConnection
 from streamer_toolbox.connections.websocket.request_socket import RequestSocket
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.secret_file import SecretFile
 from streamer_toolbox.core.connections.setting_field import SettingField
 from streamer_toolbox.core.events.event_bus import EventBus
@@ -40,6 +41,7 @@ class StreamerbotConnection(LineConnection):
     id = "streamerbot"
     title = "Streamer.bot"
     icon = "precision_manufacturing"
+    kind = connection_kinds.STREAM_TOOL
     program = ("Streamer.bot.exe",)  # Start program, Find (his 11-22)
 
     def __init__(self, settings: dict[str, Any], password_path: Path, events: EventBus,

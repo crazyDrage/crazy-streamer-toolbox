@@ -100,6 +100,40 @@ class WidgetStore:
             shutil.rmtree(folder)
             self.on_change()
 
+    def free_name(self, name: str) -> str:
+        """<name>_copy, or _copy_2, _copy_3 ... when that is taken: a name for a duplicate."""
+        found, number = f"{name}_copy", 2
+        while (self._folder / found).exists():
+            found, number = f"{name}_copy_{number}", number + 1
+        return found
+
+    def copy(self, name: str, new: str) -> None:
+        """A second widget with everything that makes this one (code, settings, media, events), without what
+        it gathered while it ran (data/): it starts fresh."""
+        source, target = self._existing(name), self._free(new)
+        shutil.copytree(source, target, ignore=lambda folder, files: [f for f in files if Path(folder) == source
+                                                                       and f in (DATA, KEPT)])
+        self.on_change()
+
+    def rename(self, name: str, new: str) -> None:
+        """The widget's folder gets the new name, with everything in it (what it gathered too). Its address
+        changes with it (/overlay/widget/<new>)."""
+        source, target = self._existing(name), self._free(new)
+        source.rename(target)
+        self.on_change()
+
+    def _existing(self, name: str) -> Path:
+        folder = self._path(name)
+        if folder is None or not folder.is_dir():
+            raise KeyError(f"there's no widget {name!r}")
+        return folder
+
+    def _free(self, name: str) -> Path:
+        folder = self._folder / check_name(name)
+        if folder.exists() or any(n.casefold() == folder.name.casefold() for n in self.names()):
+            raise ValueError(f"there's a widget called {folder.name} already")
+        return folder
+
     def kept(self, name: str, key: str) -> Any:
         """What the widget's code stored under that key with SE_API.store.set, None if nothing."""
         folder = self._path(name)

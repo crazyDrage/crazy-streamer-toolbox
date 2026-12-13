@@ -25,7 +25,10 @@ class FakeTwitch:
         self.updates: list[tuple[str, dict]] = []
         self.refused: set[str] = set()  # subscription types Twitch says no to (e.g. subs before affiliate)
         self.redemptions: list[tuple[dict, dict]] = []
+        self.waiting: dict[str, int] = {}  # reward id → redeems in its queue (UNFULFILLED)
         self.markers: list[dict] = []
+        self.subs = (0, 0)  # subscriptions: (total, points)
+        self.bits_leaders: list[dict] = []  # bits/leaderboard of the month: {"user_name", "score"}
         self.followers: list[dict] = []  # channels/followers: newest first (user_id, user_login, user_name, ...)
         self.device_asks_until_confirmed = 0  # how often "did he confirm?" is answered "not yet"
         self.device_scopes = ""
@@ -33,6 +36,7 @@ class FakeTwitch:
         self.next_login = ("crazydrage", "42")  # who logs in with the next code (login, user id)
         self._owner: dict[str, tuple[str, str]] = {}  # access / refresh token → (login, user id)
         self._next = 2
+        self._next_reward = 2  # a new reward never gets the id of a deleted one (Twitch's are unique too)
 
     @property
     def transport(self) -> httpx.MockTransport:
@@ -83,6 +87,9 @@ class FakeTwitch:
         if path == "/helix/chat/messages":
             self.chat.append(body)
             return httpx.Response(200, json={"data": [{"message_id": "m1", "is_sent": True}]})
+        if path == "/helix/channel_points/custom_rewards/redemptions" and request.method == "GET":
+            waiting = self.waiting.get(request.url.params["reward_id"], 0)
+            return httpx.Response(200, json={"data": [{"id": f"w{n}"} for n in range(waiting)]})
         if path == "/helix/channel_points/custom_rewards/redemptions":
             self.redemptions.append((dict(request.url.params), body))
             return httpx.Response(200, json={"data": [{"status": body["status"]}]})
@@ -90,6 +97,12 @@ class FakeTwitch:
             return httpx.Response(200, json={"data": [{"title": "Lizard time", "game_name": "Just Chatting"}]})
         if path == "/helix/channels/followers":
             return httpx.Response(200, json={"data": self.followers, "total": len(self.followers)})
+        if path == "/helix/subscriptions":
+            return httpx.Response(200, json={"data": [], "total": self.subs[0], "points": self.subs[1]})
+        if path == "/helix/bits/leaderboard":
+            if request.url.params.get("period", "all") != "all" and not request.url.params.get("started_at"):
+                return httpx.Response(400, json={"message": "invalid value provided for started_at"})  # like Twitch
+            return httpx.Response(200, json={"data": self.bits_leaders, "total": len(self.bits_leaders)})
         if path == "/helix/streams/markers":
             self.markers.append(body)
             return httpx.Response(200, json={"data": [{"id": "mk1", **body}]})
@@ -111,7 +124,18 @@ class FakeTwitch:
                     return httpx.Response(403, json={"message": "The ID in id must be a reward created by client"})
                 self.rewards.remove(reward)
                 return httpx.Response(204)
-            reward = {"id": f"r{len(self.rewards) + 1}", **body, "mine": True}  # made by this app
+            reward = {"id": f"r{self._next_reward}", **body, **_limits(body), "mine": True}  # made by this app
+            self._next_reward += 1
             self.rewards.append(reward)
             return httpx.Response(200, json={"data": [reward]})
         return httpx.Response(404, json={"message": f"not faked: {path}"})
+
+
+def _limits(body: dict) -> dict:
+    """Twitch answers the limits it was given (is_global_cooldown_enabled, ...) as settings of their own."""
+    return {setting: {"is_enabled": bool(body.get(switch)), value: body.get(value, 0)}
+            for setting, switch, value in (
+                ("global_cooldown_setting", "is_global_cooldown_enabled", "global_cooldown_seconds"),
+                ("max_per_stream_setting", "is_max_per_stream_enabled", "max_per_stream"),
+                ("max_per_user_per_stream_setting", "is_max_per_user_per_stream_enabled", "max_per_user_per_stream"))
+            if switch in body}

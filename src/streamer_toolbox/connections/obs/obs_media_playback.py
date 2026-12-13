@@ -1,6 +1,7 @@
 import asyncio
+import logging
 import uuid
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from streamer_toolbox.connections.obs.boxes.media_status import MediaStatus
@@ -16,6 +17,9 @@ from streamer_toolbox.connections.obs.obs_request_error import ObsRequestError
 from streamer_toolbox.connections.obs.obs_requests import ObsRequests
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.data.box_value import to_bool
+from streamer_toolbox.core.media.animation_length import AnimationLength
+
+log = logging.getLogger(__name__)
 
 
 class ObsMediaPlayback:
@@ -24,7 +28,8 @@ class ObsMediaPlayback:
     is over. Nothing to set up in OBS first, and two videos at once don't fight over one source.
 
     The end is noticed by asking OBS the media state a few times a second (local, cheap), so a clip shorter than
-    that is still caught: ENDED counts even when PLAYING was never seen."""
+    that is still caught: ENDED counts even when PLAYING was never seen. An animated picture (APNG, GIF, WebP)
+    goes by its file's own length instead (his 12-12: OBS gives it none), its last frame shown until then."""
 
     def __init__(self, requests: ObsRequests, poll_seconds: float = 0.2, start_timeout: float = 10.0) -> None:
         self._requests = requests
@@ -43,7 +48,9 @@ class ObsMediaPlayback:
         """His 12-09: the new source is called `name`; empty: the Place like source's name + _<hash>, without
         one temp_video_<hash>."""
         name = str(name or "").strip() or f"{str(place_like or '').strip() or 'temp_video'}_{uuid.uuid4().hex[:6]}"
-        made = await self.new_media_source(scene, file, name)
+        online = str(file).strip().casefold().startswith(ADDRESS_STARTS)
+        length = None if online else AnimationLength.seconds(Path(str(file).strip()))
+        made = await self.new_media_source(scene, file, name, keep_last_frame=length is not None)
         name = made["source"]
         try:
             await self._set_up(scene, name, made["item_id"], monitoring, tracks, volume, place_like, place)
@@ -53,14 +60,31 @@ class ObsMediaPlayback:
             await self._remove(name)
             raise
         if to_bool(wait):
-            return await self._play_and_remove(name)
-        task = asyncio.create_task(self._play_and_remove(name))
+            return await self._play_and_remove(name, length)
+        task = asyncio.create_task(self._play_and_remove(name, length))
         self._running.add(task)
         task.add_done_callback(self._running.discard)
-        return {"seconds": 0, "source": name}
+        task.add_done_callback(_told)
+        # his 12-12 (lurk_animation): seconds was 0 here, so a Wait after it waited for nothing
+        return {"seconds": length if length is not None else await self._length(name), "source": name}
 
-    async def new_media_source(self, scene: str, file: str, name: str = "",
-                               visible: bool = False) -> dict[str, Any]:
+    async def _length(self, name: str) -> float:
+        """How long the video is, as soon as OBS knows it (once it plays); 0 if it doesn't say in time."""
+        loop = asyncio.get_running_loop()
+        give_up = loop.time() + self._start_timeout
+        while loop.time() < give_up:
+            try:
+                status = await self._requests("GetMediaInputStatus", {"inputName": name})
+            except ObsRequestError:  # already gone
+                return 0.0
+            seconds = _seconds(status.get("mediaDuration"))
+            if seconds or status.get("mediaState") in FINISHED or status.get("mediaState") == "OBS_MEDIA_STATE_ERROR":
+                return seconds
+            await asyncio.sleep(self._poll)
+        return 0.0
+
+    async def new_media_source(self, scene: str, file: str, name: str = "", visible: bool = False,
+                               keep_last_frame: bool = False) -> dict[str, Any]:
         if not str(file).strip():
             raise ValueError("which file? (file is empty)")
         file = str(file).strip()
@@ -71,8 +95,8 @@ class ObsMediaPlayback:
         made = await self._requests("CreateInput", {
             "sceneName": scene, "inputName": name, "inputKind": "ffmpeg_source",
             "sceneItemEnabled": to_bool(visible),
-            "inputSettings": {**source, "looping": False, "restart_on_activate": True,
-                              "close_when_inactive": True}})
+            "inputSettings": {**source, "looping": False, "restart_on_activate": True, "close_when_inactive": True,
+                              **({"clear_on_media_end": False} if keep_last_frame else {})}})
         return {"source": name, "scene": scene, "item_id": made["sceneItemId"]}
 
     async def place_like(self, scene: str, source: str, like: str) -> None:
@@ -153,28 +177,40 @@ class ObsMediaPlayback:
         await self._requests("SetSceneItemTransform", {"sceneName": scene, "sceneItemId": item,
                                                        "sceneItemTransform": fitted_like(now)})
 
-    async def _play_and_remove(self, name: str) -> dict[str, Any]:
+    async def _play_and_remove(self, name: str, length: float | None = None) -> dict[str, Any]:
         try:
-            return {"seconds": await self._until_over(name), "source": name}
+            return {"seconds": await self._until_over(name, length), "source": name}
         finally:
             await self._remove(name)
 
-    async def _until_over(self, name: str) -> float:
+    async def _until_over(self, name: str, length: float | None = None) -> float:
+        """length: an animated picture's own (AnimationLength): over that long after it started, whatever OBS
+        says about its end."""
         loop = asyncio.get_running_loop()
         give_up = loop.time() + self._start_timeout
         started = False
+        began = 0.0
         seconds = 0.0
         while True:
             try:
                 status = await self._requests("GetMediaInputStatus", {"inputName": name})
             except ObsRequestError:  # removed by hand in OBS: over as well
-                return seconds
+                return length if length is not None else seconds
             state = status.get("mediaState", "")
             seconds = _seconds(status.get("mediaDuration")) or seconds
             if state == "OBS_MEDIA_STATE_ERROR":
                 raise RuntimeError(f"OBS couldn't play {name!r}: is the file there and a video or sound?")
+            if length is not None and (started or state in FINISHED):
+                began = began if started else loop.time()
+                started = True
+                if loop.time() - began >= length:
+                    return length
+                await asyncio.sleep(min(self._poll, length - (loop.time() - began)))
+                continue
             if state in FINISHED or (started and state == "OBS_MEDIA_STATE_STOPPED"):
                 return seconds
+            if state in STARTED and not started:
+                began = loop.time()
             started = started or state in STARTED
             if not started and loop.time() > give_up:
                 raise TimeoutError(f"the video didn't start within {self._start_timeout:g} s: is the scene live "
@@ -183,8 +219,13 @@ class ObsMediaPlayback:
 
     async def _remove(self, name: str) -> None:
         try:
-            await asyncio.shield(self._requests("RemoveInput", {"inputName": name}))
+            await asyncio.shield(self._requests.remove_input(name, missing_ok=True))
         except ObsRequestError:
             pass  # already gone
 
 
+def _told(task: asyncio.Task) -> None:
+    """A video played without waiting that went wrong (it didn't start, OBS couldn't play it): one line in the log
+    (his console 12-12 had "Task exception was never retrieved" with a whole traceback). The source was removed."""
+    if not task.cancelled() and task.exception() is not None:
+        log.warning("OBS · Play video once (not waited for): %s", task.exception())

@@ -5,6 +5,7 @@ from streamer_toolbox.core.widgets.element_design import HTML, ElementDesign
 from streamer_toolbox.core.widgets.widget import Widget, check_name
 from streamer_toolbox.core.widgets.widget_hub import WidgetHub
 from streamer_toolbox.core.widgets.widget_store import WidgetStore
+from streamer_toolbox.gui.components.overlay_source import OverlaySource
 from streamer_toolbox.gui.components.widgets_tool.widget_designer import WidgetDesigner, address
 
 
@@ -14,10 +15,13 @@ class DesignerTool:
     (WidgetDesigner) at ?show=designer&widget=<name>. A widget made here is an ordinary widget: Overlay → Widgets
     lists it with its address for OBS."""
 
-    def __init__(self, store: WidgetStore, hub: WidgetHub, users: EventUsers) -> None:
+    def __init__(self, store: WidgetStore, hub: WidgetHub, users: EventUsers, source: OverlaySource | None = None,
+                 port: int = 0) -> None:
         self._store = store
         self._hub = hub
         self._users = users
+        self._source = source  # a new size goes to the Browser sources in OBS showing the widget (his 12-12)
+        self._port = port
 
     def build(self) -> None:
         with ui.card().classes("w-full gap-1"):
@@ -72,4 +76,7 @@ class DesignerTool:
             ui.label(f"{name} is a widget with its own code: change it on its widget page.").classes("opacity-70")
             ui.button("Its widget page", icon="tune").props(f"no-caps outline href=/overlays?show=widgets&widget={name}")
             return
-        WidgetDesigner(self._store, self._hub, self._users, widget, design).build()
+        page = f"http://127.0.0.1:{self._port}/overlay/widget/{name}"
+        source = self._source
+        fit = (lambda size: source.fit(page, size)) if source is not None else None
+        WidgetDesigner(self._store, self._hub, self._users, widget, design, fit).build()

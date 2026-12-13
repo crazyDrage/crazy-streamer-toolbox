@@ -10,8 +10,9 @@ log = logging.getLogger(__name__)
 
 BACKUPS = "backups"  # in the settings folder
 UPGRADES = "upgrades"  # in backups/: the copies made before a settings upgrade (SettingsUpgrades)
-# downloads, the backups themselves, the window's browser data, the log
-NOT_BACKED_UP = ("cache", BACKUPS, "app_window", "logs")
+# downloads, the backups themselves, the window's browser data (Edge app window, the own window), the log
+NOT_BACKED_UP = ("cache", BACKUPS, "app_window", "app_window_webview", "logs")
+BEFORE = "before-"  # the copy made before an update (or going back): before-<version>-<date>_<time>.zip
 
 
 class SettingsBackup:
@@ -61,13 +62,32 @@ class SettingsBackup:
             return []
         return sorted(self.folder.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
 
+    def before_updates(self) -> list[Path]:
+        """The copies made before an update or going back (before-<version>-...zip), newest first."""
+        return [p for p in self.all() if p.name.startswith(BEFORE)]
+
+    def restore(self, backup: Path) -> int:
+        """Unpacks a backup over the settings folder (his 12-11: "restore the old version and settings if
+        something went wrong"): its files replace the ones there; files made since stay. Only while the toolbox
+        is stopped (the starter does it before going back). How many files went in."""
+        root = self._settings.resolve()
+        with zipfile.ZipFile(backup) as packed:
+            names = [n for n in packed.namelist() if not n.endswith("/")]
+            for name in names:
+                if not (root / name).resolve().is_relative_to(root):
+                    raise OSError(f"{backup.name} has a file outside the settings folder: {name}")
+            packed.extractall(root)
+        log.info("settings put back from %s (%s files)", backup, len(names))
+        return len(names)
+
     def made_today(self) -> bool:
         today = time.strftime("%Y-%m-%d", time.localtime(self._now()))
         return any(time.strftime("%Y-%m-%d", time.localtime(p.stat().st_mtime)) == today for p in self.all())
 
-    def prune(self, policy: BackupKeeping) -> list[Path]:
-        """Deletes the zips the policy doesn't keep; gives them."""
-        zips = {p.name: p for p in self.all()}
+    def prune(self, policy: BackupKeeping, spare: tuple[Path, ...] = ()) -> list[Path]:
+        """Deletes the zips the policy doesn't keep, never one in `spare` (the copy going back puts back); gives
+        them."""
+        zips = {p.name: p for p in self.all() if p.name not in {s.name for s in spare}}
         kept = policy.keep({name: path.stat().st_mtime for name, path in zips.items()})
         gone = [path for name, path in zips.items() if name not in kept]
         for path in gone:

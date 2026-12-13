@@ -1,6 +1,6 @@
-from nicegui import app, ui
+from collections.abc import Awaitable, Callable
 
-from collections.abc import Callable
+from nicegui import app, ui
 
 from streamer_toolbox.core.actions.action_registry import PLUGINS, SERVICES, ActionRegistry
 from streamer_toolbox.core.actions.box_filter_store import BoxFilterStore
@@ -12,14 +12,17 @@ from streamer_toolbox.gui.components.flow_editor.fold_group import FoldGroup
 from streamer_toolbox.gui.components.not_tested_mark import NotTestedMark
 
 SwitchedOff = Callable[[], dict[str, str]]  # box category → name, for the connections and plugins that are off
+More = Callable[[str], Awaitable[None]]  # adds the box picked while the window stays open
 
 
 class ActionPicker:
     """The Add box window: a search on top, the categories on the left (on a phone: on top) with how many
     boxes each has, in three groups that open and close like the Flows page's folders (Utils, Services, Plugins;
-    his round 63; which are closed is kept), and on the right the chosen category's boxes by sub group, each with its one line of help.
-    Searching lists the matching boxes of every category; Enter takes the first one. Show narrows all of it to
-    one filter (the basic ones, and his own from Settings); the one picked stays for the next time. The boxes
+    his round 63; which are closed is kept), and on the right the chosen category's boxes by sub group, each with
+    its one line of help. Searching lists the matching boxes of every category; Enter takes the first one. With
+    Keep open (his 12-12, where adding goes on: the flow editor) each box picked is added at once and the window
+    stays. Show narrows all of it to one filter (the basic ones, and his own from Settings); the one picked stays
+    for the next time. The boxes
     of programs that are switched off under Connections, and of plugins switched off under Plugins, are left
     out, with one line to show them anyway. So are the boxes his checks hide (TestView, Settings → What you
     see), with a line of their own. flow_only = False: without the boxes that only work inside a flow (the
@@ -40,6 +43,7 @@ class ActionPicker:
         self._off = {c: name for c, name in (switched_off() if switched_off else {}).items() if c in has_boxes}
         self._show_off = False
         self._search = ""
+        self._more: More | None = None
         self._use_filter(app.storage.general.get(FILTER_KEY, "") if filters else "")
 
     def _use_filter(self, name: str) -> None:
@@ -53,12 +57,22 @@ class ActionPicker:
         self._unchecked = everything.count() - self._catalog.count()  # how many his checks hide
         self._category = next(iter(self._catalog.categories()), ("", "", 0))[0]
 
-    async def pick(self, title: str = "Add a box") -> str | None:
-        """Opens the window; the chosen action's name, or None."""
-        with ui.dialog() as dialog, ui.card().classes("w-[60rem] max-w-full h-[85vh] gap-2 p-3"):
+    async def pick(self, title: str = "Add a box", more: More | None = None) -> str | None:
+        """Opens the window; the chosen action's name, or None. more: adds a box at once; given, the window has
+        a Keep open switch, and while it is on each box picked goes to `more` and the window stays (None when it
+        is closed then)."""
+        self._more = more
+        # on the page itself: adding a box redraws the part of the page the window was opened from (Keep open)
+        with ui.context.client.layout, ui.dialog() as dialog, \
+                ui.card().classes("w-[60rem] max-w-full h-[85vh] gap-2 p-3"):
             self._dialog = dialog
             with ui.row().classes("items-center w-full no-wrap gap-2"):
                 ui.label(title).classes("text-lg font-semibold")
+                if more is not None:
+                    ui.switch("Keep open", value=app.storage.general.get(KEEP_OPEN, False),
+                              on_change=lambda e: app.storage.general.update({KEEP_OPEN: bool(e.value)})) \
+                        .props("dense").classes("shrink-0") \
+                        .tooltip("Each box you pick is added and the window stays open for the next one")
                 search = self._search_input = ui.input(placeholder="Search, e.g. scene, volume, hotkey, rats") \
                     .props("autofocus clearable dense outlined debounce=150").classes("flex-1")
                 if self._filters:
@@ -155,7 +169,7 @@ class ActionPicker:
 
     def _box(self, action: RegisteredAction, group: bool = False) -> None:
         with ui.element("div").classes("w-full rounded px-2 py-1 cursor-pointer hover:bg-gray-500/15") \
-                .on("click", lambda name=action.name: self._dialog.submit(name)):
+                .on("click", lambda name=action.name: self._chosen(name)):
             with ui.row().classes("no-wrap items-baseline gap-2"):
                 ui.label(action.title).classes("font-medium")
                 if not action.is_tested and action.category != OWN_FLOWS:
@@ -190,13 +204,21 @@ class ActionPicker:
         self._categories.refresh()
         self._boxes.refresh()
 
-    def _take_first(self) -> None:
+    async def _take_first(self) -> None:
         found = self._catalog.search(self._search)
         if found:
-            self._dialog.submit(found[0][1][0].name)
+            await self._chosen(found[0][1][0].name)
+
+    async def _chosen(self, name: str) -> None:
+        if self._more is None or not app.storage.general.get(KEEP_OPEN, False):
+            self._dialog.submit(name)
+            return
+        await self._more(name)
+        ui.notify(f"Added {self._actions.get(name).title}", type="positive", timeout=1200)
 
 
 ALL_BOXES = "All boxes"
 FILTER_KEY = "box_filter"  # app.storage.general: the filter last picked in the Add box window
+KEEP_OPEN = "add_box_keep_open"  # app.storage.general: the Add box window stays open after adding (his 12-12)
 CLOSED_SECTIONS = "add_box_closed_sections"  # app.storage.general: the groups he closed in the Add box window
 SECTION_ICONS = {SERVICES: "hub", PLUGINS: "extension"}  # Utils: build
