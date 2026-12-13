@@ -130,15 +130,23 @@ class FlowListView:
             .props("no-caps dense outline").classes("self-start")
 
     async def _add(self, source: str, port: str) -> None:
-        action = await self._editor.picker().pick()
-        if action and not self._refused(action):
+        after = [source, port]
+
+        async def put(action: str) -> None:  # Keep open (his 12-12): each next one runs after the one before
+            if self._refused(action):
+                return
             node = self._draft.new_node(action)  # a box that only gives values gets no run wire
             if not self._editor.dots.data_only(node):
                 self._draft.nodes.remove(node)
-                node = self._draft.add_after(source, port, action, self._editor.dots.ports(action)[0])
+                node = self._draft.add_after(after[0], after[1], action, self._editor.dots.ports(action)[0])
+                after[:] = [node.id, self._editor.dots.ports(action)[0]]
             self._editor.prepare(node)
             self._open = node.id
             self.build.refresh()
+
+        action = await self._editor.picker().pick(more=put)
+        if action:
+            await put(action)
 
     async def _add_beside(self, node_id: str) -> None:
         action = await self._editor.picker().pick("Add a box that runs at the same time")

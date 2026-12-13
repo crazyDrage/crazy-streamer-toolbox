@@ -9,6 +9,7 @@ from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.deck.deck_button import AGAIN, COLORS, GO_TO_PAGE, PAGE_ICON, TEXT_COLOR, DeckButton
 from streamer_toolbox.core.deck.deck_images import KINDS, DeckImages
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
+from streamer_toolbox.gui.components.file_dialog import FileDialog
 from streamer_toolbox.gui.components.flow_editor.action_picker import ActionPicker
 
 ICONS = ("play_arrow", "stop", "bolt", "star", "favorite", "celebration", "music_note", "volume_up", "videocam",
@@ -163,9 +164,14 @@ class DeckButtonDialog:
             if asks:
                 empty = "sent empty" if name in self._button.no_ask else "it asks when pressed"
                 hint = f"{hint + ' · ' if hint else ''}empty = {empty}"
-            ui.input(name.replace("_", " ").capitalize(), value=str(self._button.params.get(name, "")),
-                     on_change=lambda e, n=name: self._set_param(n, e.value)) \
-                .props("outlined dense").classes("w-full")
+            files = self._actions.get(action).files.get(name)  # an input of kind sound / image / video
+            with ui.row().classes("no-wrap items-center gap-1 w-full"):
+                field = ui.input(name.replace("_", " ").capitalize(), value=str(self._button.params.get(name, "")),
+                                 on_change=lambda e, n=name: self._set_param(n, e.value)) \
+                    .props("outlined dense").classes("flex-1 min-w-0")
+                if files is not None:
+                    ui.button(icon="folder_open", on_click=lambda f=field, k=files: self._pick_file(f, k)) \
+                        .props("flat round dense").tooltip("Pick a file on this PC")
             if asks:  # his 11-28: per field, "don't ask" next to what an empty one does
                 with ui.row().classes("items-center gap-2 -mt-3"):
                     ui.label(hint).classes("text-xs opacity-60")
@@ -174,6 +180,12 @@ class DeckButtonDialog:
                         .props("dense size=xs").classes("text-xs")
             elif hint:
                 ui.label(hint).classes("text-xs opacity-60 -mt-2")
+
+    @staticmethod
+    async def _pick_file(field: ui.input, endings: tuple[str, ...]) -> None:
+        path = await FileDialog(endings).open(field.value or "")
+        if path:
+            field.set_value(path)
 
     def _no_ask(self, name: str, on: bool) -> None:
         names = [n for n in self._button.no_ask if n != name]
@@ -295,12 +307,15 @@ class DeckButtonDialog:
     @ui.refreshable_method
     def _icons(self) -> None:
         with ui.element("div").classes("grid grid-cols-8 gap-1 w-full"):
+            # the first choice is no icon: only the label (his 12-10)
+            ui.button(icon="block", on_click=lambda: self._set_icon("")) \
+                .props(f"dense {'unelevated' if not self._button.icon else 'flat'}").tooltip("No icon, only the text")
             for name in ICONS:
                 chosen = name == self._button.icon
                 ui.button(icon=name, on_click=lambda n=name: self._set_icon(n)) \
                     .props(f"dense {'unelevated' if chosen else 'flat'}").tooltip(name)
-        ui.input("or any Material icon name", value=self._button.icon,
-                 on_change=lambda e: setattr(self._button, "icon", e.value.strip() or "play_arrow")) \
+        ui.input("or any Material icon name (empty: no icon)", value=self._button.icon,
+                 on_change=lambda e: setattr(self._button, "icon", e.value.strip())) \
             .props("outlined dense").classes("w-full")
 
     def _set_icon(self, name: str) -> None:

@@ -22,4 +22,4 @@ class TakePlaceMarker(ObsPlacementBox):
         try:
             return await self.get_place(scene, source) if to_bool(keep) else {}
         finally:
-            await self._requests("RemoveInput", {"inputName": source})
+            await self._requests.remove_input(source, missing_ok=True)

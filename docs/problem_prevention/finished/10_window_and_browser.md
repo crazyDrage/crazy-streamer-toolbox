@@ -18,7 +18,7 @@ open in the wrong place, or a page runs old code, he can't trust what he sees.
 
 | What | How | Code |
 |---|---|---|
-| X closes the toolbox | the app window (start.bat) is its own Edge window; closing it stops the toolbox | `gui/services/app_window_page_opener.py` |
+| X closes the toolbox | the app window (start.bat) is its own Edge window; closing it asks: keep running in the background (tray: Open the toolbox) or stop | `gui/services/app_window_page_opener.py` |
 | Outside links open in the default browser | on this PC; on another device (phone) they open there | connection tabs |
 | No old scripts | browsers ask for the toolbox's files each time (unchanged = a tiny "not modified") | static files |
 | Full screen is only the buttons | header and side list hidden, the grid fills the screen, the close button on top, a small lip opens the pages | `gui/static/live_deck.css`, `live_deck_view.py` |

@@ -110,12 +110,33 @@ class TestYouTubeConnection(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(youtube_events(message(kind)), [])
         self.assertEqual(youtube_events({"snippet": "broken"}), [])
 
-    def test_its_tab_fills_the_fields_from_googles_client_file(self) -> None:
+    def test_step_by_step_reads_googles_client_file_and_the_tab_has_no_client_fields(self) -> None:
         connection = YouTubeConnection({"redirect_url": "http://localhost:17564"}, self.store, self.events)
-        self.assertTrue(connection.settings_file())
+        self.assertFalse(connection.settings_file())  # his 12-11: no file upload on the tab
         data = json.dumps({"installed": {"client_id": "cid", "client_secret": "sec"}}).encode()
-        self.assertEqual({"client_id": "cid", "client_secret": "sec"}, connection.fields_from_file(data))
-        self.assertLessEqual({"client_id", "client_secret", "redirect_url"}, {f.key for f in connection.fields()})
+        self.assertEqual({"client_id": "cid", "client_secret": "sec"}, connection.client_from_file(data))
+        self.assertEqual(["may_write"], [f.key for f in connection.fields()])
+
+    def test_request_speeds_are_saved_and_never_too_fast(self) -> None:
+        saved: list[dict] = []
+        connection = YouTubeConnection({}, self.store, self.events, save_settings=saved.append)
+        self.assertEqual((10.0, 60.0), connection.request_seconds())
+        connection.set_request_seconds(1, -5)
+        self.assertEqual([{"seconds": "3", "follower_check": "0"}], saved)
+
+    async def test_the_guide_saves_the_client_and_add_account_needs_one(self) -> None:
+        saved: list[dict] = []
+        connection = YouTubeConnection({}, self.store, self.events, save_settings=saved.append,
+                                       open_browser=lambda url: self.fail("no client: no browser"))
+        self.assertFalse(connection.has_client())
+        with self.assertRaisesRegex(ValueError, "Step by step"):
+            await connection.add_account(False, lambda link: None)
+        connection.set_client({"client_id": " cid ", "client_secret": "sec", "enabled": True})
+        self.assertEqual([{"client_id": "cid", "client_secret": "sec"}], saved)  # only the client's own keys
+
+        alone = YouTubeConnection({}, self.store, self.events)  # no saver: into the connection itself
+        alone.set_client({"client_id": "cid", "client_secret": "sec"})
+        self.assertTrue(alone.has_client())
 
     async def test_it_is_off_until_switched_on_and_start_never_opens_a_browser(self) -> None:
         self.assertFalse(YouTubeConnection({}, self.store, self.events).settings["enabled"])

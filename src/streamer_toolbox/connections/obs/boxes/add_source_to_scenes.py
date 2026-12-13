@@ -10,22 +10,26 @@ class AddSourceToScenes(ObsSceneBox):
     """His round 83: one source (the same one, so a video doesn't start again on a scene switch) into every scene
     a template source is in, where the template is; Take out of scenes cleans it up at the end. His 12-09 ("has the
     same problem as `OBS · Play video once` had"): Place like source names the template itself (in every scene),
-    and the source is fitted into the template's box like Play video once does, not given its scale."""
+    and the source is fitted into the template's box like Play video once does, not given its scale. His 12-12:
+    one scene is Add source to scene now ("it is getting confusing otherwise"); a scene's name still works here, so
+    flows made before keep working."""
 
     name = "add_source_to_scenes"
     label = "Add source to scenes"
-    help = "Puts a source that already exists into more scenes: the same source, not a copy, so a video goes on " \
-           "playing when the scene changes. With a list from Sources in scenes it goes right above each one, in " \
-           "its place and size; or name the template in Place like source. Gives the list of what it added (Take " \
-           "out of scenes takes it)"
+    help = "Puts a source that already exists into many scenes at once: the same source, not a copy, so a video " \
+           "goes on playing when the scene changes. Give it the list Sources in scenes makes of a template: it " \
+           "goes right above the template in each scene, in its place and size. For one scene: Add source to " \
+           "scene. A scene that has the source already gets no second one: Visible and the place are set on the " \
+           "one it has. Gives the list of where it is now (Take out of scenes takes it)"
     group = "Scenes"
     labels = {"places": "Where", "like": "Place like each one", "place_like": "Place like source"}
     hints = {"source": "the source to add, e.g. clip-player",
-             "places": "a list of {scene, source} (e.g. Sources in scenes of a template), or a scene's name",
+             "places": "a list of {scene, source}, e.g. from Sources in scenes of a template",
              "like": "on: right above the source each place names, in its place and size",
              "place_like": "the template: in every scene it goes right above this source, fitted into its place "
                            "and size (wins over the places' own source). Empty = the places' source, when Place "
-                           "like each one is on"}
+                           "like each one is on",
+             "visible": "shown or hidden in every scene of the list, also where the source is already"}
 
     def __init__(self, requests: ObsRequests) -> None:
         super().__init__(requests)
@@ -38,9 +42,7 @@ class AddSourceToScenes(ObsSceneBox):
             raise ValueError("which source to add?")
         added = []
         for place in _places(places):
-            made = await self._requests("CreateSceneItem", {"sceneName": place["scene"], "sourceName": source,
-                                                            "sceneItemEnabled": to_bool(visible)})
-            new = made["sceneItemId"]
+            new = await self._requests.item_in_scene(place["scene"], source, to_bool(visible))
             template = _template(place, source, like, place_like)
             if template:
                 known = place.get("item_id") if template == place.get("source") else None  # the template's id

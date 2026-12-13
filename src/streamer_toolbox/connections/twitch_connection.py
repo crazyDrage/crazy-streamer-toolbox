@@ -3,6 +3,7 @@ import contextvars
 import logging
 import webbrowser
 from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,8 @@ from streamer_toolbox.connections.twitch.boxes.create_reward import CreateReward
 from streamer_toolbox.connections.twitch.boxes.finish_refund_redeem import FinishRefundRedeem
 from streamer_toolbox.connections.twitch.boxes.get_rewards import GetRewards
 from streamer_toolbox.connections.twitch.boxes.pause_reward import PauseReward
+from streamer_toolbox.connections.twitch.boxes.redeem_group_on_twitch import RedeemGroupOnTwitch
+from streamer_toolbox.connections.twitch.boxes.redeem_on_twitch import RedeemOnTwitch
 from streamer_toolbox.connections.twitch.boxes.reward_on_off import RewardOnOff
 from streamer_toolbox.connections.twitch.boxes.send_chat_message import SendChatMessage
 from streamer_toolbox.connections.twitch.boxes.stream_marker import StreamMarker
@@ -33,12 +36,16 @@ from streamer_toolbox.connections.twitch.twitch_clip_question import TwitchClipQ
 from streamer_toolbox.connections.twitch.twitch_picture_lookup import TwitchPictureLookup
 from streamer_toolbox.connections.twitch.twitch_stream_actions import TwitchStreamActions
 from streamer_toolbox.connections.twitch.twitch_viewer_actions import TwitchViewerActions
+from streamer_toolbox.connections.twitch.redeem_list import RedeemList
+from streamer_toolbox.connections.twitch.twitch_redeems import TwitchRedeems
 from streamer_toolbox.connections.twitch.twitch_reward import TwitchReward
+from streamer_toolbox.connections.twitch.twitch_variables import HEARD, TwitchVariables
 from streamer_toolbox.connections.oauth.oauth_token import OAuthToken
 from streamer_toolbox.connections.oauth.account_tokens import AccountTokens
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.connections.account_settings import ACCOUNT_DEFAULTS, AccountSettings
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.current_account import ACCOUNT
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
@@ -53,10 +60,12 @@ from streamer_toolbox.core.followers.follower_check import FollowerCheck
 from streamer_toolbox.core.followers.seen_followers import FOLLOWERS, SeenFollowers
 from streamer_toolbox.core.interfaces.account_holder import AccountHolder
 from streamer_toolbox.core.interfaces.reward_manager import RewardManager
+from streamer_toolbox.core.variables.variable_store import VariableStore
 
 REDEEM = "twitch.redeem"
 CHAT = "twitch.chat"
 FOLLOW = "twitch.follow"
+REDEEM = "twitch.redeem"
 log = logging.getLogger(__name__)
 PLATFORM = "twitch"  # every Twitch event says so (a flow on the common events tells them apart by it)
 STREAM_EVENTS = ("twitch.online", "twitch.offline")  # these also say the stream's title and category
@@ -82,14 +91,16 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
     id = "twitch"
     title = "Twitch"
     icon = "live_tv"
+    kind = connection_kinds.PLATFORM
 
     def __init__(self, settings: dict[str, Any], tokens: AccountTokens, events: EventBus,
                  transport: httpx.AsyncBaseTransport | None = None, ws_connect: Callable[..., Any] = websockets.connect,
                  eventsub_url: str = EVENTSUB_URL, open_browser: Callable[[str], Any] = webbrowser.open,
                  login_timeout: float = 180, code_wait: float = 1.0, folder: Path | None = None,
                  raw: Callable[[str, dict[str, Any]], None] | None = None,
-                 save_settings: Callable[[dict[str, Any]], None] | None = None) -> None:
-        super().__init__({**ACCOUNT_DEFAULTS, "follower_check": "60"}, settings)
+                 save_settings: Callable[[dict[str, Any]], None] | None = None,
+                 redeems: RedeemList | None = None, variables: VariableStore | None = None) -> None:
+        super().__init__({**ACCOUNT_DEFAULTS, "follower_check": "60", "client_id": "", "variables_made": ""}, settings)
         self._tokens = tokens
         self._accounts = AccountSettings(lambda: self._settings, self._save)
         self._save_settings = save_settings  # keeps a changed setting (toolbox.toml [twitch]) and configures
@@ -108,21 +119,65 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         self._follower_checks: dict[str, asyncio.Task] = {}  # account → its follower check (the failsafe)
         self._seen: dict[str, SeenFollowers] = {}  # account → the followers it has had
         self._announce: asyncio.Task | None = None  # keeps the reward list task alive
+        self._variables_task: asyncio.Task | None = None  # keeps the variables' first ask alive
         self._shared_check: asyncio.Task | None = None  # keeps the shared chat question alive
         self._listening = "not yet"
         self._missing_events: list[str] = []
         self._shared_chat = ""  # the tab's line "Shared chat" (his 12-01): "" = not asked yet, "off", "on, with ..."
         self._refresh_locks: dict[str, asyncio.Lock] = {}
+        # the toolbox's own redeem list (his 12-11): flows keep a redeem's own id, Twitch's changes when it's put
+        # on again; events come in with the own id, calls go out with Twitch's
+        self._redeem_list = redeems or RedeemList()
+        self.redeems = TwitchRedeems(self, self._redeem_list)
+        # the Twitch values widgets show, as variables (his 12-11): made at the first connect, kept up to date
+        self.variables = TwitchVariables(variables) if variables is not None else None
+        self._variables_note = ""  # the tab's line about them
 
-    def fields(self) -> list[SettingField]:  # nothing else to type: Connect logs in with the toolbox's own app
-        return [SettingField("follower_check", "Check for new followers every (seconds)",
-                             hint="a failsafe for follows Twitch's live event misses; each follow still comes "
-                                  "only once. 0 = off")]
+    def fields(self) -> list[SettingField]:  # nothing else to type: Connect logs in with the app (client_id)
+        # his 12-11: the follower check became "update events": the same request gives the followers in all
+        return [SettingField("follower_check", "Update events every (seconds)",
+                             hint="asks Twitch for new followers (follows its live event missed; each still comes "
+                                  "once), followers in all, subs, sub points and this month's bits, and corrects "
+                                  "the twitch_variables. 3 requests each time. 0 = off")]
 
     def add_gui_settings(self) -> None:
         from streamer_toolbox.gui.components.accounts_panel import AccountsPanel
         from streamer_toolbox.gui.components.twitch_account_adder import TwitchAccountAdder
+        from streamer_toolbox.gui.components.twitch_app_key import TwitchAppKey
+        TwitchAppKey(self).build()
+        self._variables_hint()
         AccountsPanel(self, TwitchAccountAdder(self)).build()
+
+    def _variables_hint(self) -> None:
+        """His 12-11: "tell the user that the variables will be created at first connection, maybe a small
+        warning if the variables exist"."""
+        if self.variables is None or self.variables_made():
+            return
+        from nicegui import ui
+        ui.label("The first time Twitch connects, the toolbox makes its variables in the group twitch_variables "
+                 "(Latest follower, Sub points, ...), with what Twitch tells. Widgets show them as [Latest follower].") \
+            .classes("text-sm opacity-80")
+        there = self.variables.existing()
+        if there:
+            ui.label(f"{len(there)} of them are there already ({', '.join(there[:4])}{', ...' if len(there) > 4 else ''}): "
+                     "they keep their values, and are corrected with Twitch's at the next update.") \
+                .classes("text-sm text-warning")
+
+    def client_id(self) -> str:
+        """The Twitch app every login and call goes through: his own key when one is saved (his 12-11: "in case
+        someone wants to change it or the default one can't be used anymore"), else the toolbox's own."""
+        return str(self._settings.get("client_id") or "").strip() or BUILT_IN_CLIENT_ID
+
+    def uses_own_app(self) -> bool:
+        return self.client_id() != BUILT_IN_CLIENT_ID
+
+    async def set_own_app(self, client_id: str) -> None:
+        """Saves his own app's Client ID ("" = back to the toolbox's own) and connects again if it runs. Logins
+        belong to one app: each account must log in again after a change (start says so per account)."""
+        self._save({"client_id": client_id.strip()})
+        if self._logins:
+            await self.stop()
+            await self.start()
 
     # ---- Connection ----
 
@@ -143,6 +198,7 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         self._start_follower_checks()
         self._show_connected()
         self._announce = asyncio.get_running_loop().create_task(self._announce_rewards())
+        self._variables_task = asyncio.get_running_loop().create_task(self._set_up_variables())
         self._shared_check = asyncio.get_running_loop().create_task(self._ask_shared_chat())
 
     async def _ask_shared_chat(self) -> None:
@@ -160,13 +216,66 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
             self._show_connected()
 
     async def _announce_rewards(self) -> None:
-        """Tells the flows the rewards as they are now (id + title), so triggers of a renamed reward update."""
+        """Takes Twitch's rewards into the redeem list and tells the flows the rewards as they are now (own id +
+        title), so triggers of a renamed reward update."""
         try:
-            rewards = await self._api().rewards(self._need_token().user_id)
+            redeems = await self.redeems.refresh()
         except Exception as e:  # only names on screen depend on it
             log.info("Twitch: reward list not read (%s)", e)
             return
-        self._events.publish(REWARDS, {"rewards": [{"id": r["id"], "title": r["title"]} for r in rewards]})
+        self._events.publish(REWARDS, {"rewards": [{"id": r.id, "title": r.title} for r in redeems if r.on_twitch]})
+
+    async def _set_up_variables(self) -> None:
+        """The first connect makes the twitch_variables (his 12-11), later ones correct them with Twitch's values."""
+        if self.variables is None:
+            return
+        try:
+            facts = {**await self._follower_facts(), **await self._more_facts()}
+        except Exception as e:  # logged out meanwhile: the next connect tries again
+            log.info("Twitch: variables not set up (%s)", e)
+            return
+        if str(self._settings.get("variables_made") or "") == "yes":
+            self.variables.correct(facts)
+            return
+        kept = self.variables.make(facts)
+        self._save({"variables_made": "yes"})
+        self._variables_note = (f"made; {len(kept)} were there already and kept their values: {', '.join(kept)}"
+                                if kept else "made in the group twitch_variables")
+        log.info("Twitch: variables %s", self._variables_note)
+        if self._logins:
+            self._show_connected()
+
+    def variables_made(self) -> bool:
+        return str(self._settings.get("variables_made") or "") == "yes"
+
+    async def _follower_facts(self) -> dict[str, Any]:
+        try:
+            answer = await self._api().helix("GET", "channels/followers",
+                                             params={"broadcaster_id": self._need_token().user_id, "first": 1})
+        except Exception as e:
+            log.info("Twitch: followers not asked (%s)", e)
+            return {}
+        return _followers(answer)
+
+    async def _more_facts(self) -> dict[str, Any]:
+        """Subs in all and sub points (1 request), this month's bits (1 request; only when Twitch's leaderboard
+        has every cheerer of the month, at most 100). What Twitch can't tell (not an affiliate) is left out."""
+        facts: dict[str, Any] = {}
+        user_id = self._need_token().user_id
+        try:
+            subs = await self._api().helix("GET", "subscriptions", params={"broadcaster_id": user_id, "first": 1})
+            facts.update(subs_total=int(subs.get("total") or 0), sub_points=int(subs.get("points") or 0))
+        except Exception as e:
+            log.info("Twitch: subs not asked (%s)", e)
+        try:
+            bits = await self._api().helix("GET", "bits/leaderboard", params={
+                "period": "month", "count": 100, "started_at": _month_start(datetime.now(timezone.utc))})
+            leaders = [b for b in bits.get("data") or [] if isinstance(b, dict)]
+            if int(bits.get("total") or 0) <= len(leaders):
+                facts["bits_month"] = sum(int(b.get("score") or 0) for b in leaders)
+        except Exception as e:
+            log.info("Twitch: bits leaderboard not asked (%s)", e)
+        return facts
 
     async def stop(self) -> None:
         tasks = [*self._eventsubs.values(), *self._follower_checks.values()]
@@ -219,6 +328,15 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
 
     def has_bots(self) -> bool:
         return True
+
+    def writes_chat(self) -> bool:
+        return True
+
+    def chat_account(self) -> str:
+        return self._accounts.chat_account
+
+    def set_chat_account(self, name: str) -> None:
+        self._accounts.set_chat_account(name)
 
     def listens(self, name: str) -> bool:
         """Its own channel's events come in: always for the main account, for another when he switched it on."""
@@ -294,8 +412,13 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
     # ---- what actions use ----
 
     async def send_chat(self, message: str) -> None:
-        """Writes in the chat of the account's channel (a bot account: the main account's) as that account."""
-        await self._api().send_chat(self._channel_token().user_id, self._need_token().user_id, message)
+        """Writes in the chat of the account's channel (a bot account: the main account's) as that account. No
+        account picked: the one under "Send chat messages as" (his 12-10), else the main one."""
+        mark = ACCOUNT.set(ACCOUNT.get() or self.chat_account())
+        try:
+            await self._api().send_chat(self._channel_token().user_id, self._need_token().user_id, message)
+        finally:
+            ACCOUNT.reset(mark)
 
     async def viewers(self) -> list[tuple[str, str]]:
         """(login, user_id) of everyone in his chat right now, also those who never write (for the points'
@@ -327,8 +450,15 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         return [r["title"] for r in await self._api().rewards(self._need_token().user_id)]
 
     async def reward_choices(self) -> dict[str, str]:
-        """id → title of every channel point reward (a trigger or box keeps the id: a rename doesn't break it)."""
-        return {r["id"]: r["title"] for r in await self._api().rewards(self._need_token().user_id)}
+        """own id → title of every redeem in the list, also those not on Twitch now (a trigger or box keeps the
+        id: a rename, or taking it off Twitch and putting it on again, doesn't break it). Without Twitch: the list
+        as it was."""
+        try:
+            redeems = await self.redeems.refresh()
+        except Exception as e:
+            log.info("Twitch: reward list not read, the redeem list as it was (%s)", e)
+            redeems = self.redeems.all()
+        return {r.id: r.title for r in redeems}
 
     async def create_reward(self, title: str, cost: int = 100, prompt: str = "", needs_text: bool = False) -> str:
         reward = await self._api().create_reward(self._need_token().user_id, title, int(cost), prompt,
@@ -344,7 +474,7 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         """Every channel point reward: title, id, cost, enabled, paused, by_toolbox (only those can be changed)."""
         user_id = self._need_token().user_id
         mine = {r["id"] for r in await self._api().rewards(user_id, only_mine=True)}
-        return [{"title": r["title"], "id": r["id"], "cost": r.get("cost", 0), "enabled": r.get("is_enabled", True),
+        return [{"title": r["title"], "id": self._redeem_list.stable_id(r["id"]), "cost": r.get("cost", 0), "enabled": r.get("is_enabled", True),
                  "paused": r.get("is_paused", False), "by_toolbox": r["id"] in mine}
                 for r in await self._api().rewards(user_id)]
 
@@ -364,6 +494,9 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
     async def delete_reward(self, reward_id: str) -> None:
         await self._api().delete_reward(self._need_token().user_id, reward_id)
 
+    async def waiting_redeems(self, reward_id: str) -> int:
+        return len(await self._api().waiting_redemptions(self._need_token().user_id, reward_id))
+
     async def set_reward_enabled(self, reward: str, enabled: bool = True) -> None:
         """Switches a reward on or off (off = viewers don't see it, e.g. during a collab). Only rewards made by the
         toolbox (Twitch's rule)."""
@@ -376,13 +509,18 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
 
     async def finish_redeem(self, reward_id: str, redemption_id: str, refund: bool = False) -> None:
         """Marks a redeem done, or gives the points back (refund). Only for rewards made by the toolbox."""
-        await self._api().set_redemption(self._need_token().user_id, reward_id, redemption_id,
+        await self._api().set_redemption(self._need_token().user_id, self._redeem_list.twitch_id(reward_id),
+                                         redemption_id,
                                          "CANCELED" if to_bool(refund) else "FULFILLED")
 
     async def _reward_id(self, reward: str) -> str:
-        """The id of a reward given by its id (what the boxes keep now) or by its title (older flows)."""
+        """Twitch's id of a reward given by its own id (what the boxes keep now) or by its title (older flows)."""
+        known = self._redeem_list.get(str(reward))
+        if known is not None and not known.on_twitch:
+            raise KeyError(f"{known.title} isn't on Twitch right now (Redeem on Twitch puts it there)")
+        wanted = self._redeem_list.twitch_id(str(reward))
         found = next((r for r in await self._api().rewards(self._need_token().user_id)
-                      if r["id"] == str(reward) or r["title"].casefold() == str(reward).casefold()), None)
+                      if r["id"] == wanted or r["title"].casefold() == str(reward).casefold()), None)
         if found is None:
             raise KeyError(f"no channel point reward {reward!r}")
         return found["id"]
@@ -412,6 +550,7 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         TwitchClipActions(TwitchClipFiles(self._transport, question=question), downloader).add_to(actions)
         pictures = TwitchPictureLookup(self._helix)
         for box in (SendChatMessage(self), CreateReward(self), PauseReward(self), RewardOnOff(self),
+                    RedeemOnTwitch(self), RedeemGroupOnTwitch(self),
                     GetRewards(self), FinishRefundRedeem(self), StreamMarker(self), TwitchProfilePicture(pictures)):
             actions.add_box(box, "twitch")
 
@@ -527,10 +666,10 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         raise NotConnectedError(f"Twitch account {name}: {self._problems.get(name) or 'not logged in'}")
 
     def _auth(self) -> TwitchAuth:
-        return TwitchAuth(BUILT_IN_CLIENT_ID, self._transport)
+        return TwitchAuth(self.client_id(), self._transport)
 
     def _api(self) -> TwitchApi:
-        return TwitchApi(BUILT_IN_CLIENT_ID, self._access_token, self._transport)
+        return TwitchApi(self.client_id(), self._access_token, self._transport)
 
     def _start_eventsub(self) -> None:
         """One event listener per account that listens (the main one, and the others he switched on): each runs
@@ -567,8 +706,12 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         return self._seen[name]
 
     async def _newest_followers(self) -> list[dict[str, Any]]:
+        """Also the main account's "update events" (his 12-11): its answer has the followers in all; then subs and
+        bits, and the twitch_variables are corrected."""
         answer = await self._api().helix("GET", "channels/followers",
                                          params={"broadcaster_id": self._need_token().user_id, "first": 100})
+        if self.variables is not None and self.variables_made() and self._account() == self.main_account():
+            self.variables.correct({**_followers(answer), **await self._more_facts()})
         return [{"user": f.get("user_name") or "", "user_login": f.get("user_login") or "",
                  "user_id": f.get("user_id") or "", "followed_at": f.get("followed_at") or ""}
                 for f in answer.get("data") or [] if isinstance(f, dict)]
@@ -609,6 +752,11 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
             self._publish(name, data)
 
     def _publish(self, name: str, data: dict[str, Any]) -> None:
+        if name == REDEEM and data.get("reward_id"):  # the redeem's own id: what its flows keep
+            data = {**data, "reward_id": self._redeem_list.stable_id(data["reward_id"])}
+        if (self.variables is not None and self.variables_made() and (name in HEARD or name == "twitch.online")
+                and self._account() == self.main_account()):
+            self.variables.heard(name, data)
         self._events.publish(name, {**data, "platform": PLATFORM, ACCOUNT_FIELD: self._account(),
                                     MAIN_ACCOUNT_FIELD: self.main_account()})
 
@@ -639,7 +787,17 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         more = (("Other accounts", ", ".join(others)),) if others else ()
         self._set_status(ConnectionStatus(ConnectionState.CONNECTED, "", (
             ("Account", main.login if main else ""), *more, ("Events", self._listening), *missing,
-            *((("Shared chat", self._shared_chat),) if self._shared_chat else ()))))
+            *((("Shared chat", self._shared_chat),) if self._shared_chat else ()),
+            *((("Variables", self._variables_note),) if self._variables_note else ()))))
+
+
+def _followers(answer: dict[str, Any]) -> dict[str, Any]:
+    """Followers in all and the newest follower from Twitch's followers answer."""
+    newest = next((f for f in answer.get("data") or [] if isinstance(f, dict)), None)
+    facts: dict[str, Any] = {"followers_total": int(answer.get("total") or 0)}
+    if newest:
+        facts["latest_follower"] = str(newest.get("user_name") or "")
+    return facts
 
 
 def _saved_as(token: OAuthToken, name: str) -> str:
@@ -655,3 +813,11 @@ def _reason(e: Exception) -> str:
     if isinstance(e, httpx.HTTPError):
         return f"can't reach Twitch: {e}"
     return str(e) or type(e).__name__
+
+
+def _month_start(now: datetime) -> str:
+    """The started_at Twitch's month leaderboard needs (his log 12-12: "invalid value provided for started_at"
+    every minute without one). Twitch counts in Pacific time (PST, UTC-8): this month there, from 08:00 UTC on the
+    1st, as its docs say."""
+    pacific = now.astimezone(timezone.utc) - timedelta(hours=8)
+    return f"{pacific.year:04d}-{pacific.month:02d}-01T08:00:00Z"

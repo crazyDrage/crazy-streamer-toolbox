@@ -8,15 +8,17 @@ from unittest.mock import patch
 from urllib.parse import parse_qs
 
 from streamer_toolbox.connections.twitch.twitch_api_error import TwitchApiError
+from streamer_toolbox.connections.twitch.local_redeem import LocalRedeem
 from streamer_toolbox.connections.twitch.twitch_reward import TwitchReward
 from streamer_toolbox.connections.oauth.oauth_token import OAuthToken
 from streamer_toolbox.connections.oauth.account_tokens import AccountTokens
-from streamer_toolbox.connections.twitch_connection import TwitchConnection
+from streamer_toolbox.connections.twitch_connection import TwitchConnection, _month_start
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.current_account import ACCOUNT
 from streamer_toolbox.core.events.event_bus import EventBus
 from streamer_toolbox.core.flows.flow_trigger import REWARDS
+from streamer_toolbox.core.variables.variable_store import VariableStore
 from tests.fakes.fake_eventsub_server import FakeEventSubServer
 from tests.fakes.fake_twitch import SCOPES, FakeTwitch
 from streamer_toolbox.connections.twitch.twitch_auth import BOT_SCOPES, BUILT_IN_CLIENT_ID, EXTRA_SCOPES
@@ -198,6 +200,27 @@ class TestTwitchConnection(unittest.IsolatedAsyncioTestCase):
         await twitch.start()
         self.assertIn("another Twitch app", twitch.status.detail)
 
+    async def test_his_own_app_key_is_used_and_old_logins_must_log_in_again(self) -> None:
+        self.save_token()  # a login of the toolbox's own app
+        saved: list[dict] = []
+        twitch = self.connection()
+        twitch._save_settings = lambda values: (saved.append(values), twitch.configure({**twitch.settings, **values}))
+        await twitch.start()
+        self.assertFalse(twitch.uses_own_app())
+        await twitch.set_own_app(" his-own-app ")  # running: connects again with the new key
+        self.assertEqual([{"client_id": "his-own-app"}], saved)
+        self.assertTrue(twitch.uses_own_app())
+        self.assertIn("another Twitch app", twitch.status.detail)
+        self.twitch.client_id = "his-own-app"
+        self.save_token()  # logged in again through his app
+        await twitch.start()
+        self.assertEqual(twitch.status.state, ConnectionState.CONNECTED, twitch.status.detail)
+        await twitch.send_chat("hi")
+        self.assertEqual(self.twitch.requests[-1].headers["Client-Id"], "his-own-app")
+        await twitch.set_own_app("")  # back to the toolbox's own
+        self.assertEqual(BUILT_IN_CLIENT_ID, twitch.client_id())
+        await twitch.stop()
+
     async def test_actions_retry_once_after_401(self) -> None:
         self.save_token()
         twitch = self.connection()
@@ -356,6 +379,29 @@ class TestTwitchConnection(unittest.IsolatedAsyncioTestCase):
                          [("42", "77", "beep"), ("42", "42", "from me")])
         await twitch.stop()
 
+    async def test_send_chat_messages_as_the_account_set_on_the_tab(self) -> None:
+        """His 12-10: "a default account to send messages option in the connection". A box's Account still wins;
+        nothing picked = the tab's choice; removing that account sends as the main one again."""
+        twitch = await self._with_bot()
+        actions = ActionRegistry()
+        twitch.add_actions(actions)
+        self.twitch.scopes = SCOPES + list(EXTRA_SCOPES)
+        await twitch.stop()
+        await twitch.start()
+        twitch.set_chat_account("crazydrage_bot")
+        await actions.run("twitch.send_chat", message="as the bot")
+        mark = ACCOUNT.set("crazydrage")  # what a box's Account field does
+        try:
+            await actions.run("twitch.send_chat", message="as me")
+        finally:
+            ACCOUNT.reset(mark)
+        await twitch.remove_account("crazydrage_bot")
+        self.assertEqual(twitch.chat_account(), "")
+        await actions.run("twitch.send_chat", message="main again")
+        self.assertEqual([(c["sender_id"], c["message"]) for c in self.twitch.chat],
+                         [("77", "as the bot"), ("42", "as me"), ("42", "main again")])
+        await twitch.stop()
+
     async def test_an_account_that_is_gone_says_so(self) -> None:
         twitch = await self._with_bot()
         actions = ActionRegistry()
@@ -405,6 +451,21 @@ class TestTwitchConnection(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dict(twitch.status.facts)["Account"], "crazydrage_bot")
         await twitch.stop()
 
+    async def test_create_reward_puts_it_in_the_list_and_refuses_a_title_it_has(self) -> None:
+        """His 12-12: the Redeems page's settings; on_twitch off = only in the toolbox's list."""
+        self.save_token()
+        twitch = self.connection()
+        actions = ActionRegistry()
+        twitch.add_actions(actions)
+        await twitch.start()
+        made = await actions.run("twitch.create_reward", title="Stretch", cost=200, on_twitch=False, group="Body")
+        with self.assertRaisesRegex(ValueError, "has 'stretch' already"):
+            await actions.run("twitch.create_reward", title="stretch")
+        await twitch.stop()
+        own = next(r for r in twitch.redeems.all() if r.id == made)
+        self.assertEqual(("Stretch", 200, "Body", False), (own.title, own.reward.cost, own.group, own.on_twitch))
+        self.assertNotIn("Stretch", [r["title"] for r in self.twitch.rewards])
+
     async def test_the_chat_reward_and_marker_boxes_reach_twitch(self) -> None:
         """The Box classes run by name, as a flow runs them (the connection's methods are tested above)."""
         self.save_token()
@@ -413,7 +474,11 @@ class TestTwitchConnection(unittest.IsolatedAsyncioTestCase):
         twitch.add_actions(actions)
         await twitch.start()
         await actions.run("twitch.send_chat", message="hello chat")
-        made = await actions.run("twitch.create_reward", title="Hydrate", cost=50, prompt="drink", needs_text=True)
+        made = await actions.run("twitch.create_reward", title="Hydrate", cost=50, prompt="drink", needs_text=True,
+                                 cooldown=30, group="Water")
+        own = next(r for r in twitch.redeems.all() if r.id == made)  # in the toolbox's list (his 12-12)
+        self.assertEqual(("Water", 30), (own.group, own.reward.cooldown))
+        made = own.reward.id  # Twitch's id
         await actions.run("twitch.set_reward_paused", reward=made, paused=True)
         await actions.run("twitch.set_reward_enabled", reward="hydrate", enabled=False)
         rewards = await actions.run("twitch.rewards")
@@ -429,6 +494,92 @@ class TestTwitchConnection(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(p["reward_id"], p["id"], b["status"]) for p, b in self.twitch.redemptions],
                          [(made, "red1", "CANCELED")])
         self.assertEqual((marker, self.twitch.markers[-1]["description"]), ("mk1", "clip this"))
+
+    async def test_a_redeem_put_on_twitch_again_keeps_its_own_id_in_events_boxes_and_refunds(self) -> None:
+        """His 12-11 local redeem list: off = deleted on Twitch, on = made there again with a new Twitch id; the
+        flows keep the first id, so events come in with it and calls go out with Twitch's new one."""
+        self.save_token()
+        self.twitch.rewards.append({"id": "h1", "title": "Hydrate", "cost": 10, "mine": True})
+        async with FakeEventSubServer() as server:
+            twitch = self.connection(server.url)
+            actions = ActionRegistry()
+            twitch.add_actions(actions)
+            await twitch.start()
+            await until(lambda: dict(twitch.status.facts).get("Events") == "listening")
+            self.twitch.waiting = {"h1": 2}
+            self.assertEqual(await twitch.redeems.waiting(["h1"]), 2)  # Twitch's queue of it
+            await actions.run("twitch.set_redeem_on_twitch", reward="h1", on_twitch=False)
+            self.assertNotIn("Hydrate", [r["title"] for r in self.twitch.rewards])
+            with self.assertRaises(KeyError):  # not on Twitch: a box on it says so
+                await actions.run("twitch.set_reward_paused", reward="h1", paused=True)
+            self.assertEqual((await twitch.reward_choices())["h1"], "Hydrate")  # a trigger can still pick it
+            await actions.run("twitch.set_redeem_on_twitch", reward="h1", on_twitch=True)
+            new_id = next(r["id"] for r in self.twitch.rewards if r["title"] == "Hydrate")
+            self.assertNotEqual(new_id, "h1")
+            await server.notify(REDEMPTION, {**EVENT, "reward": {"id": new_id, "title": "Hydrate", "cost": 10}})
+            await until(lambda: self.seen)
+            self.assertEqual(self.seen[-1][1]["reward_id"], "h1")
+            await actions.run("twitch.set_reward_paused", reward="h1", paused=True)
+            await actions.run("twitch.finish_redeem", reward_id="h1", redemption_id="red1", refund=True)
+            await twitch.stop()
+        self.assertEqual(self.twitch.updates[-1], (new_id, {"is_paused": True}))
+        self.assertEqual(self.twitch.redemptions[-1][0]["reward_id"], new_id)
+
+    async def test_the_group_box_switches_a_whole_group(self) -> None:
+        self.save_token()
+        twitch = self.connection()
+        actions = ActionRegistry()
+        twitch.add_actions(actions)
+        await twitch.start()
+        for title in ("Boo", "Pumpkin"):
+            await twitch.redeems.save(LocalRedeem(f"local-{title}", TwitchReward(title), "Halloween"), on_twitch=False)
+        self.assertEqual(twitch.redeems.groups(), ["Halloween"])
+        await actions.run("twitch.set_redeem_group_on_twitch", redeem_group="halloween", on_twitch=True)
+        self.assertEqual(sorted(r["title"] for r in self.twitch.rewards if r.get("mine")), ["Boo", "Pumpkin"])
+        await actions.run("twitch.set_redeem_group_on_twitch", redeem_group="Halloween", on_twitch=False)
+        self.assertEqual([r["title"] for r in self.twitch.rewards], ["Big Action: clean screen"])
+        with self.assertRaises(KeyError):
+            await actions.run("twitch.set_redeem_group_on_twitch", redeem_group="nope", on_twitch=True)
+        await twitch.stop()
+
+    async def test_the_first_connect_makes_the_twitch_variables_later_ones_correct_them(self) -> None:
+        """His 12-11: twitch_variables made at the first connect with Twitch's values; events keep them up to date;
+        the next connect corrects them."""
+        self.save_token()
+        self.twitch.followers = [{"user_id": "7", "user_login": "kit", "user_name": "Kit"}]
+        self.twitch.subs, self.twitch.bits_leaders = (5, 8), [{"user_name": "Kit", "score": 300}]
+        store = VariableStore(Path(self.tmp.name) / "variables")
+        saved: dict = {}
+        twitch = TwitchConnection({"enabled": True}, self.store, self.events, self.twitch.transport,
+                                  eventsub_url="ws://127.0.0.1:9", login_timeout=5, variables=store,
+                                  save_settings=lambda values: (saved.update(values),
+                                                                twitch.configure({**twitch.settings, **values})))
+        self.assertFalse(twitch.variables_made())
+        await twitch.start()
+        await until(twitch.variables_made)
+        self.assertEqual(saved["variables_made"], "yes")
+        self.assertEqual((store.get("twitch_followers_total"), store.get("twitch_latest_follower"),
+                          store.get("twitch_subs_total"), store.get("twitch_sub_points"),
+                          store.get("twitch_bits_month")), (1, "Kit", 5, 8, 300))
+        twitch._publish("twitch.follow", {"user": "Vex"})  # an event of the main account
+        self.assertEqual((store.get("twitch_latest_follower"), store.get("twitch_followers_total")), ("Vex", 2))
+        await twitch.stop()
+        self.twitch.subs = (6, 9)
+        await twitch.start()
+        await until(lambda: store.get("twitch_subs_total") == 6)
+        self.assertEqual(store.get("twitch_followers_total"), 1)  # Twitch's count wins
+        await twitch.stop()
+
+
+
+class TestMonthStart(unittest.TestCase):
+    """His log 12-12: the month leaderboard needs a start in Pacific time."""
+
+    def test_the_first_of_the_month_in_pacific_time(self) -> None:
+        from datetime import datetime, timezone
+        self.assertEqual("2026-12-01T08:00:00Z", _month_start(datetime(2026, 12, 12, 1, 0, tzinfo=timezone.utc)))
+        # 1 January 05:00 UTC is still 31 December in Pacific time
+        self.assertEqual("2026-12-01T08:00:00Z", _month_start(datetime(2027, 1, 1, 5, 0, tzinfo=timezone.utc)))
 
 
 if __name__ == "__main__":

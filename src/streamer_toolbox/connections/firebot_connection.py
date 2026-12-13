@@ -6,6 +6,7 @@ from nicegui import ui
 from streamer_toolbox.connections.firebot.firebot_actions import FirebotActions
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.not_connected_error import NotConnectedError
@@ -26,6 +27,7 @@ class FirebotConnection(ConnectionBase):
     id = "firebot"
     title = "Firebot"
     icon = "local_fire_department"
+    kind = connection_kinds.STREAM_TOOL
     program = ("Firebot v5.exe",)  # Start program, Find (his 11-22)
     retry_when_down = True
 

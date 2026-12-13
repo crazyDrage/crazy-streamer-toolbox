@@ -10,6 +10,7 @@ from streamer_toolbox.connections.voicemod.voicemod_actions import VoicemodActio
 from streamer_toolbox.connections.websocket.line_connection import LineConnection
 from streamer_toolbox.connections.websocket.request_socket import RequestSocket
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.secret_file import SecretFile
@@ -37,6 +38,7 @@ class VoicemodConnection(LineConnection):
     id = "voicemod"
     title = "Voicemod"
     icon = "record_voice_over"
+    kind = connection_kinds.SOUND
     program = ("Voicemod.exe", "VoicemodDesktop.exe")  # Start program, Find (his 11-22)
 
     def __init__(self, settings: dict[str, Any], key_path: Path,

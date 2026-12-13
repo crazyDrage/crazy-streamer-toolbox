@@ -8,6 +8,7 @@ from streamer_toolbox.core.config.config_table_writer import ConfigTableWriter
 from streamer_toolbox.core.system.toolbox_release import ToolboxRelease
 from streamer_toolbox.core.system.toolbox_restart import ToolboxRestart
 from streamer_toolbox.core.system.toolbox_update import CHANNELS, REPO, WHILE_RUNNING, ToolboxUpdate
+from streamer_toolbox.gui.components.go_back_dialog import GoBackDialog
 from streamer_toolbox.gui.components.header_notice import HeaderNotice
 from streamer_toolbox.gui.components.outside_link import outside_link
 
@@ -85,6 +86,10 @@ class UpdatePanel:
             if newest is not None:
                 ui.button(f"Update to {newest.version}", icon="system_update",
                           on_click=lambda: self.dialog(newest)).props("unelevated no-caps")
+            ui.button("Go back to an older version", icon="history",
+                      on_click=GoBackDialog(self._update, self._restart).open).props("flat no-caps") \
+                .tooltip("When something doesn't work since an update: an older version, and your settings from "
+                         "before the update if you want")
         if self._said:
             ui.label(self._said).classes("text-sm opacity-80")
 

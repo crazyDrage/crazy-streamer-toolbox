@@ -17,6 +17,7 @@ from streamer_toolbox.connections.sammi.boxes.set_sammi_variable import SetSammi
 from streamer_toolbox.connections.sammi.sammi_deck_list import SammiDeckList
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.not_connected_error import NotConnectedError
@@ -34,6 +35,7 @@ class SammiConnection(ConnectionBase):
     id = "sammi"
     title = "SAMMI"
     icon = "dashboard_customize"
+    kind = connection_kinds.STREAM_TOOL
     program = ("SAMMI Core.exe",)  # Start program, Find (his 11-22)
     retry_when_down = True
 

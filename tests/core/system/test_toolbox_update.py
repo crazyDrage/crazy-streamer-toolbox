@@ -1,6 +1,8 @@
 import hashlib
 import io
 import json
+import shutil
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -9,6 +11,7 @@ from pathlib import Path
 import httpx
 
 from streamer_toolbox.core.app_version import is_newer, stage, version_numbers
+from streamer_toolbox.core.files.long_path import long_path
 from streamer_toolbox.core.system.toolbox_update import READY, REPO, RESULT, ToolboxUpdate
 
 DOWNLOAD = f"https://github.com/{REPO}/releases/download"
@@ -150,6 +153,41 @@ class TestToolboxUpdate(unittest.IsolatedAsyncioTestCase):
             names = packed.namelist()
         self.assertIn("flows/thanks.toml", names)
         self.assertFalse(any(n.startswith(("cache/", "backups/")) for n in names))
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows' 260 characters")
+    def test_a_download_with_files_deeper_than_260_characters_unpacks(self) -> None:
+        deep = "t/python/Lib/site-packages/" + "w" * 120 + ".dist-info/licenses/" + "L" * 60 + ".txt"
+        archive = Path(self._dir.name) / "deep.zip"
+        archive.write_bytes(packed(**{"t/src/streamer_toolbox/__init__.py": b"", deep: b"licence"}))
+        target = self.folder / "0.7.0"
+        self.assertGreater(len(str(target.resolve() / deep)), 260)
+        new = ToolboxUpdate._unpack(archive, target)
+        self.assertFalse(str(new).startswith("\\\\?\\"))  # the usual form for ready.json
+        self.assertEqual(b"licence", long_path(target / deep).read_bytes())
+        shutil.rmtree(long_path(target))  # the temporary folder's own cleanup can't reach it either
+
+    async def test_older_versions_to_go_back_to(self) -> None:
+        """His 12-11: going a version back. Older releases the channel takes, newest first; going back copies the
+        settings first and names the copy to put back for the starter."""
+        self.all_releases = [{**self.listed, "tag_name": tag} for tag in ("v0.7.0", "v0.6.2", "v0.6.2-dev.1",
+                                                                           "v0.6.1", "v0.5.0")]
+        older = await self.update(version="0.7.0").older()
+        self.assertEqual(["0.6.2", "0.6.1", "0.5.0"], [r.version for r in older])
+        self.assertEqual(["0.6.2", "0.6.2-dev.1", "0.6.1", "0.5.0"],
+                         [r.version for r in await self.update("dev", version="0.7.0").older()])
+        settings = self.folder.parents[1]
+        settings.mkdir(parents=True, exist_ok=True)
+        (settings / "toolbox.toml").write_text("[api]\n", encoding="utf-8")
+        update = self.update(version="0.7.0")
+        copy = settings / "backups" / "before-0.7.0-2026-12-13_01-20-05.zip"
+        copy.parent.mkdir(parents=True)
+        copy.write_bytes(packed(**{"toolbox.toml": b"then"}))
+        self.assertEqual([copy], update.backups())
+        await update.prepare(older[0], copy)
+        ready = json.loads((self.folder / READY).read_text(encoding="utf-8"))
+        self.assertEqual(("0.6.2", str(copy)), (ready["version"], ready["restore"]))
+        self.assertTrue(any(b.name.startswith("before-0.6.2-") for b in update.backups()))  # now's settings kept
+        self.assertTrue(copy.exists())  # 12-13: the prune after that copy took the one to put back
 
     async def test_a_dev_version_from_a_file_goes_the_same_way(self) -> None:
         """His 11-24: Settings → Dev installs a version that isn't released, from a file, like an update."""

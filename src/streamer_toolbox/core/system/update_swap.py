@@ -16,6 +16,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from streamer_toolbox.core.files.long_path import long_path
 from streamer_toolbox.core.system.update_files import RESULT
 from streamer_toolbox.core.system.update_window import UpdateWindow
 
@@ -33,9 +34,9 @@ class UpdateSwap:
 
     def __init__(self, new: Path, into: Path, old: Path, tries: int = 120,
                  sleep: Callable[[float], None] = time.sleep) -> None:
-        self._new = new
-        self._into = into
-        self._old = old
+        self._new = long_path(new)  # the download's deepest files pass 260 characters (12-13)
+        self._into = long_path(into)
+        self._old = long_path(old)
         self._tries = tries
         self._sleep = sleep
 

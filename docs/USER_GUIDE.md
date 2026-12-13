@@ -104,12 +104,17 @@ all** at the bottom of the menu gives every item an eye: click it to hide what y
 
 **Connections** lists them. Each one is optional and starts switched off: the toolbox talks to a program only
 after you pressed Connect (or switched it on) on its tab. From then on it connects every time the toolbox starts.
+Sort the overview by **Name**, **Type** (platforms, avatars, heart rate, ...) or **Connected**: the last
+two put a line with the group's name above each group, and a click on it opens or closes the group. The side
+menu follows the same order.
 
 - **OBS**: in OBS, *Tools → WebSocket Server Settings*, enable it, copy the password. Enter both in the
   toolbox and press Connect.
 - **VTube Studio**: enable the API in VTube Studio's settings, press Connect, allow the plugin in VTube Studio.
 - **Twitch**: press Connect and confirm the code on Twitch's page. Nothing to set up: the toolbox logs in
   with its own Twitch app.
+  If that app ever stops working (or you want your own), Twitch app → Use your own app key takes the
+  Client ID of an app you make in Twitch's Developer Console; every account logs in again after it.
 - **SAMMI**, **Mix It Up**: enable their local API, enter the address, Connect.
 - **Several accounts** (Twitch, YouTube, Rumble): each tab has an account list: **Add account**, the **Main
   account** (used wherever no account is picked), **Remove**, and per account **Listen to its channel**. Switch
@@ -118,8 +123,10 @@ after you pressed Connect (or switched it on) on its tab. From then on it connec
 - **Missed follows**: Twitch and YouTube check your newest followers every 60 seconds (`Check for new followers
   every`, 0 = off); one Twitch missed still starts your follow flows, and nobody is thanked twice.
 - **StreamElements**, **Streamlabs**: paste the token from their dashboard (the connection's tab has the link).
-- **YouTube**: needs a Google Cloud project of your own (the tab says how), then Client ID, Client Secret,
-  Connect. While you are live, chat messages, Super Chats, Super Stickers and memberships start flows.
+- **YouTube**: needs a Google app of your own, made once in the Google Cloud console (free). Google app →
+  Step by step goes through it one step at a time, with pictures, and saves it. Then Add account → Log in.
+  Requests to YouTube: how often the chat and new subscribers are asked; the Request calculator shows what a
+  day costs of Google's 10 000 points (sending one chat message costs 50). While you are live, chat messages, Super Chats, Super Stickers and memberships start flows.
   Writing in chat is off until you set "May write in chat" to yes (Google's permission for it is a big one).
   New subscribers come from the subscriber check (every 60 seconds, 1 quota point each time).
 - **StreamSocket Events** (a Twitch extension where viewers press buttons, for bits or free): put the secret

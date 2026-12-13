@@ -19,7 +19,13 @@
   let root = null;
   let session = {};
   let currency = "$";
-  const labels = [];  // the texts that are always there: filled again when the session data changes
+  // the variables with a name in texts (his 12-11), by that name in lower case: [Sub points] shows one
+  let variables = {};
+  const named = values => Object.fromEntries(Object.entries(values || {}).map(([k, v]) => [k.toLowerCase(), v]));
+  variables = named(window.TOOLBOX_VARIABLES);
+  // the texts that are always there: [box, field, the last event an "Update text" gave it]; filled again when the
+  // session data or a variable changes
+  const labels = [];
   const reacting = [];  // the pieces that are always there and move when an event comes (the widget editor's)
   const waiting = [];  // events whose alert is still to come
   const lists = [];  // the event lists that are always there: {name, list, settings}
@@ -60,9 +66,19 @@
   };
   const file = (field, kind) => (field.media || []).find(m => String(m.mimeType || "").startsWith(kind) && m.role !== "placeholder");
 
-  // {event.data.username}, {session.twitch.follower-latest.name}: the session data is the same for every platform
+  // {event.data.username}, {session.twitch.follower-latest.name}: the session data is the same for every platform.
+  // A plain name ({bpm}, [Sub points]): the event's own value of that name first, then a variable with that name in
+  // texts; null when it is neither (the text keeps it as written)
+  const shown = value => value === undefined || value === null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
   function lookup(path, event, nth) {
     const parts = path.trim().split(".");
+    if (parts[0] !== "session" && parts[0] !== "event") {
+      const name = path.trim();
+      const data = event ? (event.data || event) : null;
+      if (data && Object.prototype.hasOwnProperty.call(data, name)) return shown(data[name]);
+      if (Object.prototype.hasOwnProperty.call(variables, name.toLowerCase())) return shown(variables[name.toLowerCase()]);
+      return null;
+    }
     let value;
     if (parts[0] === "session") {
       value = session;
@@ -128,14 +144,23 @@
       ? TOOLBOX_ENTRY.dictionary((event.data || {})[emoji.dict]) : null;
     const put = (into, text) => words ? TOOLBOX_ENTRY.withEmoji(into, text, words, Number(emoji.size) || 0, {})
       : into.append(text);
+    // {name} and [name] (his 12-11: "we support {} and []"); one that is no value stays as written, but the
+    // values of an event it updates on stay empty until that event comes (his 12-12: no [heart_rate] on stream)
+    const waits = valuesToCome(field);
     const say = (text, nth) => {
-      text.split(/\{([^{}]+)\}/).forEach((piece, index) => {
-        if (index % 2 === 0) return put(box, piece);
+      let at = 0;
+      for (const found of text.matchAll(/\{([^{}\[\]]+)\}|\[([^{}\[\]]+)\]/g)) {
+        put(box, text.slice(at, found.index));
+        at = found.index + found[0].length;
+        const value = lookup(found[1] ?? found[2], event, nth);
+        if (value === null && !waits(found[1] ?? found[2])) { put(box, found[0]); continue; }
+        if (value === null) continue;
         const filled = document.createElement("span");
         Object.assign(filled.style, field.highlightedStyle || {});
-        put(filled, lookup(piece, event, nth));
+        put(filled, value);
         box.append(filled);
-      });
+      }
+      put(box, text.slice(at));
     };
     if (field.type !== "latestTicker") return say(content);
     // a ticker names the latest one many times: each time is the next of the recent ones, as many as there are
@@ -292,9 +317,9 @@
       if (box.tagName === "VIDEO") { box.loop = true; play(box); }
       into.append(box);
       if (field.type === "eventList") eventList(name, field, box);
-      if (((field.toolbox || {}).react || {}).events) reacting.push([box, field.toolbox.react]);
+      for (const react of reactions((field.toolbox || {}).react || {})) reacting.push([box, react, field]);
       if (field.type === "text" || field.type === "latestTicker" || field.type === "goal") {
-        labels.push([box, field]);
+        labels.push([box, field, null]);
         fillText(box, field, null);
       }
     }
@@ -445,22 +470,58 @@
   });
   addEventListener("onSessionUpdate", update => {
     session = update.detail.session || {};
-    for (const [box, field] of labels) fillText(box, field, null);
+    for (const [box, field, event] of labels) fillText(box, field, event);
+  });
+  addEventListener("toolboxVariables", told => {
+    variables = named(told.detail.values);
+    for (const [box, field, event] of labels) fillText(box, field, event);
   });
   addEventListener("onEventReceived", received => {
-    toLists(received.detail.listener, received.detail.event);
-    const event = elementEvent(received.detail.listener, received.detail.event);
+    const listener = received.detail.listener;
+    toLists(listener, received.detail.event);
+    const event = elementEvent(listener, received.detail.event);
+    if (config) reactTo(listener, received.detail.event, event);
     if (!event || !config) return;
-    const kind = received.detail.listener.replace(/-latest$/, "");
-    const category = event.type === "follow" ? "follower" : event.type;
-    for (const [box, react] of reacting) {
-      if (react.events.includes(category) || react.events.includes(kind)) {
-        box.animate(REACTIONS[react.animation] || REACTIONS.pop, {duration: (react.seconds || 0.8) * 1000});
-      }
-    }
     waiting.push(event);
     next();
   });
+
+  // the pieces that are always there and do something on an event: the widget editor's event types (his 12-11:
+  // any event of Overlay → Events, by what the widget hears it as, each with its own move) or the first ones
+  // (follower, ...); "Update text" fills the text again with that event's values ([bpm])
+  function reactTo(listener, told, event) {
+    const kind = listener.replace(/-latest$/, "");
+    const category = event ? (event.type === "follow" ? "follower" : event.type) : null;
+    for (const [box, react, field] of reacting) {
+      const hit = react.listener === listener || (category && (react.event === category || react.event === kind));
+      if (!hit) continue;
+      if (react.update) {
+        const label = labels.find(entry => entry[0] === box);
+        const data = {data: (event || {}).data || told || {}};
+        if (label) { label[2] = data; fillText(box, field, data); }
+      }
+      if (react.animation !== "none") {
+        box.animate(REACTIONS[react.animation] || REACTIONS.pop, {duration: (react.seconds || 0.8) * 1000});
+      }
+    }
+  }
+
+  // whether a name is a value of an event the text updates on ("Update text"): those stay empty until it comes;
+  // a reaction saved without its values' names (before 12-12) hides every name that is no value
+  function valuesToCome(field) {
+    const updates = reactions((field.toolbox || {}).react || {}).filter(react => react.update);
+    if (updates.some(react => !Array.isArray(react.values))) return () => true;
+    const names = new Set(updates.flatMap(react => react.values).map(name => String(name).trim().toLowerCase()));
+    return name => names.has(name.trim().toLowerCase());
+  }
+
+  // a piece's reactions, one per event: {listener or event (the first ones: follower, ...), animation, seconds,
+  // update}; one saved before 12-11 had one set for all its listeners or events
+  function reactions(saved) {
+    if (Array.isArray(saved.on)) return saved.on.filter(react => react.listener);
+    return [...(saved.listeners || []).map(listener => ({...saved, listener})),
+            ...(saved.events || []).map(event => ({...saved, event}))];
+  }
 
   window.TOOLBOX_ELEMENT = {
     show(settings) {

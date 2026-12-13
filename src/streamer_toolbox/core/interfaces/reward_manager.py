@@ -18,3 +18,8 @@ class RewardManager(ABC):
     @abstractmethod
     async def delete_reward(self, reward_id: str) -> None:
         """Deletes it on Twitch (its waiting redeems get their points back)."""
+
+    @abstractmethod
+    async def waiting_redeems(self, reward_id: str) -> int:
+        """How many redeems of it wait in its queue (at most 50 are counted). Only for rewards the toolbox
+        made."""

@@ -1,3 +1,4 @@
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +8,8 @@ from streamer_toolbox.core.flows.boxes.clamp import Clamp
 from streamer_toolbox.core.flows.boxes.color_from_numbers import ColorFromNumbers
 from streamer_toolbox.core.flows.boxes.for_each import ForEach
 from streamer_toolbox.core.flows.boxes.if_box import IfBox
+from streamer_toolbox.core.flows.boxes.random_colour import RandomColour
+from streamer_toolbox.core.flows.boxes.random_hex import RandomHex
 from streamer_toolbox.core.flows.boxes.random_number import RandomNumber
 from streamer_toolbox.core.flows.boxes.repeat import Repeat
 from streamer_toolbox.core.flows.boxes.round_number import RoundNumber
@@ -161,6 +164,18 @@ class TestLogicBoxes(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r async for r in await Repeat().run(0)], ["done"])
         rolls = {await RandomNumber().run(1, 6) for _ in range(200)}
         self.assertEqual(rolls, {1, 2, 3, 4, 5, 6})
+
+
+    async def test_a_random_colour_and_a_random_hex_text(self) -> None:
+        """His 12-12: a colour, and a hex text of a length he sets: two boxes."""
+        colours = {await RandomColour().run() for _ in range(50)}
+        self.assertTrue(all(re.fullmatch(r"#[0-9A-F]{6}", c) for c in colours))
+        self.assertGreater(len(colours), 40)
+        for length in (1, 5, 6, 64):
+            self.assertRegex(await RandomHex().run(length), rf"^[0-9a-f]{{{length}}}$")
+        self.assertRegex(await RandomHex().run("8"), r"^[0-9a-f]{8}$")  # typed in a field
+        with self.assertRaisesRegex(ValueError, "1 to 1000"):
+            await RandomHex().run(0)
 
 
 if __name__ == "__main__":

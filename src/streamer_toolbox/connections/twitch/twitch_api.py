@@ -52,6 +52,13 @@ class TwitchApi:
         await self._call("DELETE", "channel_points/custom_rewards",
                          params={"broadcaster_id": broadcaster_id, "id": reward_id})
 
+    async def waiting_redemptions(self, broadcaster_id: str, reward_id: str) -> list[dict[str, Any]]:
+        """The redeems of a reward still in its queue (UNFULFILLED), at most 50. Only for rewards this app
+        created."""
+        return (await self._call("GET", "channel_points/custom_rewards/redemptions",
+                                 params={"broadcaster_id": broadcaster_id, "reward_id": reward_id,
+                                         "status": "UNFULFILLED", "first": "50"}))["data"]
+
     async def set_redemption(self, broadcaster_id: str, reward_id: str, redemption_id: str, status: str) -> None:
         """status FULFILLED (done) or CANCELED (points go back). Only for rewards this app created."""
         await self._call("PATCH", "channel_points/custom_rewards/redemptions",

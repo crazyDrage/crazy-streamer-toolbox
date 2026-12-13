@@ -8,6 +8,7 @@ from nicegui import ui
 from streamer_toolbox.connections.heartrate.heart_rate import HeartRate
 from streamer_toolbox.connections.websocket.line_connection import LineConnection
 from streamer_toolbox.connections.websocket.request_socket import RequestSocket
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.secret_file import SecretFile
 from streamer_toolbox.core.connections.setting_field import SettingField
 from streamer_toolbox.gui.components.outside_link import outside_link
@@ -31,6 +32,7 @@ class HypeRateConnection(LineConnection):
     id = "hyperate"
     title = "HypeRate"
     icon = "favorite"
+    kind = connection_kinds.HEART_RATE
 
     def __init__(self, settings: dict[str, Any], key_path: Path, heart: HeartRate, url: str = HYPERATE_URL,
                  connect: Callable[..., Any] = websockets.connect, retry_delay: float = 5.0,

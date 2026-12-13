@@ -6,6 +6,9 @@ from streamer_toolbox.connections.crowdcontrol_connection import CrowdControlCon
 from streamer_toolbox.connections.discord_connection import DiscordConnection
 from streamer_toolbox.connections.firebot_connection import FirebotConnection
 from streamer_toolbox.connections.heartrate.heart_rate import HeartRate
+from streamer_toolbox.connections.fansly.backup_session_claim import BackupSessionClaim
+from streamer_toolbox.connections.fansly.browser_session_claim import BrowserSessionClaim
+from streamer_toolbox.connections.fansly.direct_session_claim import DirectSessionClaim
 from streamer_toolbox.connections.fansly_connection import FanslyConnection
 from streamer_toolbox.connections.hyperate_connection import HypeRateConnection
 from streamer_toolbox.connections.bluetooth_heart_rate_connection import BluetoothHeartRateConnection
@@ -91,7 +94,10 @@ class BuiltInConnections:
                                                   save_settings=self.saver("rumble"))),
             self._keep("youtube", YouTubeConnection(tables.get("youtube", {}), self.youtube_tokens, events,
                                                     folder=folder, save_settings=self.saver("youtube"))),
-            FanslyConnection(tables.get("fansly", {}), events),
+            self._keep("fansly", FanslyConnection(  # Management Session: his 12-10
+                tables.get("fansly", {}), events, session=SecretFile(secret("fansly_session.txt"), "Management Session"),
+                claimer=BackupSessionClaim(DirectSessionClaim(), BrowserSessionClaim()),  # window: only if needed
+                save_settings=self.saver("fansly"))),
             StreamSocketConnection(tables.get("streamsocket", {}), secret("streamsocket_secret.txt"),
                                    events, lambda: (twitch_tokens.load().user_id if twitch_tokens.load() else "")),
             VNyanConnection(tables.get("vnyan", {}), events=events, port=self._port,

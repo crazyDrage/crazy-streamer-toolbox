@@ -39,6 +39,8 @@ OTHERS = (
     # declares nothing and has no licence file; it is a fork of zaach/jsonlint, whose README gives the MIT License
     ("@mapbox/jsonlint-lines-primitives 2.0.2 (inside Plotly in NiceGUI): the project it is forked from", "MIT",
      RAW + "zaach/jsonlint/master/README.md"),
+    ("proxy_tools 0.1.0 (brought by pywebview): its package has no licence file, its repository has this one",
+     "BSD", RAW + "jtushman/proxy_tools/master/LICENSE.txt"),
 )
 
 

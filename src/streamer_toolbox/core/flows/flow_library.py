@@ -185,7 +185,7 @@ class FlowLibrary:
         flow = self._upgraded(flow, int(data.get(VERSION_KEY, 0)))
         label = flow.label if "label" in data else Path(file_name).stem or "Imported flow"
         if any(f.label.casefold() == label.casefold() for f in self._flows.values()):
-            flow = flow.without_triggers()
+            flow = flow.with_triggers_off()
             label = f"{label} (imported)"
         flow = replace(flow, name=self.free_name(label), label=label)
         self.save(flow)
@@ -215,7 +215,7 @@ class FlowLibrary:
 
     def import_pack(self, pack: FlowPack, as_is: bool = False) -> list[Flow]:
         """Every flow under its file name (a free one where that is taken), in the pack's folder. A flow whose label is taken comes in as
-        "<label> (imported)" without its triggers; boxes that run a flow of the pack run the imported one.
+        "<label> (imported)" with its triggers switched off; boxes that run a flow of the pack run the imported one.
         as_is: labels and triggers stay as they are (DefaultFlows: its flows come in switched off, so a second
         "Thank a follow" in another folder starts nothing twice)."""
         pack = FlowPack(pack.folder, tuple(self._upgraded(f, pack.settings_version) for f in pack.flows))
@@ -231,7 +231,7 @@ class FlowLibrary:
         imported = []
         for old, flow in zip(names, pack.renamed(names).flows):
             label = labels[old]
-            flow = replace(flow if label == flow.label else flow.without_triggers(), label=label)
+            flow = replace(flow if label == flow.label else flow.with_triggers_off(), label=label)
             self.save(flow)
             imported.append(flow)
         return imported

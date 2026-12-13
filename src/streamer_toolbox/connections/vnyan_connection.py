@@ -8,6 +8,7 @@ from streamer_toolbox.connections.websocket.socket_inbox import SocketInbox
 from streamer_toolbox.connections.websocket.socket_message_sender import SocketMessageSender
 from streamer_toolbox.connections.websocket.visit_connection import VisitConnection
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.inbox_address import inbox_address
 from streamer_toolbox.core.connections.inbox_types import InboxTypes
 from streamer_toolbox.core.connections.not_connected_error import NotConnectedError
@@ -34,6 +35,7 @@ class VNyanConnection(VisitConnection):
     id = "vnyan"
     title = "VNyan"
     icon = "pets"
+    kind = connection_kinds.AVATAR
     program = ("VNyan.exe",)  # Start program, Find (his 11-22)
 
     def __init__(self, settings: dict[str, Any], sender: SocketMessageSender | None = None,

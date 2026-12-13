@@ -9,6 +9,7 @@ from nicegui import ui
 from streamer_toolbox.connections.streamlabs.streamlabs_events import streamlabs_events
 from streamer_toolbox.connections.streamlabs.streamlabs_socket import STREAMLABS_URL, StreamlabsSocket
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.setting_field import SettingField
@@ -33,6 +34,7 @@ class StreamlabsConnection(ConnectionBase):
     id = "streamlabs"
     title = "Streamlabs"
     icon = "savings"
+    kind = connection_kinds.TIPS
 
     def __init__(self, settings: dict[str, Any], token_path: Path, events: EventBus, url: str = STREAMLABS_URL,
                  connect: Any = websockets.connect,

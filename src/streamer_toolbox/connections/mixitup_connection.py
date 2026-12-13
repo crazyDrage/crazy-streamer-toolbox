@@ -5,6 +5,7 @@ import httpx
 from streamer_toolbox.connections.mixitup.mixitup_actions import MixItUpActions
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.not_connected_error import NotConnectedError
@@ -19,6 +20,7 @@ class MixItUpConnection(ConnectionBase):
     id = "mixitup"
     title = "Mix It Up"
     icon = "smart_toy"
+    kind = connection_kinds.STREAM_TOOL
     program = ("MixItUp.exe",)  # Start program, Find (his 11-22)
     retry_when_down = True
 

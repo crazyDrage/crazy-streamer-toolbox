@@ -10,6 +10,9 @@ NEEDED = ("LICENSE", "NOTICE", "licenses/GPL-3.0.txt", "licenses/web-libraries.t
           "licenses/other-libraries.txt", "licenses/python-incorporated.rst", "licenses/covers.json",
           "src/streamer_toolbox/gui/static/drawflow/LICENSE", "src/streamer_toolbox/gui/static/fonts/OFL.txt")
 LINUX_NEEDED = "licenses/linux-python/LICENSE.cpython.txt"
+# libraries whose package has no licence file: their text is in one of ours (devtools.licences OTHERS), found there
+# by their name
+TEXT_ELSEWHERE = {"proxy_tools": "licenses/other-libraries.txt"}
 INTRO = """Third-party software in this download
 
 The toolbox itself: LICENSE (Apache License 2.0) and NOTICE, next to this file.
@@ -54,6 +57,10 @@ class LicenceList:
             versions[_key(name)] = version
             files = sorted(f.relative_to(self._folder).as_posix() for f in info.rglob("*")
                            if f.is_file() and LICENCE_FILE.search(f.name))
+            elsewhere = TEXT_ELSEWHERE.get(_key(name))
+            if not files and elsewhere and (self._folder / elsewhere).is_file() \
+                    and f"\n{name} {version} " in (self._folder / elsewhere).read_text(encoding="utf-8"):
+                files = [elsewhere]
             if not files:
                 problems.append(f"{name} {version} has no licence file")
             rows.append(f"{name} {version}\n  licence: {_licence(metadata)}\n  source:  {_source(metadata)}\n"

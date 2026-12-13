@@ -55,6 +55,34 @@ class TestAppWindowPageOpener(unittest.TestCase):
         process.close()
         self.assertTrue(closed.wait(2))
 
+    def test_opened_again_while_one_is_open_on_closed_runs_once_for_the_last(self) -> None:
+        """His 12-13: the tray's Open while the window is open. The second start hands its window to the first
+        browser process and ends at once: that isn't his X."""
+        chrome = self.folder / "chrome.exe"
+        chrome.touch()
+        processes = [FakeBrowserProcess(), FakeBrowserProcess(), FakeBrowserProcess()]
+        closed: list[str] = []
+        done = threading.Event()
+
+        def launch(command: list[str]) -> FakeBrowserProcess:
+            self.launched.append(command)
+            return processes[len(self.launched) - 1]
+
+        (self.folder / "window").mkdir()
+        opener = AppWindowPageOpener(self.fallback, [chrome], launch, profile_dir=self.folder / "window",
+                                     on_closed=lambda: (closed.append("x"), done.set()))
+        opener.open("http://127.0.0.1:8850")
+        opener.open("http://127.0.0.1:8850")
+        processes[1].close()  # the second start's own process: gone at once
+        self.assertFalse(done.wait(0.2))
+        processes[0].close()  # the last window closed
+        self.assertTrue(done.wait(2))
+        done.clear()
+        opener.open("http://127.0.0.1:8850")  # kept in the background, opened again from the tray
+        processes[2].close()
+        self.assertTrue(done.wait(2))
+        self.assertEqual(["x", "x"], closed)
+
     def test_a_new_profiles_window_that_closes_at_once_opens_again(self) -> None:
         chrome = self.folder / "chrome.exe"
         chrome.touch()

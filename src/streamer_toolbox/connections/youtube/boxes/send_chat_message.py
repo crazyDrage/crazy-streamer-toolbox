@@ -9,8 +9,8 @@ if TYPE_CHECKING:
 class SendChatMessage(Box):
     name = "send_chat"
     label = "Send chat message"
-    help = 'Writes in your YouTube live chat as you (only while live, and only with "May write in chat" switched ' \
-           "on)"
+    help = "Writes in your YouTube live chat, as the account set under Send chat messages as (else the main " \
+           'one); only while live, and only with "May write in chat" switched on'
     group = "Chat"
 
     def __init__(self, youtube: "YouTubeConnection") -> None:

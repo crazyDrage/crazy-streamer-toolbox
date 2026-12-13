@@ -15,6 +15,7 @@ from streamer_toolbox.connections.vtube_studio.boxes.save_model_position import 
 from streamer_toolbox.connections.vtube_studio.boxes.stop_model_animation import StopModelAnimation
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.not_connected_error import NotConnectedError
@@ -71,6 +72,7 @@ class VtsConnection(ConnectionBase, ModelMover):
     id = "vtube_studio"
     title = "VTube Studio"
     icon = "face"
+    kind = connection_kinds.AVATAR
     program = ("VTube Studio.exe",)  # Start program, Find (his 11-22)
     retry_when_down = True  # VTS started after the toolbox gets connected by itself (token only, no popup)
 

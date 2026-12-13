@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import tempfile
 import unittest
 from pathlib import Path
@@ -379,6 +380,22 @@ class TestFlowRunner(unittest.IsolatedAsyncioTestCase):
         await self.actions.run("flow.sound", video="clip.mp4")
         self.assertEqual(self.calls, [{"file": "clip.mp4", "vol": "80"}])
         self.assertEqual(self.actions.get("flow.sound").label, "Sound")
+
+    async def test_an_inputs_kind_gives_its_field_the_kinds_picker(self) -> None:
+        """His 12-12 soundboard: a Live button that runs a flow picks its sound / picture with a file window."""
+        nodes = (FlowNode("n1", "a.record", {"file": "${input.sound}"}),)
+        self.runner.register(Flow("meme", "Meme", nodes, chain(*nodes), inputs=(
+            FlowInput("sound", kind="sound"), FlowInput("picture", kind="image"), FlowInput("tint", kind="color"),
+            FlowInput("loud", "1", kind="number"), FlowInput("note"), FlowInput("odd", kind="no_such_kind"))))
+        action = self.actions.get("flow.meme")
+        self.assertEqual(set(action.files), {"sound", "picture"})
+        self.assertIn(".ogg", action.files["sound"])
+        self.assertIn(".png", action.files["picture"])
+        self.assertEqual(action.colors, ("tint",))
+        parameters = inspect.signature(action.handler).parameters
+        self.assertIs(parameters["loud"].annotation, float)
+        for plain in ("note", "odd"):  # no kind, or one the toolbox doesn't know: text as before
+            self.assertIs(parameters[plain].annotation, inspect.Parameter.empty)
 
 
 if __name__ == "__main__":

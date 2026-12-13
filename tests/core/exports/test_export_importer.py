@@ -83,7 +83,7 @@ class TestExportImporter(unittest.TestCase):
         new = self.mine.flows.get("event_cheer")  # the same as before: nothing to do
         self.assertEqual("flow.thanks", new.nodes[1].action)
         kept = self.mine.flows.get("thanks_2")
-        self.assertEqual(("Thanks (imported)", ()), (kept.label, kept.triggers))
+        self.assertEqual(("Thanks (imported)", False), (kept.label, kept.triggers_enabled))
         alert = self.mine.alerts.get("cheer_2")
         self.assertEqual(("Cheer (imported)", False), (alert.name, alert.on))  # nothing plays twice
         self.assertEqual("mine", self.mine.alerts.get("cheer").text)

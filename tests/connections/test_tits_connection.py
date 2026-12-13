@@ -64,6 +64,7 @@ class TestTitsConnection(unittest.IsolatedAsyncioTestCase):
             await until(lambda: connection.status.state is ConnectionState.CONNECTED)
             await until(lambda: sorted(server.paths[-2:]) == ["/events", "/websocket"])
             self.assertEqual(await actions.get("tits.throw").many["item"](), ["Plush", "Tomato"])
+            self.assertEqual(await actions.get("tits.throw").options["item"](), ["Plush", "Tomato"])
             await actions.run("tits.throw", item="Plush, tomato", amount=5)  # several kinds: T.I.T.S. mixes them
             self.assertEqual(server.received[-1]["data"]["items"], ["i-2", "i-1"])
             self.assertEqual(await actions.run("tits.get_items"), {"count": 2, "names": ["Plush", "Tomato"]})

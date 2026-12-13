@@ -22,18 +22,19 @@ class YouTubeChat:
     events (youtube_events). The first answer is the chat's history: not news. When the chat ends:
     `youtube.offline`, and looking starts again.
 
-    Asking costs quota (a chat answer about 5 points; not confirmed by Google's table), so `every` decides how
-    many hours of stream a day's 10 000 points last. A used-up quota is told through on_state and waited out.
+    Asking costs quota (youtube_quota.py: a chat answer 5 points), so `every()` decides how many hours of stream
+    a day's 10 000 points last. A used-up quota is told through on_state and waited out.
     on_event(kind, data) gets each event; on_state(text) reports "waiting for a stream", "listening" or what
     went wrong. The found chat is in `chat` (None while not live), for the send box."""
 
     def __init__(self, api: YouTubeApi, on_event: Callable[[str, dict[str, Any]], Awaitable[None]],
-                 on_state: Callable[[str], None] = lambda text: None, every: float = 10.0, look: float = 60.0,
+                 on_state: Callable[[str], None] = lambda text: None, every: Callable[[], float] | float = 10.0,
+                 look: float = 60.0,
                  quota_wait: float = 600.0) -> None:
         self._api = api
         self._on_event = on_event
         self._on_state = on_state
-        self._every = every
+        self._every = every if callable(every) else lambda: every  # read each time: the tab may change it
         self._look = look
         self._quota_wait = quota_wait
         self.chat: dict[str, str] | None = None
@@ -95,7 +96,7 @@ class YouTubeChat:
                 allowed = float(answer.get("pollingIntervalMillis", 0)) / 1000
             except (TypeError, ValueError):
                 allowed = 0.0
-            await asyncio.sleep(max(allowed, self._every))
+            await asyncio.sleep(max(allowed, self._every()))
 
     async def _again(self, reason: str) -> None:
         log.warning("YouTube: %s; trying again in %.0f s", reason, self._look)

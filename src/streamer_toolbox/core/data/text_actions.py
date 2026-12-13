@@ -7,6 +7,7 @@ from streamer_toolbox.core.data.boxes.replace_in_text import ReplaceInText
 from streamer_toolbox.core.data.boxes.split_text import SplitText
 from streamer_toolbox.core.data.boxes.text_length import TextLength
 from streamer_toolbox.core.data.boxes.trim_text import TrimText
+from streamer_toolbox.core.variables.variable_store import VariableStore
 
 
 class TextActions:
@@ -14,7 +15,10 @@ class TextActions:
 
     One Box class per box, in boxes/."""
 
+    def __init__(self, variables: VariableStore | None = None) -> None:
+        self._variables = variables  # Build text reads variables by their name in texts
+
     def add_to(self, actions: ActionRegistry) -> None:
-        for box in (BuildText(), SplitText(), JoinListToText(), ReplaceInText(), TextLength(), ChangeCase(),
+        for box in (BuildText(self._variables), SplitText(), JoinListToText(), ReplaceInText(), TextLength(), ChangeCase(),
                     TrimText(), CleanText()):
             actions.add_box(box, "text")

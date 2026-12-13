@@ -52,6 +52,11 @@ class DesignValuesTest(unittest.TestCase):
                                            "{session.twitch.subscriber-latest.name} "
                                            "{session.twitch.follower-session.count}{event.data.username}", session))
 
+    def test_variables_by_their_name_in_texts(self) -> None:
+        """His 12-11: [Sub points] and {Sub points}; a [name] that is no value stays as written."""
+        self.assertEqual([("12", True), (" / ", False), ("12", True), (" ", False), ("[a note]", False)],
+                         DesignValues.fill("[Sub points] / {sub points} [a note]", {}, {"Sub points": 12}))
+
     def test_a_ticker_names_the_recent_ones(self) -> None:
         ticker = {"kind": "tip", "count": 2, "amount": True, "between": " | ", "look": "still"}
         session = {"tip-recent": [{"name": "a", "amount": 5}, {"name": "b", "amount": 0}, {"name": "c"}]}

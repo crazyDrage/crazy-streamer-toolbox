@@ -49,7 +49,7 @@ class TestFlowStore(unittest.TestCase):
             FlowNode("c", "vts.move_model_to", {"position": "${var.spot}", "seconds": 1.5}, False, "n"),
         ), (FlowWire("start", "out", "a"), FlowWire("t1", "out", "b"), FlowWire("b", "then", "c")),
             (FlowTrigger("twitch.redeem", {"reward": "Big Action"}, "t1", (20, 140)),), "plays it",
-            (FlowInput("video"), FlowInput("volume", "80")), "queue", 30, 120.5, True, start_box=(20, 20),
+            (FlowInput("video", kind="video"), FlowInput("volume", "80")), "queue", 30, 120.5, True, start_box=(20, 20),
             input_box=(20, 300), groups=(FlowGroup("g1", "Clip part", "orange", (280, 40), (500, 260), True, ("a", "c")),
                                          FlowGroup("g2")))
         with tempfile.TemporaryDirectory() as tmp:

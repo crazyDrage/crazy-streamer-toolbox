@@ -2,9 +2,10 @@ import json
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
-from streamer_toolbox.core.system.toolbox_update import READY
+from streamer_toolbox.core.system.toolbox_update import READY, RESULT
 from streamer_toolbox.core.system.update_starter import UpdateStarter
 
 
@@ -35,6 +36,32 @@ class TestUpdateStarter(unittest.TestCase):
         self.assertEqual(command[command.index("--"):], ["--", "toolbox", "--open", "window"])
         self.assertEqual((options["cwd"], options["env"]["PYTHONPATH"]), (self.new, str(self.new / "src")))
         self.assertFalse((self.folder / READY).exists())
+
+    def test_going_back_puts_the_settings_copy_back_first(self) -> None:
+        """His 12-11: the older version with the settings from before the update, put back while it is stopped."""
+        settings = Path(self._dir.name) / "settings"
+        (settings / "flows").mkdir(parents=True)
+        (settings / "toolbox.toml").write_text("now", encoding="utf-8")
+        copy = settings / "backups" / "before-0.7.0-2026-12-13_01-20-05.zip"
+        copy.parent.mkdir()
+        with zipfile.ZipFile(copy, "w") as packed:
+            packed.writestr("toolbox.toml", "then")
+        (self.folder / READY).write_text(json.dumps({"version": "0.6.2", "new": str(self.new), "restore": str(copy)}),
+                                         encoding="utf-8")
+        starter = UpdateStarter(self.folder, self.root, ["toolbox"], lambda command, **o: self.started.append((command, o)),
+                                settings=settings)
+        self.assertTrue(starter.start())
+        self.assertEqual("then", (settings / "toolbox.toml").read_text(encoding="utf-8"))
+        self.assertEqual(1, len(self.started))
+        # a copy that can't be put back: no swap, this version starts again and says why
+        copy.write_bytes(b"not a zip")
+        (self.folder / READY).write_text(json.dumps({"version": "0.6.2", "new": str(self.new), "restore": str(copy)}),
+                                         encoding="utf-8")
+        self.assertFalse(starter.start())
+        self.assertEqual(1, len(self.started))
+        result = json.loads((self.folder / RESULT).read_text(encoding="utf-8"))
+        self.assertFalse(result["ok"])
+        self.assertIn("couldn't be put back", result["error"])
 
     def test_without_an_update_ready_the_old_toolbox_starts_again(self) -> None:
         self.assertFalse(self.starter().start())

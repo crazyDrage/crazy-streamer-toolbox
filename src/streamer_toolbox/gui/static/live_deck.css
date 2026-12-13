@@ -8,6 +8,9 @@
   transition: transform 0.06s, filter 0.06s; }
 .tb-deck-face .q-icon { font-size: clamp(14px, 3cqw, 40px); }
 .tb-deck-face .tb-deck-label { overflow: hidden; word-break: break-word; max-width: 100%; }
+/* only text (his 12-10): live_deck.js sets the size; words break between them, not inside, unless one is too long */
+.tb-deck-text { padding: 6%; }
+.tb-deck-text .tb-deck-label { word-break: normal; overflow-wrap: normal; flex-shrink: 0; overflow: visible; }
 .tb-deck-picture { justify-content: flex-end; background-position: center; background-repeat: no-repeat; }
 .tb-deck-picture .tb-deck-label { text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .tb-deck-button:active .tb-deck-face { transform: scale(0.96); filter: brightness(1.2); }
@@ -36,6 +39,8 @@ html:fullscreen .q-header, html:fullscreen .q-drawer, html:fullscreen .q-drawer_
 html:fullscreen .q-footer { display: none !important; }
 html:fullscreen .q-page-container { padding: 0 !important; }
 html:fullscreen .nicegui-content, html:fullscreen .tb-main { padding: 0 !important; max-width: none !important; }
+/* Fit the screen (live_deck.js sets the height): the cells stretch to fill the width and the height */
+.tb-deck.tb-deck-fill { aspect-ratio: auto !important; }
 /* full screen: the grid fills the whole screen, whatever size the view menu has (the cells stretch, no strip
    is left over when the screen has another shape than the grid) */
 html:fullscreen .tb-deck { width: 100vw !important; min-width: 0 !important; height: 100vh;

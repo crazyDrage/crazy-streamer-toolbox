@@ -55,7 +55,7 @@ name in that file. The script keeps such rows as they are.
 |---|---|---|
 | **[live](live/)** | **0** | **16** |
 | [live/page](live/page.md) | 0 | 16 |
-| **[flows](flows/)** | **84** | **417** |
+| **[flows](flows/)** | **84** | **427** |
 | [flows/page](flows/page.md) | 0 | 9 |
 | [flows/triggers/any_platform](flows/triggers/any_platform.md) | 3 | 10 |
 | [flows/triggers/connection](flows/triggers/connection.md) | 1 | 1 |
@@ -81,11 +81,13 @@ name in that file. The script keeps such rows as they are.
 | [flows/triggers/widget](flows/triggers/widget.md) | 0 | 1 |
 | [flows/triggers/youtube](flows/triggers/youtube.md) | 0 | 9 |
 | [flows/boxes/alert/alerts](flows/boxes/alert/alerts.md) | 0 | 2 |
+| [flows/boxes/any/chat](flows/boxes/any/chat.md) | 0 | 1 |
 | [flows/boxes/cache/remember](flows/boxes/cache/remember.md) | 0 | 1 |
 | [flows/boxes/discord/general](flows/boxes/discord/general.md) | 0 | 1 |
 | [flows/boxes/event/events](flows/boxes/event/events.md) | 0 | 15 |
 | [flows/boxes/example/effects](flows/boxes/example/effects.md) | 0 | 1 |
 | [flows/boxes/example/general](flows/boxes/example/general.md) | 0 | 5 |
+| [flows/boxes/fansly/chat](flows/boxes/fansly/chat.md) | 0 | 1 |
 | [flows/boxes/file/text_files](flows/boxes/file/text_files.md) | 1 | 2 |
 | [flows/boxes/firebot/counters](flows/boxes/firebot/counters.md) | 0 | 2 |
 | [flows/boxes/firebot/general](flows/boxes/firebot/general.md) | 0 | 1 |
@@ -99,10 +101,11 @@ name in that file. The script keeps such rows as they are.
 | [flows/boxes/list/new_list](flows/boxes/list/new_list.md) | 4 | 7 |
 | [flows/boxes/list/read](flows/boxes/list/read.md) | 4 | 5 |
 | [flows/boxes/live/live](flows/boxes/live/live.md) | 2 | 4 |
+| [flows/boxes/logic/colour](flows/boxes/logic/colour.md) | 0 | 4 |
 | [flows/boxes/logic/flow](flows/boxes/logic/flow.md) | 2 | 4 |
 | [flows/boxes/logic/if](flows/boxes/logic/if.md) | 2 | 3 |
-| [flows/boxes/logic/math](flows/boxes/logic/math.md) | 0 | 4 |
-| [flows/boxes/logic/random](flows/boxes/logic/random.md) | 0 | 1 |
+| [flows/boxes/logic/math](flows/boxes/logic/math.md) | 0 | 3 |
+| [flows/boxes/logic/random](flows/boxes/logic/random.md) | 0 | 3 |
 | [flows/boxes/logic/repeat](flows/boxes/logic/repeat.md) | 2 | 3 |
 | [flows/boxes/logic/wait](flows/boxes/logic/wait.md) | 4 | 4 |
 | [flows/boxes/lumia/general](flows/boxes/lumia/general.md) | 0 | 4 |
@@ -121,7 +124,7 @@ name in that file. The script keeps such rows as they are.
 | [flows/boxes/obs/media](flows/boxes/obs/media.md) | 1 | 7 |
 | [flows/boxes/obs/profile_scene_collection](flows/boxes/obs/profile_scene_collection.md) | 0 | 2 |
 | [flows/boxes/obs/recording_streaming](flows/boxes/obs/recording_streaming.md) | 0 | 8 |
-| [flows/boxes/obs/scenes](flows/boxes/obs/scenes.md) | 5 | 9 |
+| [flows/boxes/obs/scenes](flows/boxes/obs/scenes.md) | 5 | 10 |
 | [flows/boxes/obs/sources](flows/boxes/obs/sources.md) | 0 | 16 |
 | [flows/boxes/obs/studio_mode](flows/boxes/obs/studio_mode.md) | 0 | 5 |
 | [flows/boxes/obs/windows](flows/boxes/obs/windows.md) | 0 | 4 |
@@ -138,7 +141,7 @@ name in that file. The script keeps such rows as they are.
 | [flows/boxes/time/time](flows/boxes/time/time.md) | 0 | 3 |
 | [flows/boxes/tip/tips](flows/boxes/tip/tips.md) | 0 | 1 |
 | [flows/boxes/tits/general](flows/boxes/tits/general.md) | 0 | 5 |
-| [flows/boxes/twitch/channel_points](flows/boxes/twitch/channel_points.md) | 0 | 5 |
+| [flows/boxes/twitch/channel_points](flows/boxes/twitch/channel_points.md) | 0 | 7 |
 | [flows/boxes/twitch/chat](flows/boxes/twitch/chat.md) | 2 | 9 |
 | [flows/boxes/twitch/polls_and_predictions](flows/boxes/twitch/polls_and_predictions.md) | 0 | 4 |
 | [flows/boxes/twitch/stream](flows/boxes/twitch/stream.md) | 4 | 13 |
@@ -212,4 +215,4 @@ name in that file. The script keeps such rows as they are.
 | [learn/page](learn/page.md) | 0 | 13 |
 | **[settings](settings/)** | **0** | **39** |
 | [settings/page](settings/page.md) | 0 | 39 |
-| **All** | **84** | **538** |
+| **All** | **84** | **548** |

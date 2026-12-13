@@ -21,7 +21,7 @@ CATEGORY_TITLES = {"obs": "OBS", "vts": "VTube Studio", "sammi": "SAMMI", "mixit
                    "vnyan": "VNyan", "warudo": "Warudo", "veadotube": "veadotube mini",
                    "tits": "T.I.T.S.", "streamerbot": "Streamer.bot", "firebot": "Firebot",
                    "lumia": "Lumia Stream", "voicemod": "Voicemod", "heartrate": "Heart rate",
-                   "discord": "Discord"}
+                   "discord": "Discord", "any": "Any platform"}
 
 
 @dataclass(frozen=True)

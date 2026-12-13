@@ -8,7 +8,7 @@ class ColorFromNumbers(Box):
     label = "Colour from numbers"
     help = "Makes a colour from three numbers 0-255 (red, green, blue), e.g. 255 128 0 = orange; gives it as hex " \
            "(#FF8000) for Tint model and other colour fields. Numbers outside 0-255 are kept inside"
-    group = "Math"
+    group = "Colour"
     flow_only = True
     hints = {"red": "0-255", "green": "0-255", "blue": "0-255"}
 

@@ -26,7 +26,8 @@ class PlayVideoOnce(Box):
              "place_like": "takes this source's place and size in the scene (e.g. sound_alert) and goes right "
                            "above it; the sound settings left empty are its. Empty = top left, own size. Or set "
                            "up a place of its own below",
-             "wait": "off: the flow goes on right away, the source still goes when it's over"}
+             "wait": "off: the flow goes on as soon as it plays (seconds = how long it is), the source still "
+                     "goes when it's over"}
     outputs = {"seconds": "number", "source": "text"}
     files = {"file": MEDIA_TYPES}
 

@@ -239,10 +239,10 @@ class BoxDots:
             return self._line_kinds(node).get(field, "")
         if field:
             return action.outputs.get(field) or node.outputs.get(field, "")
-        if action.outputs:
-            return "object"
         kind = KindCheck.of_annotation(inspect.signature(action.handler).return_annotation)
-        if kind != "any":
+        if action.outputs and kind == "any":
+            return "object"
+        if kind != "any":  # a list with values of its own (Remove at position) stays a list
             return kind
         known, value = self.last_result(node_id)
         return kind_of(value) if known and value is not None else ""

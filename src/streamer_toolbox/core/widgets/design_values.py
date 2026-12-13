@@ -1,3 +1,4 @@
+import json
 import re
 from typing import Any
 
@@ -55,6 +56,7 @@ OLD_CODE = re.compile(r"\{event\.data\.([\w-]+)\}")
 SAMPLE_VALUES = {"user": SAMPLE_NAME, "message": "Hello there!", "platform": "twitch", "currency": "$",
                  "role": "viewer"}
 CODE = re.compile(r"\{([^{}]+)\}")
+MARKED = re.compile(r"\{([^{}\[\]]+)\}|\[([^{}\[\]]+)\]")  # {code or name} or [name]
 WORD = re.compile(r"\[([^\[\]]+)\]")
 
 
@@ -106,15 +108,27 @@ class DesignValues:
         return WORD.sub(lambda found: codes.get(found.group(1).strip().casefold(), found.group(0)), text)
 
     @staticmethod
-    def fill(text: str, session: dict[str, Any]) -> list[tuple[str, bool]]:
-        """The text in parts: (words, True for a filled-in value)."""
+    def fill(text: str, session: dict[str, Any], variables: dict[str, Any] | None = None) -> list[tuple[str, bool]]:
+        """The text in parts: (words, True for a filled-in value). variables: {name in texts: value} (his 12-11):
+        [Sub points] / {Sub points} show theirs; a [name] that is no value stays as written."""
+        named = {str(k).casefold(): v for k, v in (variables or {}).items()}
         parts: list[tuple[str, bool]] = []
-        for number, piece in enumerate(CODE.split(text)):
-            if number % 2 == 0:
-                if piece:
-                    parts.append((piece, False))
+        at = 0
+        for found in MARKED.finditer(text):
+            if found.start() > at:
+                parts.append((text[at:found.start()], False))
+            at = found.end()
+            code, plain = found.group(1), found.group(2)
+            if code is not None and code.strip().split(".")[0] in ("event", "session"):
+                parts.append((_value(code, session), True))
                 continue
-            parts.append((_value(piece, session), True))
+            name = (code if code is not None else plain).strip()
+            if name.casefold() in named:
+                parts.append((_shown(named[name.casefold()]), True))
+            else:
+                parts.append((found.group(0), False))
+        if at < len(text):
+            parts.append((text[at:], False))
         return parts
 
     @staticmethod
@@ -156,6 +170,14 @@ class DesignValues:
             if ticker["look"] == "run" or nth < min(len(recent), ticker["count"]) - 1:
                 parts.append((between, False))
         return parts
+
+
+def _shown(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False)
+    return str(value)
 
 
 def _value(path: str, session: dict[str, Any]) -> str:

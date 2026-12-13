@@ -10,6 +10,7 @@ from nicegui import ui
 from streamer_toolbox.connections.streamelements.astro_client import ASTRO_URL, AstroClient
 from streamer_toolbox.connections.streamelements.astro_events import activity_events
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.setting_field import SettingField
@@ -33,6 +34,7 @@ class StreamElementsConnection(ConnectionBase):
     id = "streamelements"
     title = "StreamElements"
     icon = "volunteer_activism"
+    kind = connection_kinds.TIPS
 
     def __init__(self, settings: dict[str, Any], token_path: Path, events: EventBus, url: str = ASTRO_URL,
                  connect: Any = websockets.connect) -> None:

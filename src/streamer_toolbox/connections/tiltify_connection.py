@@ -7,6 +7,7 @@ from nicegui import ui
 
 from streamer_toolbox.connections.tiltify.tiltify_feed import EVENT, TiltifyFeed
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.secret_file import SecretFile
@@ -32,6 +33,7 @@ class TiltifyConnection(ConnectionBase):
     id = "tiltify"
     title = "Tiltify"
     icon = "volunteer_activism"
+    kind = connection_kinds.TIPS
 
     def __init__(self, settings: dict[str, Any], secret_path: Path, events: EventBus,
                  transport: httpx.AsyncBaseTransport | None = None) -> None:

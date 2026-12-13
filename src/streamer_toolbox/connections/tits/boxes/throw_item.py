@@ -12,7 +12,8 @@ class ThrowItem(TitsBox):
 
     def __init__(self, ask: Ask) -> None:
         super().__init__(ask)
-        self.many = {"item": self.item_names}
+        self.options = {"item": self.item_names}  # the list shows when the box is opened
+        self.many = {"item": self.item_names}  # and the list button picks several
 
     async def run(self, item: str, amount: int = 1, delay: float = 0.05) -> dict[str, int]:
         known = await self._items()

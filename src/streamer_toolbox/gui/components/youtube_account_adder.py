@@ -13,7 +13,8 @@ if TYPE_CHECKING:
 class YouTubeAccountAdder(AccountAdder):
     """YouTube's Add account: channel or bot account, then Google's login in a browser on this PC (Google sends
     the answer to this PC, so it can't be confirmed on a phone). Google asks which of the browser's accounts; the
-    link is shown too, for another browser or a private window on this PC."""
+    link is shown too, for another browser or a private window on this PC. It needs his Google app saved first
+    (the tab's Google app part, Step by step)."""
 
     def __init__(self, youtube: "YouTubeConnection") -> None:
         self._youtube = youtube
@@ -22,6 +23,9 @@ class YouTubeAccountAdder(AccountAdder):
 
     def build(self, added: Callable[[], None]) -> None:
         self._added = added
+        ui.label("Your Google app must be saved first (Google app, above). Google says \"Google hasn't verified "
+                 "this app\"? That's your own app: press Advanced, then Go to (your app's name).") \
+            .classes("text-sm opacity-80")
         kind = ui.radio({"channel": "Channel account: another channel of yours",
                          "bot": "Bot account: writes in your live chat (it asks Google for the permission to "
                                 "write)"}, value="channel")

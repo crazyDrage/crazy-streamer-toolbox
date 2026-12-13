@@ -34,6 +34,10 @@ class WidgetHub:
         # a page was opened: (widget, is a preview); the toolbox makes it the event LOADED, so a flow can send
         # what the widget shows at once (the last follower, ...)
         self.on_loaded: Callable[[str, bool], None] = lambda widget, preview: None
+        # the variables with a name in texts, {name: value} (his 12-11): a widget's text shows [Sub points] and
+        # changes when the variable does
+        self.variables: Callable[[], dict[str, Any]] = lambda: {}
+        self._sent_variables: dict[str, Any] | None = None
 
     def listen(self, widget: str, preview: bool = False) -> asyncio.Queue:
         inbox: asyncio.Queue = asyncio.Queue()
@@ -43,7 +47,16 @@ class WidgetHub:
     def greeting(self, widget: str, run: str | None = None, after: int | None = None) -> list[dict[str, Any]]:
         """What a widget page gets first on its line: {"type": "hello"} (the run, the newest id), and for a page
         that comes back (after: the last id it got) what it missed."""
-        return [self.sent.hello()] + (self.sent.since(run, after, widget) if after is not None else [])
+        missed = self.sent.since(run, after, widget) if after is not None else []
+        return [self.sent.hello(), *missed, {"type": "variables", "values": self.variables()}]
+
+    def variables_changed(self) -> None:
+        """A variable changed (VariableStore.on_change): every widget page gets the named ones again, when one of
+        them is different now."""
+        values = self.variables()
+        if values != self._sent_variables:
+            self._sent_variables = values
+            self._tell({"type": "variables", "values": values})
 
     def loaded(self, widget: str, preview: bool = False) -> None:
         """A page of the widget was opened (OBS loaded the Browser source, or the toolbox's preview)."""

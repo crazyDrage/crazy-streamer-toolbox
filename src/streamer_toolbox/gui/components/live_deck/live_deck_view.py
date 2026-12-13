@@ -171,8 +171,8 @@ class LiveDeckView:
             ui.label("This page has no buttons yet: the pencil, then Add button.").classes("opacity-70")
             return
         # the cells are squares; while editing their lines show. Fit the width: on a narrow screen a cell keeps a
-        # size a thumb can hit and the page is pushed sideways instead. Fit the screen: live_deck.js keeps it as
-        # high as the window. Fixed: every cell that many px
+        # size a thumb can hit and the page is pushed sideways instead. Fit the screen: live_deck.js makes it as
+        # high as the window and the cells stretch to fill it. Fixed: every cell that many px
         size = self._size()
         width = (f"width: {page.columns * size}px; " if isinstance(size, int) else
                  f"min-width: {page.columns * CELL_AT_LEAST}px; " if size == "width" else "")
@@ -251,9 +251,11 @@ class LiveDeckView:
             face += (f"; background-image:url('{DeckImages.url(quote(button.image))}'); "
                      f"background-size:{'cover' if button.fill else 'contain'}")
         with tile:
-            with ui.element("div").classes("tb-deck-face" + (" tb-deck-picture" if button.image else "")) \
-                    .style(face):
-                if not button.image or not known:
+            # only text (no icon, no picture): live_deck.js makes the text as big as fits the button (his 12-10)
+            text_only = known and not icon and not button.image
+            with ui.element("div").classes("tb-deck-face" + (" tb-deck-picture" if button.image else "")
+                                           + (" tb-deck-text" if text_only else "")).style(face):
+                if not known or (icon and not button.image):  # no icon: only the label
                     ui.icon(icon if known else "link_off")
                 ui.label(label).classes("tb-deck-label")
             if self._editing:

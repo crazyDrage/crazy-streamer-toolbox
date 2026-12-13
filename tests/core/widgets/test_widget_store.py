@@ -102,6 +102,28 @@ class TestWidgetStore(unittest.TestCase):
                 check_name(name)
         self.assertTrue(outside.is_file())
 
+    def test_duplicate_starts_fresh_and_rename_keeps_everything(self) -> None:
+        """His 12-13: Duplicate and Rename on Overlay → Widgets."""
+        self.store.save(Widget("chat", "<p>", "", "", FIELDS, {"size": 48}, events=("chat",)))
+        self.store.save_media("chat", "mod.png", b"png")
+        self.store.keep("chat", "count", 3)
+        self.assertEqual("chat_copy", self.store.free_name("chat"))
+        self.store.copy("chat", "chat_copy")
+        copy = self.store.get("chat_copy")
+        self.assertEqual(({"size": 48}, ("chat",)), (copy.values, copy.events))
+        self.assertIsNotNone(self.store.media_file("chat_copy", "mod.png"))
+        self.assertIsNone(self.store.kept("chat_copy", "count"))  # what it gathered stays with the first
+        self.assertEqual("chat_copy_2", self.store.free_name("chat"))
+        self.store.rename("chat", "chatbox")
+        self.assertEqual(["chat_copy", "chatbox"], self.store.names())
+        self.assertEqual(3, self.store.kept("chatbox", "count"))
+        with self.assertRaisesRegex(ValueError, "already"):
+            self.store.rename("chatbox", "Chat_Copy")
+        with self.assertRaisesRegex(ValueError, "no spaces"):
+            self.store.copy("chatbox", "chat box")
+        with self.assertRaises(KeyError):
+            self.store.rename("gone", "here")
+
     def test_the_fields_part_as_pasted(self) -> None:
         self.assertEqual(parse_fields("  "), {})
         self.assertEqual(parse_fields('{"a": {"type": "text"}}'), {"a": {"type": "text"}})

@@ -1,5 +1,9 @@
 import asyncio
+import tempfile
 import unittest
+from pathlib import Path
+
+from PIL import Image
 
 from streamer_toolbox.connections.obs.obs_media_playback import ObsMediaPlayback
 from streamer_toolbox.connections.obs.obs_requests import ObsRequests
@@ -48,6 +52,48 @@ class TestObsMediaPlayback(unittest.IsolatedAsyncioTestCase):
         self.assertLess(kinds.index("SetSceneItemTransform"), kinds.index("SetSceneItemEnabled"))
         self.assertEqual(kinds[-1], "RemoveInput")
         self.assertEqual(self.obs.sent("RemoveInput"), [{"inputName": name}])
+
+    async def test_an_animated_picture_plays_its_file_length_not_what_obs_says(self) -> None:
+        """His 12-12 (lurk_animation): OBS gives an APNG no length and ends it early; the file has its own."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "lurk.png"
+        frames = [Image.new("RGBA", (4, 4), (n * 60, 0, 0, 255)) for n in range(3)]
+        frames[0].save(path, save_all=True, append_images=frames[1:], duration=[50, 50, 200], loop=0)
+        self.obs.responses["GetMediaInputStatus"] = [{"mediaState": "OBS_MEDIA_STATE_ENDED", "mediaDuration": -1}]
+        loop = asyncio.get_running_loop()
+        began = loop.time()
+        result = await self.actions.run("obs.play_video_once", scene="s", file=str(path), name="lurk")
+        self.assertGreaterEqual(loop.time() - began, 0.29)  # not gone at OBS's ENDED
+        self.assertAlmostEqual(0.3, result["seconds"], places=2)
+        self.assertFalse(self.obs.sent("CreateInput")[0]["inputSettings"]["clear_on_media_end"])  # last frame stays
+        self.assertEqual(self.obs.sent("RemoveInput"), [{"inputName": "lurk"}])
+
+    async def test_without_waiting_it_still_gives_how_long_it_is(self) -> None:
+        """His 12-12: "I get 0 from seconds" with Wait until it's over off; a Wait after it needs the length."""
+        result = await self.actions.run("obs.play_video_once", scene="s", file="C:\\a.mp4", name="clip", wait=False)
+        self.assertEqual(4.5, result["seconds"])  # OBS's, once it plays
+        await asyncio.sleep(0.05)  # it still goes when it's over
+        self.assertEqual([{"inputName": "clip"}], self.obs.sent("RemoveInput"))
+
+    async def test_without_waiting_a_video_that_never_starts_is_one_line_in_the_log(self) -> None:
+        """His console 12-12: "Task exception was never retrieved" with a traceback; now one warning."""
+        self.obs.responses["GetMediaInputStatus"] = [OPENING]
+        with self.assertLogs("streamer_toolbox.connections.obs.obs_media_playback", "WARNING") as logged:
+            result = await self.actions.run("obs.play_video_once", scene="s", file="C:\\a.mp4", name="v", wait=False)
+            await asyncio.sleep(0.7)  # start_timeout 0.5 in setUp
+        self.assertEqual(0, result["seconds"])
+        self.assertIn("didn't start", logged.output[0])
+        self.assertEqual([{"inputName": "v"}], self.obs.sent("RemoveInput"))
+
+    async def test_without_waiting_an_animated_picture_gives_its_file_length(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "lurk.png"
+        frames = [Image.new("RGBA", (4, 4), (n * 60, 0, 0, 255)) for n in range(2)]
+        frames[0].save(path, save_all=True, append_images=frames[1:], duration=[100, 150], loop=0)
+        result = await self.actions.run("obs.play_video_once", scene="s", file=str(path), name="lurk", wait=False)
+        self.assertAlmostEqual(0.25, result["seconds"], places=2)
 
     async def test_a_source_name_that_is_given_is_used_as_it_is(self) -> None:
         result = await self.actions.run("obs.play_video_once", scene="s", file="C:\a.mp4", name=" so_clip ",

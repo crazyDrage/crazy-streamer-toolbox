@@ -1,9 +1,12 @@
 import json
+import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from streamer_toolbox.core.files.long_path import long_path
 from streamer_toolbox.core.system.update_swap import UpdateSwap, swap
 
 
@@ -34,6 +37,18 @@ class TestUpdateSwap(unittest.TestCase):
 
     def read(self, *parts: str) -> str:
         return self.into.joinpath(*parts).read_text(encoding="utf-8")
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows' 260 characters")
+    def test_files_deeper_than_260_characters(self) -> None:
+        """12-13: the download's deepest library files (winrt Bluetooth) pass 260 characters in the update
+        folder; Windows' long paths setting is off by default."""
+        deep = Path("python", "Lib", "site-packages", "w" * 120 + ".dist-info", "licenses", "L" * 60 + ".txt")
+        self.write(long_path(self.new / deep), "licence")
+        self.assertGreater(len(str((self.new / deep).resolve())), 260)
+        UpdateSwap(self.new, self.into, self.old).run()
+        self.assertEqual("licence", long_path(self.into / deep).read_text(encoding="utf-8"))
+        for folder in (self.new, self.into):  # the temporary folder's own cleanup can't reach them either
+            shutil.rmtree(long_path(folder / "python"))
 
     def test_the_new_files_go_in_and_his_stay(self) -> None:
         UpdateSwap(self.new, self.into, self.old).run()

@@ -85,5 +85,28 @@ class TestObsAddSourceToScenes(unittest.IsolatedAsyncioTestCase):
             await self.actions.run("obs.take_out_of_scenes", places=["Gaming"])
 
 
+    async def test_visible_is_for_every_scene_also_where_the_source_is_already(self) -> None:
+        """His 12-12 flow: Copy source made a hidden copy in desktop (the template is hidden); the whole list of
+        Sources in scenes then shows it there too, with no second one, and adds it to the other scene."""
+        lists = {"desktop": [{"sourceName": "pic_1", "sceneItemId": 9}], "Just_chatting": []}
+        call = self.obs.call
+
+        async def answer(request, timeout=15):
+            if request.requestType == "GetSceneItemList":
+                self.obs.responses["GetSceneItemList"] = {"sceneItems": lists[request.requestData["sceneName"]]}
+            return await call(request, timeout)
+
+        self.actions = ActionRegistry()
+        ObsSceneActions(ObsRequests(answer)).add_to(self.actions)
+        added = await self.actions.run("obs.add_source_to_scenes", source="pic_1", places=[
+            {"scene": "desktop", "source": "pic", "item_id": 3}, {"scene": "Just_chatting", "source": "pic"}])
+        self.assertEqual(added, [{"scene": "desktop", "source": "pic_1", "item_id": 9},
+                                 {"scene": "Just_chatting", "source": "pic_1", "item_id": 11}])
+        self.assertEqual(self.obs.sent("SetSceneItemEnabled"),
+                         [{"sceneName": "desktop", "sceneItemId": 9, "sceneItemEnabled": True}])
+        self.assertEqual(self.obs.sent("CreateSceneItem"),
+                         [{"sceneName": "Just_chatting", "sourceName": "pic_1", "sceneItemEnabled": True}])
+
+
 if __name__ == "__main__":
     unittest.main()

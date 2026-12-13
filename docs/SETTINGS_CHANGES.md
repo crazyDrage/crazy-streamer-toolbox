@@ -30,7 +30,19 @@ need a step; they are listed under "Without a step" in their version's entry.
 
 ## Next version (not released yet)
 
-Nothing yet.
+Without a step:
+- The `twitch` table can have `variables_made = "yes"` (his 12-11): the first connect made the variables of the group `twitch_variables` (Latest follower, Sub points, ..., the lists `twitch_follows` / `twitch_subs` / `twitch_cheers` / `twitch_raids`, `twitch_stream_started`, `twitch_month`), each with its name in texts. Variables already there keep their value. An older toolbox ignores the key and leaves the variables as they are (it doesn't update them).
+- `follower_check` in the `twitch` table is shown as "Update events every (seconds)" now: the same check also asks subs, sub points and this month's bits and corrects the twitch_variables. Same key, same value.
+- New file `variable_names.json` next to `variables/` (his 12-11): {variable: its name in texts}, e.g. `twitch_sub_points` → `Sub points`, so a text says `[Sub points]` or `{Sub points}`. Made when a name is first set (Variables → Change). An older toolbox ignores it: such texts show `[Sub points]` as written.
+- Build text fills `[name]` as well as `{name}` (his 12-11), and a variable's name in texts when no line of its own has that name. An older toolbox leaves `[name]` and those names as written.
+- New file `connections/twitch/redeems.json` (his 12-11, the local redeem list): every redeem with its own id, its group and its settings, also those not on Twitch now. Made when the toolbox first reads Twitch's rewards; a reward already on Twitch keeps its Twitch id as its own id, so flows saved before need no change. A file that can't be read is put aside as `redeems.broken-<time>.json`, never written over. An older toolbox ignores it: it sees only what is on Twitch, and a redeem made again on Twitch (a new Twitch id) no longer starts flows saved with its first id.
+- A Live button's `icon` in `live_deck.json` can be empty (his 12-10: no icon, only the text). An older toolbox shows the play icon on it.
+- New table `window` with `on_close` (his 12-13, Settings → Window and the window's Remember my choice): `ask` (the default), `background` (the toolbox keeps running, the tray opens the window again) or `stop`. New folder `app_window_webview/`: the toolbox's own window's browser data (pywebview). An older toolbox ignores both: closing its window stops it.
+- The `sound` table can have `output` (his 12-12, Settings → Sound): the name of the output the toolbox's sounds play on; empty = the system's default. An older toolbox ignores it and plays on the system's default.
+- A flow's input can have `kind` (his 12-12 soundboard): `sound`, `image`, `video`, `number`, `yes_no`, `color`, ... gives its field on a Live button and on the flow's box that kind's picker. An older toolbox ignores it: a text field, as before.
+- New file `secrets/fansly_session.txt` (his 12-10 / 11): the Fansly Management Session's token, made by Claim on the Fansly tab. An older toolbox ignores it. The `fansly` table can have `way` (his 12-11: `chatroom` = the typed chatroom, read only, the default; `session` = the Management Session, whose own chatroom is kept in `session_chatroom`, never mixed with the typed one). An older toolbox ignores both and reads the typed chatroom.
+- The `twitch` table can have `client_id` again (his 12-11, Use your own app key: a Twitch app of his own, a Public client, no secret; empty = the toolbox's own app). An older toolbox ignores it and logs in with its own app, so logins made with his key ask to log in again there.
+- The `twitch` and `youtube` tables in `toolbox.toml` can have `chat_account` (his 12-10, Send chat messages as: the account chat messages go out as when no account is picked; empty = the main account). An older toolbox ignores it and sends as the main account.
 
 
 ## Version 13 (2026-12-09, in v0.6.2)

@@ -16,7 +16,8 @@ class TestSettingsBackup(unittest.TestCase):
     def setUp(self) -> None:
         self._dir = tempfile.TemporaryDirectory()
         self.settings = Path(self._dir.name)
-        for name in ("toolbox.toml", "flows/a.toml", "cache/big.bin", "app_window/Local State", "secrets/t.txt"):
+        for name in ("toolbox.toml", "flows/a.toml", "cache/big.bin", "app_window/Local State", "secrets/t.txt",
+                     "app_window_webview/EBWebView/x"):
             (self.settings / name).parent.mkdir(parents=True, exist_ok=True)
             (self.settings / name).write_text("x", encoding="utf-8")
 
@@ -29,6 +30,25 @@ class TestSettingsBackup(unittest.TestCase):
         with zipfile.ZipFile(made) as packed:
             self.assertEqual(sorted(packed.namelist()), ["flows/a.toml", "secrets/t.txt", "toolbox.toml"])
         self.assertTrue(SettingsBackup(self.settings).made_today())
+
+    def test_a_copy_from_before_an_update_is_put_back(self) -> None:
+        """His 12-11: going back restores the settings from before the update; what was made since stays."""
+        backup = SettingsBackup(self.settings, lambda: time.mktime((2026, 12, 13, 1, 20, 5, 0, 0, -1)))
+        before = backup.make("before-0.7.0")
+        backup.make("settings")
+        self.assertEqual([before], backup.before_updates())
+        (self.settings / "toolbox.toml").write_text("changed", encoding="utf-8")
+        (self.settings / "flows" / "new.toml").write_text("made since", encoding="utf-8")
+        self.assertEqual(3, backup.restore(before))
+        self.assertEqual("x", (self.settings / "toolbox.toml").read_text(encoding="utf-8"))
+        self.assertTrue((self.settings / "flows" / "new.toml").exists())
+        evil = self.settings / "backups" / "before-evil.zip"
+        with zipfile.ZipFile(evil, "w") as packed:
+            packed.writestr("../outside.txt", "no")
+        # zipfile itself would drop the "..": the check refuses the whole copy before anything is written
+        with self.assertRaises(OSError):
+            backup.restore(evil)
+        self.assertFalse((self.settings.parent / "outside.txt").exists())
 
     def test_prune_keeps_what_the_policy_says(self) -> None:
         backup = SettingsBackup(self.settings)

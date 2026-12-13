@@ -7,6 +7,7 @@ from typing import Any
 
 from streamer_toolbox.core.files.write_whole import write_whole
 from streamer_toolbox.core.variables.variable_groups import VariableGroups
+from streamer_toolbox.core.variables.variable_names import VariableNames
 
 log = logging.getLogger(__name__)
 NAME_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
@@ -24,6 +25,7 @@ class VariableStore:
     second one is refused. `old_file` is the one file that held all of them before (config/variables.json):
     it is taken apart once, when the folder does not exist yet, and kept next to it as variables.json.old.
     `groups`: which group each one is in (VariableGroups, variable_groups.json next to the folder).
+    `text_names`: its name in texts, [Sub points] (VariableNames, variable_names.json next to the folder).
     """
 
     def __init__(self, folder: Path, old_file: Path | None = None) -> None:
@@ -31,6 +33,7 @@ class VariableStore:
         self._values: dict[str, Any] = {}
         self._listeners: list[Callable[[], None]] = []
         self.groups = VariableGroups(folder.parent / "variable_groups.json")
+        self.text_names = VariableNames(folder.parent / "variable_names.json", lambda: self._tell())
         if not folder.is_dir() and old_file is not None and old_file.is_file():
             self._take_apart(old_file)
         for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
@@ -79,6 +82,7 @@ class VariableStore:
         group = self.groups.of(old)
         self.groups.forget([old])
         self.groups.put(new, group)
+        self.text_names.move(old, new)
         self._tell()
 
     def copy(self, name: str, new: str) -> None:
@@ -107,6 +111,7 @@ class VariableStore:
             del self._values[name]
             self._path(name).unlink(missing_ok=True)
             self.groups.forget([name])
+            self.text_names.forget([name])
             self._tell()
 
     def on_change(self, listener: Callable[[], None]) -> None:

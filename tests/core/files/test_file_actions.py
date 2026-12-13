@@ -25,6 +25,40 @@ class TestFileActions(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(Path(new).read_text(encoding="utf-8"), "first\n")
         self.assertEqual([a.name for a in actions.all()], [])
 
+    async def test_files_in_a_folder_all_or_by_name(self) -> None:
+        actions = ActionRegistry()
+        FileActions().add_to(actions)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("bonk.mp3", "Bonk.PNG", "lizard.jpg", "lizard.mp3", "notes.txt", "deep/meme.jpg"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text("x")
+            names = lambda paths: [Path(p).relative_to(root).as_posix() for p in paths]  # noqa: E731
+            self.assertEqual(names(await actions.run("file.files_in_folder", folder=tmp)),
+                             ["bonk.mp3", "Bonk.PNG", "lizard.jpg", "lizard.mp3", "notes.txt"])  # no folders
+            self.assertIn("deep/meme.jpg",
+                          names(await actions.run("file.files_in_folder", folder=tmp, sub_folders="true")))
+            self.assertEqual(names(await actions.run("file.files_matching", folder=tmp, pattern="*.jpg")),
+                             ["lizard.jpg"])
+            self.assertEqual(names(await actions.run("file.files_matching", folder=tmp, pattern="lizard.*")),
+                             ["lizard.jpg", "lizard.mp3"])
+            self.assertEqual(names(await actions.run("file.files_matching", folder=tmp, pattern="*.png, *.jpg",
+                                                     sub_folders=True)),
+                             ["Bonk.PNG", "lizard.jpg", "deep/meme.jpg"])  # case doesn't count, each once
+            self.assertEqual(await actions.run("file.files_matching", folder=tmp, pattern="*.gif"), [])
+            with self.assertRaisesRegex(ValueError, "no folder"):
+                await actions.run("file.files_in_folder", folder=str(root / "missing"))
+
+    async def test_remove_file_ending(self) -> None:
+        actions = ActionRegistry()
+        FileActions().add_to(actions)
+        self.assertEqual(await actions.run("file.remove_file_ending", file="C:/memes/bonk.mp3"),
+                         {"name": "bonk", "path": "C:/memes/bonk"})
+        self.assertEqual(await actions.run("file.remove_file_ending", file="C:\\memes\\my.meme.png"),
+                         {"name": "my.meme", "path": "C:\\memes\\my.meme"})
+        self.assertEqual(await actions.run("file.remove_file_ending", file="lizard"),
+                         {"name": "lizard", "path": "lizard"})
+
 
 if __name__ == "__main__":
     unittest.main()

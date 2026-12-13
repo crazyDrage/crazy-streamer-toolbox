@@ -14,4 +14,4 @@ class RemoveSource(ObsNewSourceBox):
         self.options = {"source": self._requests.input_names}
 
     async def run(self, source: str) -> None:
-        await self._requests("RemoveInput", {"inputName": source})
+        await self._requests.remove_input(source)

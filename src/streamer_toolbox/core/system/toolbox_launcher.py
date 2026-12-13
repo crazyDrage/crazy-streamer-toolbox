@@ -93,6 +93,11 @@ class ToolboxLauncher:
     def running(self) -> bool:
         return self._child is not None and self._child.poll() is None
 
+    @property
+    def stopping(self) -> bool:
+        """stop() was asked: it is ending and won't start again."""
+        return self._stopping
+
     def restart(self) -> None:
         """Stops the toolbox cleanly and starts it again (the starter's Restart button)."""
         self._restarting = True

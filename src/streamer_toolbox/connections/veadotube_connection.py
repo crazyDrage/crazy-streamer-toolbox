@@ -12,6 +12,7 @@ from streamer_toolbox.connections.veadotube.veadotube_instances import Veadotube
 from streamer_toolbox.connections.websocket.line_connection import LineConnection
 from streamer_toolbox.connections.websocket.request_socket import RequestSocket
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.setting_field import SettingField
@@ -34,6 +35,7 @@ class VeadotubeConnection(LineConnection):
     id = "veadotube"
     title = "veadotube mini"
     icon = "face_retouching_natural"
+    kind = connection_kinds.AVATAR
     program = ("veadotube-mini.exe", "veadotube.exe")  # Start program, Find (his 11-22)
     longest_retry = 30.0  # as before the move onto LineConnection
 

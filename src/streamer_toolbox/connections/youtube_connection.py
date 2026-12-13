@@ -19,10 +19,12 @@ from streamer_toolbox.connections.youtube.youtube_api_error import YouTubeApiErr
 from streamer_toolbox.connections.youtube.youtube_auth import WRITE, YouTubeAuth
 from streamer_toolbox.connections.youtube.youtube_chat import YouTubeChat
 from streamer_toolbox.connections.youtube.youtube_events import FOLLOW, PLATFORM
+from streamer_toolbox.connections.youtube.youtube_quota import FASTEST, LOOK_SECONDS
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.connections.account_keys import fit_name
 from streamer_toolbox.core.connections.account_settings import ACCOUNT_DEFAULTS, AccountSettings
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.current_account import ACCOUNT
@@ -35,8 +37,6 @@ from streamer_toolbox.core.followers.follower_check import FollowerCheck
 from streamer_toolbox.core.followers.seen_followers import FOLLOWERS, SeenFollowers
 from streamer_toolbox.core.interfaces.account_holder import AccountHolder
 
-CONSOLE = "https://console.cloud.google.com/apis/credentials"
-FASTEST = 3.0  # seconds between two asks of the chat
 
 
 class YouTubeConnection(ConnectionBase, AccountHolder):
@@ -46,7 +46,7 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
     plus stream online / offline and a Send chat message box.
 
     It needs a Google Cloud project of his own with the "YouTube Data API v3" switched on and an OAuth client
-    (its Client ID and Secret go on the tab, or its JSON file fills them: fields_from_file). A Desktop app
+    (Step by step on the tab saves its Client ID and Secret, from its JSON file: set_client). A Desktop app
     client is the easy one: it may use any address on this PC, so no redirect URI is set up in Google. Login only happens on Connect or Add account (a browser tab on this
     PC asks to allow the app); starting the toolbox never opens it. Reading is all it asks for, unless "May
     write in chat" is on: Google's only permission for sending a chat message is one that may manage the whole
@@ -61,11 +61,12 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
     id = "youtube"
     title = "YouTube"
     icon = "play_circle"
+    kind = connection_kinds.PLATFORM
 
     def __init__(self, settings: dict[str, Any], tokens: AccountTokens, events: EventBus,
                  transport: httpx.AsyncBaseTransport | None = None,
                  open_browser: Callable[[str], Any] = webbrowser.open, login_timeout: float = 180,
-                 look: float = 60.0, folder: Path | None = None,
+                 look: float = LOOK_SECONDS, folder: Path | None = None,
                  save_settings: Callable[[dict[str, Any]], None] | None = None) -> None:
         super().__init__({"client_id": "", "client_secret": "", "redirect_url": "http://localhost:17564",
                           "seconds": "10", "may_write": "no", "follower_check": "60", **ACCOUNT_DEFAULTS}, settings)
@@ -87,26 +88,36 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
         self._login_lock = asyncio.Lock()  # one browser login at a time (one port)
 
     def fields(self) -> list[SettingField]:
-        return [SettingField("client_id", "Client ID", hint="Google Cloud console → your project → Credentials"),
-                SettingField("client_secret", "Client Secret", secret=True),
-                SettingField("redirect_url", "Redirect URL",
-                             hint="a Desktop app client takes any address on this PC, keep the default; a Web "
-                                  "application client needs it as one of its redirect URIs"),
-                SettingField("seconds", "Ask the chat every (seconds)",
-                             hint="each ask costs quota (10 000 points a day): 10 seconds lasts about 5 hours of "
-                                  "stream, 5 seconds half of that"),
-                SettingField("may_write", "May write in chat (yes / no)",
+        # his 12-11: the Google app (Client ID, Secret, Redirect URL, its JSON file) is set by Step by step, the
+        # request speeds by their own part with the Request calculator; both are in add_gui_settings
+        return [SettingField("may_write", "May write in chat (yes / no)",
                              hint="yes asks Google for a permission that may manage your whole YouTube account "
-                                  "(there is no smaller one for sending chat). Press Connect again after changing"),
-                SettingField("follower_check", "Check for new subscribers every (seconds)",
-                             hint="YouTube has no event for them, so the toolbox asks; each ask costs 1 quota point "
-                                  "(every 60 seconds: 1 440 a day). Only public subscriptions. 0 = off")]
+                                  "(there is no smaller one for sending chat). Press Connect again after changing")]
 
-    def settings_file(self) -> str:
-        return "the client's JSON file from Google (Clients → your client → Download JSON)"
+    def has_client(self) -> bool:
+        """Whether his own Google app's client is saved (Client ID and Secret): logging in needs it."""
+        return bool(self._settings.get("client_id")) and bool(self._settings.get("client_secret"))
 
-    def fields_from_file(self, data: bytes) -> dict[str, str]:
+    def client_id(self) -> str:
+        return str(self._settings.get("client_id") or "")
+
+    def client_from_file(self, data: bytes) -> dict[str, str]:
+        """The client's fields from the JSON file Google gives (Clients → the client → Download JSON)."""
         return client_fields(data, str(self._settings.get("redirect_url") or "http://localhost:17564"))
+
+    def set_client(self, values: dict[str, str]) -> None:
+        """Saves the client Step by step was given (client_from_file, or typed). Logins made with another
+        client stop working at their next renewal: log those accounts in again."""
+        self._save({key: str(value).strip() for key, value in values.items()
+                    if key in ("client_id", "client_secret", "redirect_url")})
+
+    def request_seconds(self) -> tuple[float, float]:
+        """(ask the chat every, check for new subscribers every) in seconds, as used; 0 = the check is off."""
+        return self._every(), self._follower_seconds()
+
+    def set_request_seconds(self, chat: float, subscribers: float) -> None:
+        """Saved and used at once: a running chat asks at the new speed from its next ask."""
+        self._save({"seconds": f"{max(chat, FASTEST):g}", "follower_check": f"{max(subscribers, 0):g}"})
 
     def default_flows(self) -> Path:
         return Path(__file__).parent / "youtube" / "default_flows.flows.toml"
@@ -115,12 +126,11 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
         from nicegui import ui
 
         from streamer_toolbox.gui.components.accounts_panel import AccountsPanel
-        from streamer_toolbox.gui.components.outside_link import outside_link
         from streamer_toolbox.gui.components.youtube_account_adder import YouTubeAccountAdder
-        ui.label("Needs a Google Cloud project of your own: switch on \"YouTube Data API v3\", make an OAuth "
-                 "client of type Desktop app, load its JSON file above (or type its Client ID and Secret), press "
-                 "Connect.").classes("text-sm opacity-80")
-        outside_link("Open the Google Cloud console", CONSOLE).classes("text-sm")
+        from streamer_toolbox.gui.components.youtube_google_app import YouTubeGoogleApp
+        from streamer_toolbox.gui.components.youtube_request_settings import YouTubeRequestSettings
+        YouTubeGoogleApp(self).build()
+        YouTubeRequestSettings(self).build()
         ui.label("What comes in while you are live: chat messages, Super Chats and Super Stickers (both also as "
                  "the toolbox's Tip trigger and Tip alert), new members, member milestones, gifted memberships. "
                  "New subscribers come from the subscriber check (YouTube has no event for them).") \
@@ -146,7 +156,7 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
         for name in self.listening_accounts():
             context = contextvars.copy_context()
             context.run(ACCOUNT.set, name)
-            chat = YouTubeChat(self._api(), self._event, self._chat_state, self._every(), self._look)
+            chat = YouTubeChat(self._api(), self._event, self._chat_state, lambda: self._every(), self._look)
             self._chats[name] = chat
             self._tasks.append(loop.create_task(self._run(chat), context=context))
             path = self._folder / FOLLOWERS / f"{PLATFORM}_{name}.json" if self._folder else None
@@ -166,7 +176,8 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
         """Uses the main account's saved login if it still works, else logs in through the browser (the account
         that logs in is the main one from then on)."""
         if not settings.get("client_id") or not settings.get("client_secret"):
-            return ConnectionStatus(ConnectionState.ERROR, "Client ID and Client Secret are needed")
+            return ConnectionStatus(ConnectionState.ERROR, "your Google app isn't set up yet: press Step by step under "
+                                    "Google app")
         try:
             main = self.main_account()
             try:
@@ -199,6 +210,15 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
     def has_bots(self) -> bool:
         return True
 
+    def writes_chat(self) -> bool:
+        return True
+
+    def chat_account(self) -> str:
+        return self._accounts.chat_account
+
+    def set_chat_account(self, name: str) -> None:
+        self._accounts.set_chat_account(name)
+
     def listens(self, name: str) -> bool:
         return self._accounts.listens(name, self.main_account())
 
@@ -225,6 +245,8 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
         """Logs in one more account (or one again) in a browser on this PC: Google asks which of its accounts
         (show(link) gets the page too, for another browser on this PC). A bot account asks to write in chat
         (that's what it's for); a channel account like Connect. Its name; it is in the list from then on."""
+        if not self.has_client():
+            raise ValueError("your Google app isn't set up yet: press Step by step under Google app")
         token = await self._login(self._settings, write=bot or None, choose=True, show=show)
         name = self._tokens.save_account(token)
         self._accounts.set_bot(name, bot)
@@ -251,12 +273,17 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
 
     async def send_chat(self, message: str) -> None:
         """Writes in the live chat of the account's channel (a bot account: the main account's) as that
-        account. Needs "May write in chat" (a bot account always has it) and a stream that is live."""
-        token = self._need_token()
-        if WRITE not in token.scopes:
-            raise PermissionError("YouTube: writing in chat isn't allowed yet. Set \"May write in chat\" to yes "
-                                  "under Connections → YouTube and press Connect once")
-        await self._api().send_chat(await self._live_chat(), str(message))
+        account. Needs "May write in chat" (a bot account always has it) and a stream that is live. No account
+        picked: the one under "Send chat messages as" (his 12-10), else the main one."""
+        mark = ACCOUNT.set(ACCOUNT.get() or self.chat_account())
+        try:
+            token = self._need_token()
+            if WRITE not in token.scopes:
+                raise PermissionError("YouTube: writing in chat isn't allowed yet. Set \"May write in chat\" to "
+                                      "yes under Connections → YouTube and press Connect once")
+            await self._api().send_chat(await self._live_chat(), str(message))
+        finally:
+            ACCOUNT.reset(mark)
 
     def event_types(self) -> tuple[str, ...]:
         """His 11-14 "about youtube events, yes": chat, a new subscriber (follow), a new member (sub; also

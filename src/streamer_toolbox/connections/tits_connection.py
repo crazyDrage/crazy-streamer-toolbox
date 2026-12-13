@@ -8,6 +8,7 @@ from streamer_toolbox.connections.tits.tits_actions import TitsActions
 from streamer_toolbox.connections.websocket.line_connection import LineConnection
 from streamer_toolbox.connections.websocket.request_socket import RequestSocket
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.setting_field import SettingField
 from streamer_toolbox.core.events.event_bus import EventBus
 from streamer_toolbox.gui.components.outside_link import outside_link
@@ -35,6 +36,7 @@ class TitsConnection(LineConnection):
     id = "tits"
     title = "T.I.T.S."
     icon = "sports_baseball"
+    kind = connection_kinds.AVATAR
     program = ("Twitch Integrated Throwing System.exe",)  # Start program, Find (his 11-22)
     id_key = "requestID"
 

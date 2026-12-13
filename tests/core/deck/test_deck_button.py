@@ -25,3 +25,9 @@ class TestDeckButton(unittest.TestCase):
         button = DeckButton("human", "flow.obs_scene_human", no_ask=["obs_scene_name"])
         self.assertEqual(DeckButton.from_dict(button.to_dict()), button)
         self.assertEqual(DeckButton.from_dict({"label": "Old", "action": "flow.old"}).no_ask, [])
+
+    def test_no_icon_is_kept_and_a_button_without_the_key_has_the_play_icon(self) -> None:
+        """His 12-10: "an option to not have an icon (just text)"."""
+        button = DeckButton("Just text", "flow.text", icon="")
+        self.assertEqual(DeckButton.from_dict(button.to_dict()).icon, "")
+        self.assertEqual(DeckButton.from_dict({"label": "Old", "action": "flow.old"}).icon, "play_arrow")

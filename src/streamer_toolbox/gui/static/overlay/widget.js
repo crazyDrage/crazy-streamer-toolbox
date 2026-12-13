@@ -93,6 +93,8 @@
       if (told.type === "hello") hello(told);
       else if (told.type === "event") fire("onEventReceived", {listener: told.listener, event: told.event});
       else if (told.type === "session") fire("onSessionUpdate", {session: told.session});
+      // the variables with a name in texts (his 12-11): {name: value}; texts show them as [name] or {name}
+      else if (told.type === "variables") { window.TOOLBOX_VARIABLES = told.values; fire("toolboxVariables", {values: told.values}); }
       else if (told.type === "reload") location.reload();
     };
     mine.onclose = () => { if (socket === mine) { socket = null; setTimeout(connect, 2000); } };

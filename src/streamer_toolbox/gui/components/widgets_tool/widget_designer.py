@@ -1,17 +1,20 @@
 import json
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from nicegui import ui
 
+from streamer_toolbox.core.event_types.event_type import EventType
 from streamer_toolbox.core.event_types.event_users import EventUsers
 from streamer_toolbox.core.widgets.design_files import DesignFiles
 from streamer_toolbox.core.widgets.design_preset import DesignPreset
-from streamer_toolbox.core.widgets.design_values import DesignValues
+from streamer_toolbox.core.widgets.design_values import SAMPLE_VALUES, DesignValues
 from streamer_toolbox.core.widgets.element_design import ENDINGS, ElementDesign
 from streamer_toolbox.core.widgets.widget import Widget
+from streamer_toolbox.core.widgets.widget_events import TEST_EVENTS
 from streamer_toolbox.core.widgets.widget_hub import WidgetHub
 from streamer_toolbox.core.widgets.widget_store import WidgetStore
 from streamer_toolbox.gui.components.file_dialog import FileDialog
@@ -47,6 +50,16 @@ def address(name: str) -> str:
     return f"/overlays?show=designer&widget={name}"
 
 
+# gives the Browser sources in OBS showing the widget a size; the names of the ones that changed, None: no OBS
+FitObs = Callable[[tuple[int, int]], Awaitable[list[str] | None]]
+
+
+def _samples(kind: EventType) -> dict[str, Any]:
+    """An example of each value of an event type: its default, else an example (72 for a number like bpm)."""
+    return {value.name: value.default if value.default not in (None, "") else SAMPLE_VALUES.get(value.name, 72)
+            for value in kind.values}
+
+
 def _fitted(width: int, height: int) -> str:
     """The canvas (and the preview) as big as the window lets it be: the whole width, but no higher than the
     window under the editor's top rows (his round 85: "it should use the whole window"; widget_designer.js
@@ -69,7 +82,8 @@ class WidgetDesigner:
     here too) and every page of the widget loads again, OBS too."""
 
     def __init__(self, store: WidgetStore, hub: WidgetHub, users: EventUsers, widget: Widget,
-                 design: ElementDesign) -> None:
+                 design: ElementDesign, fit_obs: FitObs | None = None) -> None:
+        self._fit_obs = fit_obs  # its Browser sources in OBS get a new size too (his 12-12)
         self._store = store
         self._users = users
         self._hub = hub
@@ -190,7 +204,8 @@ class WidgetDesigner:
             ui.label("Pick a piece on the canvas or in the list to change it.").classes("text-sm opacity-70")
             return
         DesignPiecePanel(self._design, self._layer, self._picked, self._change, self._pick_file, self._uploaded,
-                         self._try_reaction, self._align, self._list_panel).build()
+                         self._try_reaction, self._align, self._list_panel, self._users.event_types,
+                         self._hub.variables).build()
 
     def _list_panel(self) -> None:
         DesignListPanel(self._design, self._layer, self._picked, self._change, self._windows, self._store_file,
@@ -259,6 +274,8 @@ class WidgetDesigner:
                  or (not self._design.event_of(n) and self._design.is_on(n))]
         shown.sort(key=self._z)
         session = self._hub.session.data
+        variables = self._hub.variables()
+        kinds = {kind.name: kind for kind in self._users.event_types()}
         drawn = []
         for number in shown:
             mine = number == self._layer
@@ -275,7 +292,11 @@ class WidgetDesigner:
                     entry["parts"] = DesignValues.ticker(ticker, session)
                     entry["highlight"] = piece.get("highlightedStyle") or {}
                 elif kind == "text":
-                    entry["parts"] = DesignValues.fill(self._design.text(number, name), session)
+                    # an event's values it updates on show an example (72, not [heart_rate]): placed as on stream
+                    samples = {value: example for react in self._design.reactions(number, name) if react["update"]
+                               and react["type"] in kinds for value, example in _samples(kinds[react["type"]]).items()}
+                    entry["parts"] = DesignValues.fill(self._design.text(number, name), session,
+                                                       {**variables, **samples})
                     entry["highlight"] = piece.get("highlightedStyle") or {}
                 elif kind == "goal":
                     goal = self._design.goal(number, name)
@@ -494,8 +515,8 @@ class WidgetDesigner:
                 wide = ui.number("Width", value=width, min=50, max=7680, step=10).props(FIELD).classes("flex-1")
                 high = ui.number("Height", value=height, min=50, max=4320, step=10).props(FIELD).classes("flex-1")
             ready.set_value(f"{width}x{height}" if f"{width}x{height}" in SIZES else None)
-            ui.label("Give OBS's Browser source the same size. The pieces stay where they are: one outside the "
-                     "new size isn't seen.").classes("text-xs opacity-60")
+            ui.label("The Browser sources in OBS that show it get the same size (when OBS is connected). The "
+                     "pieces stay where they are: one outside the new size isn't seen.").classes("text-xs opacity-60")
             with ui.row().classes("w-full justify-end"):
                 ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("flat no-caps")
                 ui.button("Set", on_click=lambda: dialog.submit(True)).props("unelevated no-caps")
@@ -505,6 +526,17 @@ class WidgetDesigner:
             self._remember()
             self._design.set_canvas(int(wide.value), int(high.value))
             self._changed()
+        if sure and self._fit_obs is not None:
+            await self._to_obs(self._design.canvas())
+
+    async def _to_obs(self, size: tuple[int, int]) -> None:
+        """The Browser sources showing it get its size, and it says which (his 12-12)."""
+        changed = await self._fit_obs(size)
+        big = f"{size[0]} × {size[1]}"
+        if changed is None:
+            ui.notify(f"OBS isn't connected: give its Browser source {big} there", type="warning")
+        elif changed:
+            ui.notify(f"OBS: {', '.join(changed)} {'is' if len(changed) == 1 else 'are'} {big} now", type="positive")
 
     # files
 
@@ -554,12 +586,19 @@ class WidgetDesigner:
             return
         self._change("file", lambda d: d.set_file(layer, name, stored), whole=True, group=False)
 
-    def _try_reaction(self, events: list[str]) -> None:
-        if not events:
+    def _try_reaction(self, types: list[str]) -> None:
+        """A test of the first event type in the preview: Overlay → Widgets' test event when there is one, else
+        its values as examples (his 12-11: any event type, e.g. heart_rate)."""
+        kind = next((k for k in self._users.event_types() if types and k.name == types[0]), None)
+        if kind is None:
             ui.notify("Pick an event first", type="warning")
             return
         self._mode.set_value("preview")
-        ui.timer(1.5, lambda: self._hub.test(self._name, TEST_LISTENERS[events[0]]), once=True)
+        if kind.listener in TEST_EVENTS:
+            ui.timer(1.5, lambda: self._hub.test(self._name, kind.listener), once=True)
+            return
+        sample = _samples(kind)
+        ui.timer(1.5, lambda: self._hub.send(kind.listener, sample, self._name), once=True)
 
     # saving
 
@@ -583,7 +622,8 @@ class WidgetDesigner:
         if self._design.addresses():
             self._draw()  # a path on this PC a list's cell shows: the toolbox gives it once it is saved
         # the event types its alerts and reactions need, besides the ones it had (their flows made once)
-        needed = [kind for event in sorted(self._design.events()) for kind in EVENT_TYPES[event]]
+        needed = [kind for event in sorted(self._design.events()) for kind in EVENT_TYPES[event]] \
+            + sorted(self._design.reaction_types())
         if set(needed) - set(widget.events or ()):
             self._users.set_widget_events(self._name, (*(widget.events or ()), *needed))
         self._hub.reload(self._name)

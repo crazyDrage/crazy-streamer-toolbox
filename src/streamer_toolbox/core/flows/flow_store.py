@@ -86,7 +86,7 @@ class FlowStore:
         triggers = tuple(FlowTrigger(t["kind"], {k: v for k, v in t.items() if k not in TRIGGER_OWN},
                                      str(t.get("id", "")), _spot(t))
                          for t in data.get("triggers", []))
-        inputs = tuple(FlowInput(i["name"], i.get("default"), i.get("description", ""))
+        inputs = tuple(FlowInput(i["name"], i.get("default"), i.get("description", ""), str(i.get("kind", "")))
                        for i in data.get("inputs", []))
         nodes, wires, triggers = start_boxes_from_triggers(nodes, wires, triggers, inputs)
         return Flow(name, data.get("label", name.replace("_", " ").capitalize()), nodes, wires, triggers,
@@ -118,7 +118,8 @@ class FlowStore:
             data["refund_on_fail"] = True
         if flow.inputs:
             data["inputs"] = [{"name": i.name, **({} if i.default is None else {"default": i.default}),
-                               **({"description": i.description} if i.description else {})} for i in flow.inputs]
+                               **({"description": i.description} if i.description else {}),
+                               **({"kind": i.kind} if i.kind else {})} for i in flow.inputs]
         if flow.triggers:
             data["triggers"] = [{"kind": t.kind, **({"id": t.id} if t.id else {}), **t.match,
                                  **({"box": _rounded(t.box)} if t.box is not None else {})} for t in flow.triggers]

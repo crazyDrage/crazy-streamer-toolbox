@@ -9,6 +9,7 @@ from streamer_toolbox.connections.obs.boxes.switch_scene import SwitchScene
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.config.obs_config import ObsConfig
 from streamer_toolbox.core.connections.connection_base import ConnectionBase
+from streamer_toolbox.core.connections import connection_kinds
 from streamer_toolbox.core.connections.connection_state import ConnectionState
 from streamer_toolbox.core.connections.connection_status import ConnectionStatus
 from streamer_toolbox.core.connections.not_connected_error import NotConnectedError
@@ -47,6 +48,7 @@ class ObsConnection(ConnectionBase):
     id = "obs"
     title = "OBS"
     icon = "videocam"
+    kind = connection_kinds.STREAMING_SOFTWARE
     program = ("obs64.exe", "obs")  # Start program, Find, Close program (his 11-22); "obs": its Linux file
     retry_when_down = True
 
