@@ -123,7 +123,7 @@ class WarudoConnection(VisitConnection):
                      '4. In a blueprint: search and add "Send Websocket Message". Set the asset under '
                      "Websocket Asset, and write what to send under Templated Message.",
                      '5. In Flows: the trigger "Message from Warudo". Pick the type, or ALL. Its values: type '
-                     'and text (as it came). For an object: the box "JSON text to value". In Warudo, "JSON '
+                     'and text (as it came). For an object: the box "Read JSON text". In Warudo, "JSON '
                      'Stringify Output" on Yes packs the message as JSON text, so leave it on No for a value that '
                      "is JSON already.",
                      "Add a type above to list it (it also shows once it has connected). Another type = another "

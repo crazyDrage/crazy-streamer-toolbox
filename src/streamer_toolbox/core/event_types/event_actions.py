@@ -57,7 +57,7 @@ class EventActions:
         self._actions.add(action_name(name), send,
                           f"Sends the event {name!r} (Overlay → Events) to every widget and alert that uses it; "
                           "a value left empty is its default. Only to: one widget or alert only. Gives how many "
-                          "widget pages got it and how many alerts play", f"Send {name}", group="Events",
+                          "widget pages got it and how many alerts play", f"Send {name.replace('_', ' ')}", group="Events",
                           options={ONLY_TO: choices}, labels={ONLY_TO: "Only to"},
                           outputs={"pages": "number", "alerts": "number", "in_front": "number"},
                           hints={v.name: f"empty: {v.default}" for v in kind.values if v.default},

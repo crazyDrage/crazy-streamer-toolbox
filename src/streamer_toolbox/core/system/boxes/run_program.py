@@ -10,7 +10,7 @@ from streamer_toolbox.core.system.boxes.program_shared import _arguments, _text
 
 class RunProgram(Box):
     name = "run"
-    label = "Run program"
+    label = "Run program and wait"
     help = "Runs a program, e.g. program = the .venv's python.exe, arguments = the script and what it needs (a " \
            'list, or text: put a part with spaces in "quotes"). Waits until it\'s done (at most \'seconds\') and ' \
            "gives back output (what it printed; JSON already read), error_output and exit_code (0 = fine). wait " \

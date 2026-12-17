@@ -25,7 +25,7 @@ class CleanText(Box):
 
     name = "clean"
     data_only = True  # no run wire: only works out a value from its inputs (his rule, round 62 A / notes 10-29)
-    label = "Clean text"
+    label = "Make safe name"
     help = "Makes text usable as a variable name, a file name or part of a web address"
     group = "Text"
     options = {"clean_for": fixed_choices(KINDS)}

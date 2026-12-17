@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 class EffectsPreset(Box):
     name = "effects_preset"
-    label = "Effects preset"
+    label = "Set effects preset"
     help = "Loads a visual effects (VFX) preset you saved in VTube Studio, fading over 'fade' seconds"
     hints = {"fade": "0 to 2 seconds"}
     group = "Visual effects"

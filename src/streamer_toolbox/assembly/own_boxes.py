@@ -12,6 +12,7 @@ from streamer_toolbox.core.interfaces.sound_player import SoundPlayer
 from streamer_toolbox.core.media.miniaudio_sound_player import MiniaudioSoundPlayer
 from streamer_toolbox.core.media.mp4_header_probe import Mp4HeaderProbe
 from streamer_toolbox.core.media.sound_actions import SoundActions
+from streamer_toolbox.core.media.windows_system_sounds import WindowsSystemSounds
 from streamer_toolbox.core.media.video_actions import VideoActions
 from streamer_toolbox.core.popups.popup_actions import PopupActions
 from streamer_toolbox.core.system.program_actions import ProgramActions
@@ -49,5 +50,5 @@ class OwnBoxes:
         TimeActions().add_to(actions)
         PopupActions(self._messages, self._confirm).add_to(actions)
         VideoActions(self._probe).add_to(actions)
-        SoundActions(self._sound_player,
-                     Path(self._sound_folder) if self._sound_folder else None).add_to(actions)
+        SoundActions(self._sound_player, Path(self._sound_folder) if self._sound_folder else None,
+                     WindowsSystemSounds()).add_to(actions)

@@ -6,7 +6,7 @@ from streamer_toolbox.connections.obs.obs_requests import ObsRequests
 
 class SceneSources(ObsSceneBox):
     name = "get_scene_sources"
-    label = "Scene sources"
+    label = "What is in a scene"
     help = "What is in a scene, top first: a list of {source, visible, kind}"
     group = "Scenes"
 

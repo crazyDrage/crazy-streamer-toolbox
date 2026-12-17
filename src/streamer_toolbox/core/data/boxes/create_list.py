@@ -12,7 +12,7 @@ class CreateList(Box):
     so far. Each run of the flow has its own. Not run on a wire, it is made the first time something reads it."""
 
     name = "create"
-    label = "Create list"
+    label = "Start a growing list"
     help = "Creates a list once per run and keeps it: + Add value for its first items (empty lines are left out). " \
            "Insert into list or Remove at position, run on a wire with this box in its List, change it (e.g. in a " \
            "For each). Reading it gives the list so far"

@@ -62,6 +62,7 @@ window.tbFlowInit = function (elementId, data, shortWires, picked, groups) {
   });
   window.tbFlow = editor;
   tbFlowPaint(el, editor);
+  document.fonts.ready.then(() => tbFlowPaint(el, editor));  // a font that came later changes where texts wrap
   tbFlowGroupHooks(el);
   window.tbFlowGroups = (groups || []).map((g) => ({ ...g }));
   tbFlowGroupsDraw(editor);
@@ -434,6 +435,7 @@ function tbFlowPaint(el, editor) {
       dot.classList.add("tb-data");
     });
     if (order.length) editor.updateConnectionNodes(node.id);  // its wires were drawn to the dots' old places
+    tbFlowAlignDots(editor, node);
   });
   el.querySelectorAll(".connection").forEach((wire) => {
     const from = [...wire.classList].find((c) => c.startsWith("node_out_node-"));
@@ -631,7 +633,41 @@ window.tbFlowUpdateNode = function (id, html, css, wired) {
   node.classList.toggle("tb-off", css.includes("tb-off"));
   window.tbFlow.drawflow.drawflow.Home.data[id].html = html;
   if (wired !== undefined) window.tbFlow.drawflow.drawflow.Home.data[id].data.wired = wired;
+  tbFlowAlignDots(window.tbFlow, node);  // a new text can be wider or take a second line
 };
+
+// His 12-15: a box's texts can take a second line, so its rows aren't all 24 px high any more. Each dot is moved
+// (style.top, it is position: relative) to the middle of its own row: the run dots to the title's row, a field's
+// dot to its row (a box with lines: in the order data.order_in shows them), an output to its row, the `settings`
+// dot to the last row. Its wires are drawn again to where the dots are now. offsetTop is the box's own
+// measure (no zoom), for the dots and the rows alike.
+function tbFlowAlignDots(editor, node) {
+  const rows = [...node.querySelectorAll(".drawflow_content_node > .tb-row")];
+  if (!rows.length) return;
+  const data = (editor.drawflow.drawflow.Home.data[node.id.replace("node-", "")] || {}).data || {};
+  const number = (dot, side) => Number([...dot.classList].find((c) => c.startsWith(side + "_")).split("_")[1]);
+  const place = (dot, row) => {
+    if (!row) return;
+    dot.style.top = "";
+    const want = row.offsetTop + (row.offsetHeight - dot.offsetHeight) / 2;
+    dot.style.top = Math.round(want - dot.offsetTop) + "px";
+  };
+  const order = data.order_in || [];
+  const inputs = [...node.querySelectorAll(".input")];
+  inputs.forEach((dot) => dot.style.top = "");
+  inputs.forEach((dot) => {
+    const input = number(dot, "input");
+    place(dot, rows[order.length ? order.indexOf(input) : input - 1]);
+  });
+  const outputs = [...node.querySelectorAll(".output")];
+  outputs.forEach((dot) => dot.style.top = "");
+  outputs.forEach((dot) => {
+    const index = number(dot, "output") - 1;
+    const last = data.settings_push && index === outputs.length - 1;
+    place(dot, last ? rows[rows.length - 1] : rows[index]);
+  });
+  editor.updateConnectionNodes(node.id);
+}
 
 // Full screen: the whole page goes full screen and the flow area covers it, so menus and dialogs (which Quasar
 // puts at the end of the page) still show on top. Esc leaves full screen and the area shrinks back.

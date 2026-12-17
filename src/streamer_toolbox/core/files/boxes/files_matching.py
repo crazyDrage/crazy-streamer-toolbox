@@ -8,7 +8,7 @@ from streamer_toolbox.core.interfaces.box import Box
 
 class FilesMatching(Box):
     name = "files_matching"
-    label = "Files in folder by name"
+    label = "Find files by name"
     help = "The files in a folder whose name fits a pattern, as a list of full paths (A-Z)"
     group = "Files"
     flow_only = True

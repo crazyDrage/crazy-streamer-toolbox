@@ -6,7 +6,7 @@ from streamer_toolbox.core.system.boxes.time_box import TimeBox, WEEKDAYS
 
 class DateAndTime(TimeBox):
     name = "now"
-    label = "Date and time"
+    label = "Get date and time"
     help = "The date and time now: hour, minute, weekday, date, time, timestamp (seconds, for Seconds since) and " \
            "text in your format (e.g. %H:%M = 21:05, %d.%m.%Y = 01.10.2026; empty = 2026-10-01 21:05)"
     group = "Time"

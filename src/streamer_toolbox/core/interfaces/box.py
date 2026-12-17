@@ -84,6 +84,7 @@ class Box(ABC):
     first_only: bool = False                                 # runs for the first run wire only (Wait for any)
     freeze: bool | None = False                              # None: it can't be frozen (it gives no answer)
     keeps: bool = False                                      # its value is made once per run and kept
+    holds: bool = False                                      # its value stays from run to run until it runs
     writes_back: str = ""                                    # run on a wire: its result into the keeping box
                                                              # this field reads (Set in object → Create object)
 

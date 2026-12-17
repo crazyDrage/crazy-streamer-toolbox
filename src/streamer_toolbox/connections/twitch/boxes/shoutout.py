@@ -3,7 +3,7 @@ from streamer_toolbox.connections.twitch.boxes.twitch_stream_box import TwitchSt
 
 class Shoutout(TwitchStreamBox):
     name = "shoutout"
-    label = "Shoutout"
+    label = "Send shoutout"
     help = "Twitch's own shoutout (/shoutout) for that channel: only while live, at most one every 2 minutes"
     group = "Chat"
 

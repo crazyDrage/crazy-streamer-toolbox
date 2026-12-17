@@ -2,4 +2,4 @@
 
 | What | Name in the code | AI checked | Works | Understandable | Usable | Last change | Note |
 |---|---|---|---|---|---|---|---|
-| Trigger hotkey | `vts.trigger_hotkey` | - | - | - | - | - |  |
+| Press VTS hotkey | `vts.trigger_hotkey` | - | - | - | - | - |  |

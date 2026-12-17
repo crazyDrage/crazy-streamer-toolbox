@@ -8,7 +8,7 @@ from streamer_toolbox.core.interfaces.box import Box
 
 class FilesInFolder(Box):
     name = "files_in_folder"
-    label = "Files in folder"
+    label = "Get files in folder"
     help = "Every file in a folder, as a list of full paths (A-Z)"
     group = "Files"
     flow_only = True

@@ -3,7 +3,7 @@ from streamer_toolbox.connections.obs.boxes.obs_source_box import ObsSourceBox, 
 
 class MediaControl(ObsSourceBox):
     name = "media_control"
-    label = "Media control"
+    label = "Control media"
     help = "Restarts, plays, pauses or stops a Media Source"
     group = "Media"
 

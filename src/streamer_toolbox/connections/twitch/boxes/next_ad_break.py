@@ -5,7 +5,7 @@ from streamer_toolbox.connections.twitch.boxes.twitch_channel_box import TwitchC
 
 class NextAdBreak(TwitchChannelBox):
     name = "get_ad_schedule"
-    label = "Next ad break"
+    label = "Get next ad break"
     help = "When the next ad break comes (seconds from now), how long it is, snoozes left"
     live = True
     outputs = {"next_in_seconds": "number", "length_seconds": "number", "snoozes": "number"}

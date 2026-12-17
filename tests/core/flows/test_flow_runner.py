@@ -252,6 +252,21 @@ class TestFlowRunner(unittest.IsolatedAsyncioTestCase):
         await self.runner.run(Flow("f", "F", nodes, chain(nodes[1])))
         self.assertEqual(self.calls, [{"p": 10, "z": "007", "h": "hi Kit"}])
 
+    async def test_a_value_line_with_a_kind_is_that_kind(self) -> None:
+        nodes = (FlowNode("v", "logic.value", {"values": {"a": "1.50", "b": "5", "c": "yes", "d": "2"},
+                                               "values_kinds": {"a": "text", "b": "number", "c": "yes_no"}}),
+                 FlowNode("r", "a.record", {"a": "${box.v.a}", "b": "${box.v.b}", "c": "${box.v.c}",
+                                            "d": "${box.v.d}"}))
+        await self.runner.run(Flow("f", "F", nodes, chain(nodes[1])))
+        self.assertEqual(self.calls, [{"a": "1.50", "b": 5, "c": True, "d": 2}])  # d has none: read for what it is
+
+    async def test_a_value_line_that_does_not_fit_its_kind_stops_the_box(self) -> None:
+        nodes = (FlowNode("v", "logic.value", {"values": {"n": "ten"}, "values_kinds": {"n": "number"}}),
+                 FlowNode("r", "a.record", {"n": "${box.v.n}"}))
+        with self.assertRaisesRegex(FlowStepError, "'ten' is not a number"):
+            await self.runner.run(Flow("f", "F", nodes, chain(nodes[1])))
+        self.assertEqual(self.calls, [])
+
     async def test_get_variable_reads_the_variable_each_time_a_box_needs_it(self) -> None:
         self.variables.set("count", 1)
         nodes = (FlowNode("g", "var.get", {"name": "count"}),

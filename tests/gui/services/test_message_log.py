@@ -37,6 +37,19 @@ class TestMessageLog(unittest.TestCase):
         again = MessageLog(self.path, kept=10)
         self.assertEqual([e.text for e in again.entries()], [f"line {n}" for n in range(14, 4, -1)])
 
+    def test_a_run_keeps_its_source_and_action_also_after_a_restart(self) -> None:
+        messages = MessageLog(self.path)
+        ActivityLog(on_add=messages.activity).add("heartrate", "flow.event_heart_rate_update", True, "1 boxes")
+        messages.save()
+        entry = MessageLog(self.path).entries()[0]
+        self.assertEqual((entry.source, entry.action), ("heartrate", "flow.event_heart_rate_update"))
+
+    def test_a_file_of_an_older_version_still_reads(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text('[{"time": "20:00:00", "kind": "run", "text": "GUI · flow.so: done"}]', encoding="utf-8")
+        entry = MessageLog(self.path).entries()[0]
+        self.assertEqual((entry.text, entry.source), ("GUI · flow.so: done", ""))
+
     def test_clear_and_a_broken_file(self) -> None:
         messages = MessageLog(self.path)
         messages.add("info", "a")

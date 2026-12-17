@@ -9,6 +9,12 @@ from streamer_toolbox.core.values.value_kind import ValueKind
 CHOICE = "choice"  # a field with its own short list (the field names the choices), not a kind of its own
 
 
+def line_kinds(lines_field: str) -> str:
+    """The box field keeping the kind of each of a Value box's lines, {line: kind} (his 12-13: "the type
+    selection of the Input box in Logic · Value too"). A line without one is read for what it holds."""
+    return f"{lines_field}_kinds"
+
+
 class ValueKinds:
     """The value kinds a box field can name. The global ones are always there:
 

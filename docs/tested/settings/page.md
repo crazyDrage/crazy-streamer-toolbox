@@ -14,6 +14,8 @@
 | Static files | `/settings?show=static` | - | - | - | - | - |  |
 | Export / Import | `/settings?show=export` | 2026-11-07 | - | - | - | - |  |
 | Log | `/settings?show=log` | - | - | - | - | - |  |
+| Sound | `/settings?show=sound` | - | - | - | - | - |  |
+| Window | `/settings?show=window` | - | - | - | - | - |  |
 | MCP | `/settings?show=mcp` | - | - | - | - | 2026-12-07 | His 12-07: an MCP server so Claude instances help write flows / widgets and run things; "a part in the settings just for MCP". On, key (New / Copy), the claude mcp add line, a switch per kind of tool. Checked 12-07 on a scratch toolbox with the official MCP client (mcp 2.3): 14 tools, read / save flow (arrives off) / test run / refusals. Screenshots desktop + phone |
 | About | `/settings?show=about` | - | - | - | - | - |  |
 | Export / Import: Save as file or Copy as text (one line of JSON for a chat, files inside up to 1 MB); Import from a file or pasted text (also ```json fences, old .toml / .flows.toml) | `ExportWindow`, `ImportWindow`, `ExportReader`, `ToolboxExport.to_text` | 2026-11-22 | - | - | - | 2026-11-22 | His round 98: "File and clipboard (JSON)" |

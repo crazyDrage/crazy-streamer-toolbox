@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 class WaitUntilMediaIsOver(Box):
     name = "wait_media_end"
-    label = "Wait until media is over"
+    label = "Wait until media ends"
     help = "Waits until a Media Source's video (or sound) is over; gives how long it was. Show the source first: " \
            "a hidden one doesn't start"
     group = "Media"

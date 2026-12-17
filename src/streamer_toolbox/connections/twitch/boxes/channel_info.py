@@ -8,7 +8,7 @@ class ChannelInfo(TwitchChannelBox):
     Account field stays which of your accounts asks; User is whose channel."""
 
     name = "get_channel"
-    label = "Channel info"
+    label = "Get channel info"
     help = "A channel now: live or not, viewers, how long it is live, title, category, tags. User empty: your " \
            "channel; a name (a raider's): theirs"
     live = True

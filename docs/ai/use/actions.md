@@ -28,6 +28,6 @@ to look in it. A name is `<category>.<what>`; the category says who does the wor
 - **Names inside the programs are the streamer's.** Scene names, model names, reward names differ per PC. Ask,
   or use an action that lists them (names starting with `get_` or `list_` in `GET /actions`).
 - **You can't create or edit flows over the API.** They are made in the dashboard (Flows page).
-- **Not available over the API at all:** If, Wait, Run program, Write text file and similar flow-only boxes.
+- **Not available over the API at all:** If, Wait, Run program and wait, Write text file and similar flow-only boxes.
 - `tip.fire` returns at once; the flows it starts run on their own, and you don't learn
   whether they worked. `flow.<name>` runs that one flow and a failing box comes back to you as a 500.

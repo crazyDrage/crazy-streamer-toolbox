@@ -23,7 +23,7 @@ from streamer_toolbox.core.flows.flow_wire import DONE, INPUT, START
 from streamer_toolbox.core.flows.started_by import FROM, FROM_FLOW, FROM_TEST, ID, started_by
 from streamer_toolbox.core.flows.current_box import current_box, started_at
 from streamer_toolbox.core.flows.retrigger import ON_RETRIGGER
-from streamer_toolbox.core.values.value_kinds import ValueKinds
+from streamer_toolbox.core.values.value_kinds import ValueKinds, line_kinds
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.core.variables.boxes.variable_box import keep_in_group
 
@@ -72,6 +72,7 @@ class FlowRunner:
         self._actions = actions
         self._variables = variables
         self._last: dict[tuple[str, str], Any] = {}  # (flow, box) → its latest result in any run or test
+        self._held: dict[tuple[str, str], Any] = {}  # (flow, box) → a `holds` box's value (Temp variable)
         self.gate = FlowGate(self._stretchable)  # a flow started again while it runs: alongside, in line or skipped
         self._running: dict[tuple[str, str], list[tuple[FlowRun, BoxSignals]]] = {}  # (flow, box) → its copies
         self._runs: dict[asyncio.Task, FlowRun] = {}  # the runs going on now (stop)
@@ -155,7 +156,7 @@ class FlowRunner:
             node = flow.node(start_at)
             if node is None:
                 raise KeyError(f"box {start_at} isn't in the flow anymore")
-            run.arrivals[node.id] = len(flow.wires)  # a "Wait for all" started here doesn't wait for the others
+            run.arrivals[node.id] = len(flow.wires)  # a "Wait for every wire" started here doesn't wait for the others
             await self._node(run, node)
 
     async def run_node(self, flow: Flow, node: FlowNode) -> Any:
@@ -310,11 +311,11 @@ class FlowRunner:
             return
         action = self._actions.get(node.action) if node.action in self._actions else None
         ports = (action.ports_for(node.params) if action else ()) or (DONE,)
-        if action and action.join:  # "Wait for all": goes on only when every wire into it has arrived
+        if action and action.join:  # "Wait for every wire": goes on only when every wire into it has arrived
             run.arrivals[node.id] = run.arrivals.get(node.id, 0) + 1
             if run.arrivals[node.id] < len({w for w in run.flow.wires if w.target == node.id and not w.entry}):
                 return
-        if action and action.first_only:  # "Wait for any": the first wire goes on, the later ones end here
+        if action and action.first_only:  # "Go on at first wire": the first wire goes on, the later ones end here
             if node.id in run.first_in:
                 return
             run.first_in.add(node.id)
@@ -436,6 +437,8 @@ class FlowRunner:
             fill = self._typed if action.entry_fields in typed else self._fill
             params[action.entry_fields] = await fill(arrived, run, pulled)
         skip = {*entry_lines, count_field(action.entry_fields)} if entry_lines else set()
+        if lines:
+            skip.add(line_kinds(lines))
         dot = line if action and line in action.starts else ""
         if action and action.starts:  # a field only another start dot reads isn't read (or pulled) here
             skip |= action.start_only(dot)
@@ -445,7 +448,9 @@ class FlowRunner:
             if value == WIRE_IN:
                 raise ValueError(f"{key}: no wire leads into it yet (or choose Value for it)")
             if key == lines and isinstance(value, dict):  # a Value box's lines: each one like a typed field
-                params[key] = {name: await self._typed(line, run, pulled) for name, line in value.items()}
+                kinds = node.params.get(line_kinds(lines)) or {}
+                params[key] = {name: await self._line(line, kinds.get(name, ""), run, pulled)
+                               for name, line in value.items()}
             elif key in typed:
                 params[key] = await self._typed(value, run, pulled)
             else:
@@ -469,6 +474,14 @@ class FlowRunner:
         if isinstance(value, str) and not PLACEHOLDER.search(value):
             return understand(value)
         return await self._fill(value, run, pulled)
+
+    async def _line(self, value: Any, kind: str, run: FlowRun, pulled: dict[str, Any]) -> Any:
+        """A Value box's line: with a kind it is that kind ("007" as Text stays text, "5" as Number is 5, and a
+        value that doesn't fit stops the box); without one it is read for what it holds, like a typed field."""
+        if kind not in KINDS:
+            return await self._typed(value, run, pulled)
+        filled = await self._fill(value, run, pulled)
+        return filled if kind == "text" else KINDS.get(kind).sent(filled)
 
     async def _fill(self, value: Any, run: FlowRun, pulled: dict[str, Any]) -> Any:
         if not isinstance(value, str):
@@ -537,6 +550,8 @@ class FlowRunner:
                 return mine[node_id]
             if node_id in run.values:
                 return run.values[node_id]
+            if action and action.holds:  # Temp variable: what it got last, also in an earlier run
+                return self._held.get((run.flow.name, node_id), "")
             known, last = self.last_result(run.flow.name, node_id)
             if run.test and known:
                 return last
@@ -607,6 +622,9 @@ class FlowRunner:
 
     def _remember(self, run: FlowRun, node: FlowNode, result: Any) -> None:
         self._keep(run, node.id, result)
+        action = self._actions.get(node.action) if node.action in self._actions else None
+        if action and action.holds:
+            self._held[(run.flow.name, node.id)] = result
 
     def _keep(self, run: FlowRun, key: str, value: Any) -> None:
         """A box's result (key = its id) or its settings (id + SETTINGS), for the data wires of this run (and this

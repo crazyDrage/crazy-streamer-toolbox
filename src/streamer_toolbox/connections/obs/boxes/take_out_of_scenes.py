@@ -9,11 +9,11 @@ class TakeOutOfScenes(ObsSceneBox):
 
     name = "take_out_of_scenes"
     label = "Take out of scenes"
-    help = "Takes every source of a list of {scene, source} out of its scene (what Add source to scenes gives). " \
+    help = "Takes every source of a list of {scene, source} out of its scene (what Spread source over scenes gives). " \
            "The source itself stays in OBS and in its other scenes (Remove source removes it everywhere). Gives " \
            "how many it took out"
     group = "Scenes"
-    hints = {"places": "a list of {scene, source}, e.g. from Add source to scenes"}
+    hints = {"places": "a list of {scene, source}, e.g. from Spread source over scenes"}
     labels = {"places": "Sources"}
 
     async def run(self, places: Any) -> int:

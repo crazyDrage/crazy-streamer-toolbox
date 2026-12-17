@@ -14,7 +14,7 @@ class BttvEmotes(Box):
     behind a Remembered value, and a Keep media locally box after it keeps the pictures on this PC."""
 
     name = "bttv_emotes"
-    label = "BetterTTV emotes"
+    label = "Get BetterTTV emotes in message"
     help = ("The BetterTTV emotes of a chat message as an emoji dictionary: each word that is in the emote list, "
             "and its picture. Join objects adds it to Twitch emotes' one. Keep media locally after it keeps the "
             "pictures on this PC")

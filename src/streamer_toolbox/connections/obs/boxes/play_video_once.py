@@ -13,10 +13,11 @@ class PlayVideoOnce(Box):
     label = "Play video once"
     help = "Plays a video (or sound) file, or one at an address (https://..., e.g. from Clip video address), in " \
            "a scene with its own new Media Source: sound settings like the Audio Mixer's, the place and size of " \
-           "another source if you like (then right above it, with its sound settings where yours are empty), and " \
+           "another source if you like (then right above or under it, with its sound settings where yours are empty), and " \
            "the source is removed again when the video is over"
     group = "Media"
-    labels = {"place_like": "Place like source", "wait": "Wait until it's over", "name": "Source name"}
+    labels = {"place_like": "Place like source", "wait": "Wait until it's over", "name": "Source name",
+              "under": "Under, not over"}
     editors = {"place": "obs_placement"}
     hints = {"name": "the new source's name in OBS (his 12-09); empty = the Place like source's name + _ and 6 "
                      "letters (e.g. clip_spot_3f9a1c), without one temp_video_3f9a1c. Two at once need two names",
@@ -26,6 +27,7 @@ class PlayVideoOnce(Box):
              "place_like": "takes this source's place and size in the scene (e.g. sound_alert) and goes right "
                            "above it; the sound settings left empty are its. Empty = top left, own size. Or set "
                            "up a place of its own below",
+             "under": "on: right under the Place like source; off: right above it",
              "wait": "off: the flow goes on as soon as it plays (seconds = how long it is), the source still "
                      "goes when it's over"}
     outputs = {"seconds": "number", "source": "text"}
@@ -37,6 +39,7 @@ class PlayVideoOnce(Box):
                         "place_like": self._obs_media_playback._requests.source_names}
 
     async def run(self, scene: str, file: str, name: str = "", monitoring: str = "", tracks: Any = "",
-                  volume: Any = "", place_like: str = "", wait: bool = True, place: Any = "") -> dict[str, Any]:
+                  volume: Any = "", place_like: str = "", under: bool = False, wait: bool = True,
+                  place: Any = "") -> dict[str, Any]:
         return await self._obs_media_playback.play_once(scene, file, monitoring, tracks, volume, place_like, wait, place,
-                                                        name=name)
+                                                        name=name, under=under)

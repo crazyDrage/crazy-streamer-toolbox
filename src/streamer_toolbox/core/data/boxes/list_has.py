@@ -6,7 +6,7 @@ from streamer_toolbox.core.interfaces.box import Box
 
 class ListHas(Box):
     name = "contains"
-    label = "List has"
+    label = "Is in list"
     help = "Goes on through 'then' if the list has the value, else through 'else'"
     group = "Read"
     ports = ("then", "else")

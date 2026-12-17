@@ -7,7 +7,7 @@ from streamer_toolbox.core.system.connection_programs import ConnectionPrograms
 
 class StartProgram(Box):
     name = "start_program"
-    label = "Start program"
+    label = "Start connection's program"
     help = "Starts the program of a connection (OBS, VTube Studio, Streamer.bot, ...): the path added on its tab " \
            "under Connections (Add program path). Not again when it already runs. Doesn't wait for it: the flow " \
            "goes on at once"

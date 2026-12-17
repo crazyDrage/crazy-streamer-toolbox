@@ -44,16 +44,17 @@ class ObsMediaPlayback:
 
     async def play_once(self, scene: str, file: str, monitoring: str = "", tracks: Any = "",
                         volume: Any = "", place_like: str = "", wait: bool = True,
-                        place: Any = "", name: str = "") -> dict[str, Any]:
+                        place: Any = "", name: str = "", under: bool = False) -> dict[str, Any]:
         """His 12-09: the new source is called `name`; empty: the Place like source's name + _<hash>, without
-        one temp_video_<hash>."""
+        one temp_video_<hash>. under: right under the Place like source instead of above it (his 12-15)."""
         name = str(name or "").strip() or f"{str(place_like or '').strip() or 'temp_video'}_{uuid.uuid4().hex[:6]}"
         online = str(file).strip().casefold().startswith(ADDRESS_STARTS)
         length = None if online else AnimationLength.seconds(Path(str(file).strip()))
         made = await self.new_media_source(scene, file, name, keep_last_frame=length is not None)
         name = made["source"]
         try:
-            await self._set_up(scene, name, made["item_id"], monitoring, tracks, volume, place_like, place)
+            await self._set_up(scene, name, made["item_id"], monitoring, tracks, volume, place_like, place,
+                              to_bool(under))
             await self._requests("SetSceneItemEnabled", {"sceneName": scene, "sceneItemId": made["item_id"],
                                                          "sceneItemEnabled": True})
         except BaseException:
@@ -111,7 +112,7 @@ class ObsMediaPlayback:
                 "seconds": _seconds(status.get("mediaDuration")), "position": _seconds(status.get("mediaCursor"))}
 
     async def _set_up(self, scene: str, name: str, item: int, monitoring: str, tracks: Any, volume: Any,
-                      place_like: str, place: Any = "") -> None:
+                      place_like: str, place: Any = "", under: bool = False) -> None:
         """His 12-09: with a source to place like (the template), the new source goes right above it, and the sound
         settings left empty (monitoring, tracks, volume) are the template's; its balance and sync offset too.
         Without a template: monitor and output, OBS's default tracks, full volume, as before."""
@@ -144,11 +145,8 @@ class ObsMediaPlayback:
                 "sceneItemTransform": ObsPlacement.from_value(place).to_transform()})
         elif template is not None:
             await self._place_like_item(scene, item, template)
-        if template is not None:  # right above the template (a new source starts on top of the scene)
-            index = (await self._requests("GetSceneItemIndex", {"sceneName": scene,
-                                                                "sceneItemId": template}))["sceneItemIndex"]
-            await self._requests("SetSceneItemIndex", {"sceneName": scene, "sceneItemId": item,
-                                                       "sceneItemIndex": index + 1})
+        if template is not None:  # right above the template, or right under it
+            await self._requests.put_next_to(scene, item, template, under)
 
     async def _audio_of(self, source: str) -> dict[str, Any]:
         """The template's sound settings OBS gives; a source without sound (an image, a colour) gives none."""

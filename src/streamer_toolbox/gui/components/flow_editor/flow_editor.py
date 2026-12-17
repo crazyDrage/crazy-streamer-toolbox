@@ -641,7 +641,7 @@ class FlowEditor:
             return
         inputs = {name: _typed(value) for name, value in values.items() if value not in (None, "")}
         typed = {name: _typed(value) for name, value in event.items()}
-        self._show_test(*await self._runner.test_run(self._draft.to_flow(), inputs, typed, start=chosen["start"]))
+        await self._show_test(*await self._runner.test_run(self._draft.to_flow(), inputs, typed, start=chosen["start"]))
 
     def _stop(self) -> None:
         stopped = self._runner.stop(self._draft.name)
@@ -668,14 +668,14 @@ class FlowEditor:
             return
         start = next((t.id for t in self._draft.triggers if self._last_start(t.id)[0]), START)
         event = self._last_start(start)[1] or {}
-        self._show_test(*await self._runner.test_run(self._draft.to_flow(), None, event, start_at=node_id,
+        await self._show_test(*await self._runner.test_run(self._draft.to_flow(), None, event, start_at=node_id,
                                                      start=start))
 
-    def _show_test(self, results: list[dict], error: Exception | None) -> None:
+    async def _show_test(self, results: list[dict], error: Exception | None) -> None:
         failed = getattr(error, "node_id", None)
         self._ran = frozenset() if error else frozenset(r["box"] for r in results if not r.get("skipped"))
         if self._view == "boxes":
-            self._boxes.show_run(results, failed, str(getattr(error, "cause", error or "")))
+            await self._boxes.show_run(results, failed, str(getattr(error, "cause", error or "")))
         if error is None:
             ui.notify(f"Test run done: {len(results)} boxes ran", type="positive")
         else:

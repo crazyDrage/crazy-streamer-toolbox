@@ -18,6 +18,7 @@ from streamer_toolbox.core.files.box_value_files import BoxValueFiles
 from streamer_toolbox.core.flows.box_wire import SETTINGS, WIRE_IN, box_source, is_wire_in
 from streamer_toolbox.core.flows.flow import END_LINE
 from streamer_toolbox.core.flows.flow_runner import FlowRunner
+from streamer_toolbox.core.values.value_kinds import line_kinds
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.core.variables.boxes.variable_box import NO_GROUP, groups_and_none, names_in_group
 from streamer_toolbox.gui.components.flow_editor.action_picker import ActionPicker, SwitchedOff
@@ -101,9 +102,11 @@ class NodeEditor:
                     ui.separator().classes("opacity-40")
                 if name == action.value_lines:
                     lines = node.params.get(name)
+                    kinds = node.params.get(line_kinds(name))
                     ValueLinesInput(lines if isinstance(lines, dict) else {},
                                     lambda value, moved, n=name: self._set_lines(node, n, value, moved),
-                                    _hint(action, name, node), self._variables).build()
+                                    _hint(action, name, node), self._variables, kinds if isinstance(kinds, dict)
+                                    else {}, lambda value, n=name: self._set_line_kinds(node, n, value)).build()
                     continue
                 if name in action.editors:  # a value the box keeps itself, edited in its own window
                     EDITORS[action.editors[name]](
@@ -370,10 +373,18 @@ class NodeEditor:
 
         def edit() -> None:
             node.params[name] = lines
+            kinds = node.params.get(line_kinds(name))
+            if isinstance(kinds, dict):  # a line's kind goes with its name, and away with it
+                renamed = {(moved[1] if line == moved[0] and moved[1] else line): kind for line, kind in kinds.items()}
+                node.params[line_kinds(name)] = {line: kind for line, kind in renamed.items() if line in lines}
             if moved[0]:
                 self._draft.rename_output(node.id, *moved)
 
         self._on_change(rebuild=True, edit=edit)
+
+    def _set_line_kinds(self, node: NodeDraft, name: str, kinds: dict[str, str]) -> None:
+        """A kind picked for a Value box's line: the form is drawn again (a file kind gets its file button)."""
+        self._on_change(rebuild=True, edit=lambda: node.params.__setitem__(line_kinds(name), kinds))
 
     def _set(self, node: NodeDraft, key: str, value: Any) -> None:
         setattr(node, key, value)

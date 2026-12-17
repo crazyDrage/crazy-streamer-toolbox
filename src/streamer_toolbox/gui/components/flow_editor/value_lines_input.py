@@ -5,12 +5,15 @@ from typing import Any
 
 from nicegui import ui
 
+from streamer_toolbox.core.flows.flow_runner import KINDS
 from streamer_toolbox.core.variables.boxes.variable_box import grouped_names
 from streamer_toolbox.core.variables.variable_store import VariableStore
+from streamer_toolbox.gui.components.file_dialog import FileDialog
 from streamer_toolbox.gui.components.flow_editor.move_buttons import move_buttons
 from streamer_toolbox.gui.components.flow_editor.param_input import ParamInput
 
 LINE_NAME = re.compile(r"\w+")  # a line is wired as ${box.n3.<name>}
+GUESS = ""  # a line without a kind: read for what it holds (0.5 a number, true a yes, [1] a list)
 
 
 class ValueLinesInput:
@@ -20,11 +23,17 @@ class ValueLinesInput:
 
     on_change(lines, moved) gets the new {name: value} each time; moved is None while a value is typed, else the
     dots changed: (old, new) for a renamed line, whose wires follow it, (old, "") for one taken away, ("", "")
-    for one added or moved (or a name that wasn't taken: the form shows the old one again)."""
+    for one added or moved (or a name that wasn't taken: the form shows the old one again).
+
+    Each line has a kind like the Input box's inputs (his 12-13): {line: kind} in `kinds`, on_kinds gets it when
+    one is picked. A file kind gives the line a file button."""
 
     def __init__(self, lines: dict[str, Any], on_change: Callable[[dict[str, Any], tuple[str, str] | None], None],
-                 hint: str = "", variables: VariableStore | None = None) -> None:
+                 hint: str = "", variables: VariableStore | None = None, kinds: dict[str, str] | None = None,
+                 on_kinds: Callable[[dict[str, str]], None] | None = None) -> None:
         self._lines = dict(lines)
+        self._kinds = dict(kinds or {})
+        self._on_kinds = on_kinds
         self._variables = variables
         self._on_change = on_change
         self._hint = hint
@@ -33,16 +42,32 @@ class ValueLinesInput:
         with ui.column().classes("w-full gap-1"):
             ui.label("values").classes("text-sm font-semibold")
             for number, (name, value) in enumerate(self._lines.items(), 1):
-                with ui.row().classes("items-center no-wrap w-full gap-2"):
-                    ui.input("name", value=name).props("outlined dense").classes("w-32 shrink-0") \
-                        .on("blur", lambda e, n=name: self._rename(n, e.sender.value))
-                    ui.input("value", value="" if value is None else str(value),
-                             on_change=lambda e, n=name: self._set(n, e.value)) \
-                        .props("outlined dense").classes("flex-1 min-w-0")
-                    if len(self._lines) > 1:
-                        move_buttons(number, len(self._lines), lambda step, n=name: self._move(n, step))
-                    ui.button(icon="close", on_click=lambda n=name: self._remove(n)) \
-                        .props("flat round dense size=sm").tooltip("Take this value away (and its dot)")
+                # like the Input box's inputs: name and kind, the value on a line of its own (no room for three)
+                with ui.column().classes("gap-1 w-full pb-2"):
+                    with ui.row().classes("items-center no-wrap w-full gap-2"):
+                        ui.input("name", value=name).props("outlined dense").classes("flex-1 min-w-0") \
+                            .on("blur", lambda e, n=name: self._rename(n, e.sender.value))
+                        if self._on_kinds is not None:
+                            ui.select({GUESS: "Guess", **{k: KINDS.get(k).title for k in KINDS.names()}},
+                                      value=self._kinds.get(name) if self._kinds.get(name) in KINDS else GUESS,
+                                      label="kind", on_change=lambda e, n=name: self.set_kind(n, e.value)) \
+                                .props("outlined dense options-dense").classes("w-32 shrink-0") \
+                                .tooltip("What the value is: Guess reads it for what it holds (0.5 a number, true "
+                                         "a yes); Text keeps 007 as text; a sound, picture or video gets a file "
+                                         "picker")
+                        if len(self._lines) > 1:
+                            move_buttons(number, len(self._lines), lambda step, n=name: self._move(n, step))
+                        ui.button(icon="close", on_click=lambda n=name: self._remove(n)) \
+                            .props("flat round dense size=sm").tooltip("Take this value away (and its dot)")
+                    with ui.row().classes("items-center no-wrap w-full gap-1"):
+                        field = ui.input("value", value="" if value is None else str(value),
+                                         on_change=lambda e, n=name: self._set(n, e.value)) \
+                            .props("outlined dense").classes("flex-1 min-w-0")
+                        kind = KINDS.get(self._kinds[name]) if self._kinds.get(name) in KINDS else None
+                        if kind is not None and kind.extra == "files":
+                            ui.button(icon="folder_open",
+                                      on_click=lambda f=field, k=kind.setting: self._pick(f, k)) \
+                                .props("flat round dense").tooltip("Pick a file on this PC")
             with ui.row().classes("gap-1"):
                 ui.button("Add value", icon="add", on_click=self._add).props("no-caps outline dense")
                 if self._variables is not None:
@@ -50,6 +75,19 @@ class ValueLinesInput:
                         .props("no-caps outline dense").tooltip("A line with a variable's value as it is now")
             if self._hint:
                 ui.label(self._hint).classes("text-xs opacity-60")
+
+    def set_kind(self, name: str, kind: str) -> None:
+        if kind == GUESS:
+            self._kinds.pop(name, None)
+        else:
+            self._kinds[name] = kind
+        self._on_kinds(dict(self._kinds))
+
+    @staticmethod
+    async def _pick(field: ui.input, endings: tuple[str, ...]) -> None:
+        path = await FileDialog(endings).open(field.value or "")
+        if path:
+            field.set_value(path)
 
     def _set(self, name: str, value: str) -> None:
         self._lines[name] = value

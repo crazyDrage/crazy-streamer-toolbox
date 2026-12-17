@@ -10,7 +10,7 @@ SHORTEST_PAUSE = 0.05  # between rounds: a round of quick boxes can't take the t
 
 class Loop(Box):
     name = "loop"
-    label = "Loop (start / stop)"
+    label = "Loop until stopped"
     help = "Runs what's wired to 'each' again and again, one round after the other, until a wire reaches its " \
            "'stop' dot (e.g. the same button pressed again, through a flow input start / stop). Then 'stopped' " \
            "goes on. A second start while it loops does nothing, or runs a loop of its own alongside (Started again " \

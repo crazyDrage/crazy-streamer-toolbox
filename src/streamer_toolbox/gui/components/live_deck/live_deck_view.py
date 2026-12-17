@@ -39,11 +39,15 @@ EDIT_KEY = "live_editing"  # app.storage.user: editing stays on when another pag
 CLIPBOARD_KEY = "live_clipboard"  # app.storage.user: the button Copy kept, to paste on any page
 KEYED = "tb_deck_key"  # live_deck.js, editing: Ctrl+C / X / V / Z, Delete, Escape {key, index, x, y} (under the mouse)
 START_KEY = "live_start_page"  # app.storage.user: the page this device opens Live with (his 11-18 pick 14)
-PICKED = "tb_deck_cell"  # a right-click on the page while editing: {x, y}, the cell under the mouse
+PICKED = "tb_deck_cell"  # a right-click on the page: {x, y, index}, the cell under the mouse and its button (or null)
 # the cell under the mouse, worked out in the browser (the page knows its columns and rows)
-PICK_CELL = ("(e) => { const b = e.currentTarget; const r = b.getBoundingClientRect(); emitEvent('tb_deck_cell', "
-             "{x: Math.floor((e.clientX - r.left) / r.width * Number(b.dataset.columns)), "
-             "y: Math.floor((e.clientY - r.top) / r.height * Number(b.dataset.rows))}); }")
+# the page's one right-click menu shows a button's items or the page's at once (live_deck.css: tb-deck-on-button on
+# the body), before the server knows which button it is
+PICK_CELL = ("(e) => { const b = e.currentTarget; const r = b.getBoundingClientRect(); "
+             "const t = e.target.closest('.tb-deck-button'); document.body.classList.toggle('tb-deck-on-button', !!t); "
+             "emitEvent('tb_deck_cell', {x: Math.floor((e.clientX - r.left) / r.width * Number(b.dataset.columns)), "
+             "y: Math.floor((e.clientY - r.top) / r.height * Number(b.dataset.rows)), "
+             "index: t ? Number(t.dataset.index) : null}); }")
 # run in the browser: it only allows full screen from the click itself (no trip to the server first)
 FULL_SCREEN = ("() => document.fullscreenElement ? document.exitFullscreen() : "
                "document.documentElement.requestFullscreen().catch((e) => console.warn('full screen:', e))")
@@ -95,6 +99,7 @@ class LiveDeckView:
         self._seen = store.version
         self._running: dict[int, int] = {}  # id() of a button → how many of its presses still run (this tab)
         self._spot: tuple[int, int] | None = None  # the cell last right-clicked while editing
+        self._aimed: int | None = None  # the button last right-clicked (its index on the page shown)
         self._bare = bare
         self._bar_open = False  # full screen: the bar on the left (pages, last / next, leave full screen)
 
@@ -260,28 +265,6 @@ class LiveDeckView:
                 ui.label(label).classes("tb-deck-label")
             if self._editing:
                 ui.element("div").classes("tb-deck-grip")
-            if not self._bare:  # the menu also outside editing (his 11-18: "at least an edit option")
-                tile.on("contextmenu", js_handler="(e) => e.stopPropagation()")  # not the page's menu too
-                with ui.context_menu():  # his "go" of 2026-10-14
-                    self._edit_switch_item()
-                    ui.menu_item("Change", on_click=lambda: self._edit(page, index)).props("dense")
-                    ui.menu_item("Copy", on_click=lambda: self._copy(page, index)).props("dense") \
-                        .tooltip("Keep it to paste on any page: right-click a free spot, Paste button here")
-                    ui.menu_item("Cut", on_click=lambda: self._cut(page, index)).props("dense") \
-                        .tooltip("Copy, then take it off this page")
-                    ui.menu_item("Duplicate", on_click=lambda: self._duplicate(page, index)).props("dense")
-                    if self._exchange is not None:
-                        ui.menu_item("Export", on_click=lambda: self._exchange.export_button(
-                            page.name, index, page.buttons[index].label)).props("dense") \
-                            .tooltip("This button and the flow it starts, as a file or as text for a chat")
-                    if len(self._deck.pages) > 1:
-                        ui.menu_item("Move to page ...", on_click=lambda: self._move_to_page(page, index)) \
-                            .props("dense")
-                    if len(page.buttons) > 1:
-                        ui.menu_item("Swap places ...", on_click=lambda: self._start_swap(index)).props("dense") \
-                            .tooltip("Then click the button it swaps places with")
-                    ui.menu_item("Delete", on_click=lambda: self._delete(page, index)).props("dense") \
-                        .classes("text-negative")
         if not known:
             gone = f"page {button.params.get('page', '')}" if button.action == GO_TO_PAGE else button.action
             tile.tooltip(f"{gone} isn't there anymore (renamed or deleted?): edit it")
@@ -511,22 +494,50 @@ class LiveDeckView:
         self._save()
 
     def _board_menu(self, page: DeckPage) -> None:
-        """Right-click on the page (his 11-17: "no option to right-click and add a button"): add a button or
-        paste the copied one, at the cell under the mouse; editing on or off."""
+        """The page's one right-click menu. On a button (his "go" of 2026-10-14; also outside editing, his 11-18:
+        "at least an edit option"): change, copy, cut ... that button. On a free spot (his 11-17: "no option to
+        right-click and add a button"): add a button or paste the copied one at the cell under the mouse. Editing
+        on or off in both. One menu for the page instead of one per button (his 12-16: page switches were slow)."""
         ui.context.slot.parent.on("contextmenu", js_handler=PICK_CELL)
         copied = self._user.get(CLIPBOARD_KEY)
         with ui.context_menu():
             self._edit_switch_item()
-            ui.menu_item("Add button here", on_click=lambda: self._edit(page, None, self._spot)).props("dense")
-            paste = ui.menu_item("Paste button here" + (f": {copied.get('label', '')}" if copied else ""),
-                                 on_click=lambda: self._paste(page, self._spot)).props("dense")
-            if not copied:
-                paste.disable()
-            if self._exchange is not None:
-                ui.separator()
-                ui.menu_item("Export this page", on_click=lambda: self._exchange.export_page(page.name)) \
-                    .props("dense")
-                ui.menu_item("Import ...", on_click=lambda: self._import(page.name)).props("dense")
+            with ui.element("div").classes("tb-deck-button-items"):
+                self._button_items(page)
+            with ui.element("div").classes("tb-deck-board-items"):
+                ui.menu_item("Add button here", on_click=lambda: self._edit(page, None, self._spot)).props("dense")
+                paste = ui.menu_item("Paste button here" + (f": {copied.get('label', '')}" if copied else ""),
+                                     on_click=lambda: self._paste(page, self._spot)).props("dense")
+                if not copied:
+                    paste.disable()
+                if self._exchange is not None:
+                    ui.separator()
+                    ui.menu_item("Export this page", on_click=lambda: self._exchange.export_page(page.name)) \
+                        .props("dense")
+                    ui.menu_item("Import ...", on_click=lambda: self._import(page.name)).props("dense")
+
+    def _button_items(self, page: DeckPage) -> None:
+        """The right-click menu's items for the button under the mouse (`_aimed`)."""
+        def on_it(do: Callable[[int], Any]) -> Callable[[], Any]:
+            return lambda: do(self._aimed) if self._aimed is not None and self._aimed < len(page.buttons) else None
+
+        ui.menu_item("Change", on_click=on_it(lambda i: self._edit(page, i))).props("dense")
+        ui.menu_item("Copy", on_click=on_it(lambda i: self._copy(page, i))).props("dense") \
+            .tooltip("Keep it to paste on any page: right-click a free spot, Paste button here")
+        ui.menu_item("Cut", on_click=on_it(lambda i: self._cut(page, i))).props("dense") \
+            .tooltip("Copy, then take it off this page")
+        ui.menu_item("Duplicate", on_click=on_it(lambda i: self._duplicate(page, i))).props("dense")
+        if self._exchange is not None:
+            ui.menu_item("Export", on_click=on_it(lambda i: self._exchange.export_button(
+                page.name, i, page.buttons[i].label))).props("dense") \
+                .tooltip("This button and the flow it starts, as a file or as text for a chat")
+        if len(self._deck.pages) > 1:
+            ui.menu_item("Move to page ...", on_click=on_it(lambda i: self._move_to_page(page, i))).props("dense")
+        if len(page.buttons) > 1:
+            ui.menu_item("Swap places ...", on_click=on_it(self._start_swap)).props("dense") \
+                .tooltip("Then click the button it swaps places with")
+        ui.menu_item("Delete", on_click=on_it(lambda i: self._delete(page, i))).props("dense") \
+            .classes("text-negative")
 
     def _edit_switch_item(self) -> None:
         """The first line of a right-click menu: the pencil / check mark of the bar."""
@@ -536,6 +547,8 @@ class LiveDeckView:
 
     def _picked(self, cell: dict[str, Any]) -> None:
         self._spot = (int(cell.get("x", 0)), int(cell.get("y", 0)))
+        index = cell.get("index")
+        self._aimed = int(index) if isinstance(index, (int, float)) else None
 
     def _copy(self, page: DeckPage, index: int) -> None:
         """Keeps the button (this browser) to paste on any page (his 11-17: "copy a button and post it in a

@@ -5,7 +5,7 @@ from streamer_toolbox.connections.tits.boxes.tits_box import TitsBox
 
 class GetTITSItems(TitsBox):
     name = "get_items"
-    label = "Get T.I.T.S. items"
+    label = "Get all T.I.T.S. items"
     help = "The items T.I.T.S. has now: their names and how many"
     live = True
     outputs = {"count": "number", "names": "list"}

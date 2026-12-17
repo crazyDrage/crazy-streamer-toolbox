@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 class MoveModelBy(Box):
     name = "move_model_by"
-    label = "Move model by (from where it is)"
+    label = "Nudge model"
     help = "Moves the model from where it is now, e.g. x -0.2 = a bit to the left (the screen is -1 to 1 wide). " \
            "0 = keep that one"
     group = "Model position"

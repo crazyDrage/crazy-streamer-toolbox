@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 class PlaceLikeSource(Box):
     name = "place_like"
-    label = "Place like source"
+    label = "Same place as source"
     help = "Gives a source the spot and size another source has in the scene (e.g. a new video where sound_alert " \
            "is)"
     group = "Sources"

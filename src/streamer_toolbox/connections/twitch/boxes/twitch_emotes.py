@@ -20,7 +20,7 @@ class TwitchEmotes(Box):
     round 90)."""
 
     name = "emotes"
-    label = "Twitch emotes"
+    label = "Get Twitch emotes in message"
     help = ("The emotes of a Twitch chat message as an emoji dictionary: each emote's name and its picture's "
             "address. For an event's emoji_dict value: a text shows those words as their pictures. Keep media "
             "locally after it keeps the pictures on this PC")

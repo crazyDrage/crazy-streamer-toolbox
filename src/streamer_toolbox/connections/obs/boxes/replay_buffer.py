@@ -3,7 +3,7 @@ from streamer_toolbox.connections.obs.boxes.obs_output_box import ObsOutputBox, 
 
 class ReplayBuffer(ObsOutputBox):
     name = "replay_buffer"
-    label = "Replay buffer"
+    label = "Control replay buffer"
     help = "Saves the replay buffer as a clip (the last seconds it keeps; set under Settings → Output → Replay " \
            "Buffer), or starts / stops it"
     options = {"action": _choices(REPLAY)}

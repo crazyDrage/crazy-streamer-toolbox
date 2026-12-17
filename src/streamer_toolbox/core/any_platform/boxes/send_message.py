@@ -19,7 +19,7 @@ class SendMessage(Box):
     (his 12-10: "a default account to send messages option in the connection")."""
 
     name = "send_message"
-    label = "Send message"
+    label = "Send chat message"
     help = "Writes in the chat of the platform you name (e.g. the platform of an Any platform trigger), or with " \
            "Send to all in every connected platform's chat, as the account set on its tab under Send chat " \
            "messages as. Gives the platforms it wrote to"

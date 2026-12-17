@@ -57,6 +57,8 @@ class FlowBoxView:
         self._numbers: dict[int, str] = {}
         self._listening = False
         self._shown: str | None = None  # the debug marks on the page now
+        self._drawn_dots: dict[str, list[tuple[str, str]]] = {}  # each box's data dots as last drawn
+        self._following = False  # follow_results is redrawing
         self._test_run = test_run  # the editor's Test run (a Start box's panel offers it)
         self._test_from = test_from  # the editor's Test run from one box on (the right click menu)
         self._start: str | None = None  # a Start box or Input is clicked: its panel shows
@@ -108,7 +110,7 @@ class FlowBoxView:
                 .props("dense").classes("text-xs shrink-0") \
                 .tooltip("A long orange wire fades and its ends get a tag naming the other end. It still works; "
                          "hover it to see it")
-        ui.timer(2.0, self._show_last)  # debug: values of a run started elsewhere (SAMMI, a redeem) show up
+        ui.timer(2.0, self._tick)  # values of a run started elsewhere (SAMMI, a redeem, Test box) show up
         if not self._listening:  # the page may build this view several times (view switch)
             ui.on("tb_flow_node", self._node_selected)
             ui.on("tb_flow_removed", self._node_removed)
@@ -513,6 +515,7 @@ class FlowBoxView:
     def _draw(self) -> None:
         data = self._graph.build(self._draft)
         self._numbers = {int(k): v["data"]["node"] for k, v in data["drawflow"]["Home"]["data"].items()}
+        self._drawn_dots = self._dots_now()
         picked = [self._number_of(n) for n in self._picked if n in self._numbers.values()]
         groups = [_group_data(g) for g in self._draft.groups]
         ui.run_javascript(f"tbFlowInit({json.dumps(ELEMENT_ID)}, {json.dumps(data)}, "
@@ -540,6 +543,26 @@ class FlowBoxView:
         ui.notify(f"Cleared {gone} box result{'s' if gone != 1 else ''}" if gone else "Nothing to clear",
                   type="positive" if gone else "info")
 
+    async def _tick(self) -> None:
+        await self.follow_results()
+        self._show_last()
+
+    def _dots_now(self) -> dict[str, list[tuple[str, str]]]:
+        return {node.id: self._editor.dots.data_outputs(node) for node in self._draft.nodes}
+
+    async def follow_results(self) -> None:
+        """A run gave a box its first (or a new) result: a box whose dots follow it (Object values: one per key of
+        what is wired in) is drawn again with them. His 12-13: "`Objects · Object values` is not updating until I
+        do a reload of the flow"; only a new drawing makes dots (like _data_wired)."""
+        if self._following or not self._numbers or self._dots_now() == self._drawn_dots:
+            return
+        self._following = True
+        try:
+            await self.sync()
+            self._draw()
+        finally:
+            self._following = False
+
     def _show_last(self) -> None:
         """Debug: every box shows the full value it gave last time; only sent to the page when something changed."""
         if not self._debug():
@@ -557,8 +580,9 @@ class FlowBoxView:
                 marks[number] = {"text": ResultView.text(value), "failed": False, "debug": True}
         return json.dumps(marks, sort_keys=True, default=str)
 
-    def show_run(self, results: list[dict], failed: str | None, error: str) -> None:
+    async def show_run(self, results: list[dict], failed: str | None, error: str) -> None:
         """After a Test run: each box shows what it gave (last time, if it ran more often), the failed one why."""
+        await self.follow_results()
         marks: dict[int, dict] = {}
         for entry in results:
             node_id = entry.get("box")

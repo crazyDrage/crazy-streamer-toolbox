@@ -8,7 +8,7 @@ class VariableExists(VariableBox):
     Variable exists`"): Group first, Name lists only that group's variables, like Get variable."""
 
     name = "exists"
-    label = "Variable exists"
+    label = "Has variable"
     help = "Goes on through 'then' if the variable is there (and its field, when one is given), else 'else'. " \
            "Pick the Group first: Name then lists its variables"
     group = "Variables"

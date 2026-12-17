@@ -83,12 +83,12 @@ class ActionRegistry:
             keys_of: str = "", output_names: str = "", alongside: str = "",
             freeze: bool | None = False, lines_from: str = "",
             starts: dict[str, tuple[str, ...]] | None = None, copies: str = "",
-            first_only: bool = False, keeps: bool = False, writes_back: str = "",
+            first_only: bool = False, keeps: bool = False, holds: bool = False, writes_back: str = "",
             follows: dict[str, str] | None = None) -> None:
         """See RegisteredAction for what options, capture, group, ports, flow_only, join, live, outputs,
         port_fields, labels, hints, editors, entries, fills, live_hints, files, colors, many,
         lights, shown, typed, value_lines, data_only, entry_fields, named_lines, toggles, offered, ends_flow, gives_back,
-        once_per_flow, retrigger, variable_fields, keys_of, output_names, alongside, freeze, lines_from, starts, copies, first_only, keeps, writes_back and follows mean."""
+        once_per_flow, retrigger, variable_fields, keys_of, output_names, alongside, freeze, lines_from, starts, copies, first_only, keeps, holds, writes_back and follows mean."""
         if name in self._actions:
             raise ValueError(f"action {name!r} is already registered")
         self._actions[name] = RegisteredAction(name, handler, description, label, dict(options or {}), capture,
@@ -104,7 +104,7 @@ class ActionRegistry:
                                                once_per_flow, retrigger, tuple(variable_fields), keys_of,
                                                output_names, alongside, freeze=freeze, lines_from=lines_from,
                                                starts={dot: tuple(names) for dot, names in (starts or {}).items()},
-                                               copies=copies, first_only=first_only, keeps=keeps,
+                                               copies=copies, first_only=first_only, keeps=keeps, holds=holds,
                                                writes_back=writes_back, follows=dict(follows or {}))
         self._with_account(name)
 

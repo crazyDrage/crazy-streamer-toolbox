@@ -4,9 +4,9 @@
 |---|---|---|---|---|---|---|---|
 | Send charity | `event.send.charity` | - | - | - | - | - |  |
 | Send chat | `event.send.chat` | - | - | - | - | - |  |
-| Send chat_deleted | `event.send.chat_deleted` | - | - | - | - | - |  |
+| Send chat deleted | `event.send.chat_deleted` | - | - | - | - | - |  |
 | Send cheer | `event.send.cheer` | - | - | - | - | - |  |
-| Send community_gift | `event.send.community_gift` | - | - | - | - | - |  |
+| Send community gift | `event.send.community_gift` | - | - | - | - | - |  |
 | Send follow | `event.send.follow` | 2026-11-01 | - | - | - | - |  |
 | Send gift | `event.send.gift` | - | - | - | - | - |  |
 | Send member | `event.send.member` | - | - | - | - | - |  |

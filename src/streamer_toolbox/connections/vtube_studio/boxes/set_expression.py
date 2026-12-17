@@ -3,7 +3,7 @@ from streamer_toolbox.connections.vtube_studio.boxes.vts_expression_box import V
 
 class SetExpression(VtsExpressionBox):
     name = "set_expression"
-    label = "Set expression"
+    label = "Expression on / off"
     help = "Switches an expression (.exp3.json) on or off"
     group = "Expressions"
 

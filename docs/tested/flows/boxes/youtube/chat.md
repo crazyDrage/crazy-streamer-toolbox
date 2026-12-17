@@ -1,4 +1,4 @@
-# Flows > Boxes > Youtube > Chat
+# Flows > Boxes > YouTube > Chat
 
 | What | Name in the code | AI checked | Works | Understandable | Usable | Last change | Note |
 |---|---|---|---|---|---|---|---|

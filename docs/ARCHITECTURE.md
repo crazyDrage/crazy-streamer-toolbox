@@ -64,7 +64,7 @@ core/                    shared building blocks, no service-specific code. Every
                          ConnectionStatus, ConnectionState, SettingField, NotConnectedError; connection_kinds
                          (Connection.kind: the groups of sort by Type) and connection_sorting (the overview's
                          Name / Type / Connected order, the side menu's too);
-                         boxes/wait_until_connected = logic.wait_until_connected (his 11-22: after Start program;
+                         boxes/wait_until_connected = logic.wait_until_connected (his 11-22: after Start connection's program;
                          looks at the status, ConnectionManager.check = one keep_alive every 2 s while it waits)
                          boxes/is_connected = system.is_connected (his 12-09: Programs · Is connected, then /
                          else like If; one check, never waits; switched off = else)
@@ -149,24 +149,24 @@ core/                    shared building blocks, no service-specific code. Every
                          RemoteAccess (who may open the pages: this PC always, other devices with the [access]
                          password when [api] host = 0.0.0.0), PasswordHash (salted PBKDF2), LoginThrottle, SignedInDevices
                          (signed-in browsers by session cookie id, config/signed_in_devices.json)
-  popups/                PopupActions: popup.message (Show message) and popup.ask (Ask yes/no; ports yes / no /
+  popups/                PopupActions: popup.message (Show message) and popup.ask (Ask yes or no; ports yes / no /
                          no_answer) on every open toolbox screen, through MessageService and ConfirmService
   data/                  ListActions (list.add / remove / contains / size / get / random), JsonActions (json.read /
                          write), box_value helpers (to_list, to_bool, same = If-style equality, kind_of /
                          understand / to_kind: number / text / yes/no / list / object); ObjectActions (object.get /
                          has / keys / values / set / remove / build: on wired objects, changing gives a new one),
                          TextActions (text.split / join / replace / length / case / trim)
-  system/                ProgramActions (system.run = Run program: output / exit code / timeout, flow only;
+  system/                ProgramActions (system.run = Run program and wait: output / exit code / timeout, flow only;
                          system.open_website = Open website: webbrowser.open, http(s) or an .html file on this PC, flow only;
                          system.start_steam_game = Start Steam game: steam://rungameid/<App ID> through webbrowser.open, flow only),
                          ConnectionPrograms (his 11-22: Connection.program = its program's file names; the path
                          in toolbox.toml [programs], set on its tab (ProgramRow: searched only when he presses Add program
                          path or Find, his "not just because we can") with ProgramFinder:
                          RunningPrograms first, then InstalledPrograms = App Paths, Settings → Apps, Steam;
-                         system.start_program = Start program, start_detached: lives on without the toolbox;
+                         system.start_program = Start connection's program, start_detached: lives on without the toolbox;
                          system.close_program = Close program: ProgramCloser by file names, process_close =
                          WM_CLOSE to its windows (Linux SIGTERM) or End task with Force),
-                         TimeActions (time.now = Date and time, time.since); ToolboxLauncher, ToolboxRestart,
+                         TimeActions (time.now = Get date and time, time.since); ToolboxLauncher, ToolboxRestart,
                          ParentWatch (see "Starting and restarting"); the toolbox's own update (next release
                          plan, part 1): ToolboxUpdate (GitHub's newest release at every start and every 6 hours, newer than
                          core/app_version.APP_VERSION → ToolboxRelease; prepare() downloads, checks the SHA-256,
@@ -561,7 +561,7 @@ Reward on / off keep the id too (older flows' names still work).
   a trigger only hears it when its match names `shared` (FlowTrigger), points and StreamElements-style session
   data skip it. Event: chat · Twitch hears it (`PLATFORM_MATCH`). Whether the chat is shared: the events
   channel.shared_chat.begin / update / end → `twitch.shared_chat_start` / `_change` / `_end` (active, channels =
-  the other channels, host), and SharedChatLookup (Helix shared_chat/session + users) for the box Shared chat and
+  the other channels, host), and SharedChatLookup (Helix shared_chat/session + users) for the box Get shared chat and
   the tab's "Shared chat" line (asked once on connect, then kept by the events). VTS events: VtsConnection.EVENTS.
 - FlowTriggerRouter starts every matching flow side by side. Before a start: QUIET kinds skip while running,
   FlowCooldowns (flow.cooldown, flow.user_cooldown by user_login) hold it back. Failed or held back + flow
@@ -665,19 +665,19 @@ class attributes are the RegisteredAction options below, `help` / `label` the te
   running. It yields ("each", {"round": n}): a generator may yield (port, value), and the runner remembers the
   value as the box's result for that round (the orange dot `round`, outputs={"round": "number"}). Rounds of any
   generator don't add up toward MAX_RUNS; a run keeps its latest 1000 results. Test box: the first 20 ports.
-- Colour from numbers (logic.color): red, green, blue 0-255 → hex (#FF8000), kept inside 0-255. His rainbow
+- Make colour from numbers (logic.color): red, green, blue 0-255 → hex (#FF8000), kept inside 0-255. His rainbow
   horns (config/flows/rainbow_horns.toml) are built from plain boxes around it (his rule, 10-19: no box that is
   the whole solution; a "Colour steps" box was taken out again): variables rainbow_r / _g / _b and
   rainbow_phase 1-6; per round Get from list (which colour, where to: Value lists) → If below? → Choose value
-  + / - → Math on variable → Clamp → Set variable → Colour from numbers → Tint model, and If arrived → phase + 1
+  + / - → Math on variable → Clamp → Set variable → Make colour from numbers → Tint model, and If arrived → phase + 1
   → If > 6 → phase 1.
-- The Colour group (his 12-10, Add box → Logic → Colour): Colour from numbers, Colour from text
-  (logic.color_from_text), Colour as text (logic.color_as_text, "Give it as" + red / green / blue / alpha dots),
+- The Colour group (his 12-10, Add box → Logic → Colour): Make colour from numbers, Read colour from text
+  (logic.color_from_text), Write colour as text (logic.color_as_text, "Give it as" + red / green / blue / alpha dots),
   Invert colour (logic.invert_color, "Keep light and dark" = hue + 180°, same light and saturation). All read a
   colour through core/flows/boxes/color_text.py ColorText.read: #rgb(a), #rrggbb(aa), rgb() / rgba() / hsl() /
   hsla(), 3 or 4 plain numbers (alpha 0-1 a share, above 1 counted 0-255, 50% too), CSS names (css_colors.py).
   They give #RRGGBB, or #RRGGBBAA when see-through.
-- `flow_only=True`: not on Live, in the SAMMI deck, GET /actions or POST /action/<name> (If, Wait, Run program).
+- `flow_only=True`: not on Live, in the SAMMI deck, GET /actions or POST /action/<name> (If, Wait, Run program and wait).
 - End box (logic.end, 2026-10-02): FlowRunner.register runs a flow used as a box in its own task and goes on
   when the End box is reached (FlowRun.ended) or the flow is done; the rest runs on (a failure there is logged).
   Since 2026-10-18 (his rounds 54 and 55) a flow has **one** End box (FlowDraft.refuses: Add box, list view,
@@ -704,13 +704,13 @@ class attributes are the RegisteredAction options below, `help` / `label` the te
 - Every box can `save_as` its result in a variable; parameters can be `${var.name.field}`, `${input.x}`,
   `${event.x}`, `${box.n3.field}` (a value that is only a placeholder keeps its type, e.g. a position object).
 
-Emotes in a flow: Twitch emotes and BetterTTV emotes only give addresses. Keep media locally (one per emote kind,
-own folder) keeps the pictures; BetterTTV emote list sits behind Remembered value (settings version 9).
+Emotes in a flow: Get Twitch emotes in message and Get BetterTTV emotes in message only give addresses. Keep media locally (one per emote kind,
+own folder) keeps the pictures; Ask BetterTTV for emote list sits behind Remembered value (settings version 9).
 
 Flows page: a flow's right click menu is the same in the overview and the side list (`AppShell.side_menus`), filled when it opens. Paste above saves that folder's order in flow_folders.json; a folder without one is A-Z.
 
 Flow semantics: each wire from a port starts its target; several wires from one port run at the same time. A
-box with two wires in runs twice (Wait for all joins them; Wait for any goes on at the first and ignores the rest, per loop round). A failing box stops its branch; the flow reports
+box with two wires in runs twice (Wait for every wire joins them; Go on at first wire goes on at the first and ignores the rest, per loop round). A failing box stops its branch; the flow reports
 the first failure. Connection tabs only hold connection settings.
 
 Data wires (orange, round 11): a field whose source is "Wire from a box" is `${box}` until wired, then
@@ -720,7 +720,7 @@ view it's a square dot on the left of the box; results are square dots on the ri
 kept in each Drawflow node's `data` so reading back survives form edits). When the field is read: if n3 has run
 wires into it, its latest result in this run is used (error if it hasn't run yet; Test box falls back to its
 last result); if it has none, n3 runs right then, every time a box needs it, like a Live value (its outputs
-don't fire). Actions with ports (If, Ask yes/no, For each) and `-> None` actions have no result dot.
+don't fire). Actions with ports (If, Ask yes or no, For each) and `-> None` actions have no result dot.
 Declared outputs (`outputs={"width": "number", ...}` on actions.add): the keys a result always has (Video
 info, Get model position, Set source size). Since round 12 they are **not** dots of their own (his wish: one
 "result" dot); fields still pick `${box.n3.width}` from their list, and it's drawn from the result dot. (The

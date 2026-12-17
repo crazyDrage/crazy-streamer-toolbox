@@ -4,6 +4,6 @@
 |---|---|---|---|---|---|---|---|
 | Send data to VNyan | `vnyan.data` | - | - | - | - | - |  |
 | Send message to VNyan | `vnyan.send` | - | - | - | - | - |  |
-| VNyan block for a message | `vnyan.text_block` | - | - | - | - | - |  |
-| VNyan block for data | `vnyan.data_block` | - | - | - | - | - |  |
+| VNyan nodes for a message | `vnyan.text_block` | - | - | - | - | - |  |
+| VNyan nodes for data | `vnyan.data_block` | - | - | - | - | - |  |
 | Send API message to VNyan (not in the toolbox any more) | `vnyan.api_message` | - | - | - | - | - |  |

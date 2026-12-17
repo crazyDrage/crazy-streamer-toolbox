@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 class NewMediaSource(Box):
     name = "new_media_source"
-    label = "New media source"
+    label = "Create media source"
     help = "Play video once in parts, part 1: makes a new Media Source for a file in a scene, hidden. Then set " \
            "it up (Set audio monitoring, Set audio tracks, Set volume, Place like source), Show / hide source, " \
            "Wait until media is over, Remove source"
