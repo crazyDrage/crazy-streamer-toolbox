@@ -25,6 +25,20 @@ class TestFileActions(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(Path(new).read_text(encoding="utf-8"), "first\n")
         self.assertEqual([a.name for a in actions.all()], [])
 
+    async def test_read_lines_one_value_per_line(self) -> None:
+        """His 12-14: "a different box to read lines from file" (his flow: random line from file)."""
+        actions = ActionRegistry()
+        FileActions().add_to(actions)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "100_things.txt"
+            path.write_bytes("\ufeffpet the lizard\r\n\r\n  say hi to chat  \r\nlast one".encode("utf-8"))
+            self.assertEqual(await actions.run("file.read_lines", path=str(path)),
+                             ["pet the lizard", "say hi to chat", "last one"])
+            self.assertEqual(await actions.run("file.read_lines", path=f" {path} ", skip_empty=False),
+                             ["pet the lizard", "", "say hi to chat", "last one"])
+            with self.assertRaises(FileNotFoundError):
+                await actions.run("file.read_lines", path=str(Path(tmp) / "gone.txt"))
+
     async def test_files_in_a_folder_all_or_by_name(self) -> None:
         actions = ActionRegistry()
         FileActions().add_to(actions)

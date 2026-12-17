@@ -1,5 +1,7 @@
 import unittest
 
+import simpleobsws
+
 from streamer_toolbox.connections.obs.obs_requests import ObsRequests
 from streamer_toolbox.connections.obs.obs_scene_actions import ObsSceneActions
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
@@ -16,7 +18,7 @@ class TestObsAddSourceToScenes(unittest.IsolatedAsyncioTestCase):
             "GetSceneItemTransform": {"sceneItemTransform": {"positionX": 100.0, "positionY": 50.0, "scaleX": 0.5,
                                                              "scaleY": 0.5, "width": 960.0,
                                                              "boundsType": "OBS_BOUNDS_NONE", "boundsWidth": 0.0}},
-            "GetSceneItemIndex": {"sceneItemIndex": 2}})
+            "GetSceneItemIndex": [{"sceneItemIndex": 2}, {"sceneItemIndex": 9}] * 4})  # template, then the new one
         self.actions = ActionRegistry()
         ObsSceneActions(ObsRequests(self.obs.call)).add_to(self.actions)
 
@@ -65,7 +67,8 @@ class TestObsAddSourceToScenes(unittest.IsolatedAsyncioTestCase):
                                                                    "sceneItemTransform": {
             "positionX": 100.0, "positionY": 50.0, "rotation": 0.0, "alignment": 5,
             "boundsType": "OBS_BOUNDS_SCALE_INNER", "boundsWidth": 640.0, "boundsHeight": 360.0}}])
-        self.assertEqual(self.obs.sent("GetSceneItemIndex"), [{"sceneName": "Gaming", "sceneItemId": 5}])
+        self.assertEqual(self.obs.sent("GetSceneItemIndex"), [{"sceneName": "Gaming", "sceneItemId": 5},
+                                                               {"sceneName": "Gaming", "sceneItemId": 11}])
         self.assertEqual(self.obs.sent("SetSceneItemIndex")[0]["sceneItemIndex"], 3)
 
     async def test_it_is_never_placed_like_itself(self) -> None:
@@ -106,6 +109,26 @@ class TestObsAddSourceToScenes(unittest.IsolatedAsyncioTestCase):
                          [{"sceneName": "desktop", "sceneItemId": 9, "sceneItemEnabled": True}])
         self.assertEqual(self.obs.sent("CreateSceneItem"),
                          [{"sceneName": "Just_chatting", "sourceName": "pic_1", "sceneItemEnabled": True}])
+
+    async def test_a_source_that_is_gone_says_so(self) -> None:
+        """His 12-13: the Play video once source was removed (the clip never started in a scene that wasn't live);
+        OBS answered CreateSceneItem with 700 and nothing more."""
+        call = self.obs.call
+
+        async def answer(request, timeout=15):
+            if request.requestType == "CreateSceneItem":
+                return simpleobsws.RequestResponse("CreateSceneItem", simpleobsws.RequestStatus(
+                    False, 700, "Failed to create the scene item."))
+            return await call(request, timeout)
+
+        self.actions = ActionRegistry()
+        ObsSceneActions(ObsRequests(answer)).add_to(self.actions)
+        with self.assertRaisesRegex(RuntimeError, "'clip_ab12' into scene 'Gaming': the source isn't in OBS.*live"):
+            await self.actions.run("obs.add_source_to_scenes", source="clip_ab12", places="Gaming")
+        self.obs.responses["CreateSceneItem"] = None  # 600: not there at all
+        ObsSceneActions(ObsRequests(self.obs.call)).add_to(actions := ActionRegistry())
+        with self.assertRaisesRegex(RuntimeError, "isn't in OBS"):
+            await actions.run("obs.add_source_to_scenes", source="clip_ab12", places="Gaming")
 
 
 if __name__ == "__main__":

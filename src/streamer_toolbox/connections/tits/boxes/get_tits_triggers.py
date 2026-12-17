@@ -5,7 +5,7 @@ from streamer_toolbox.connections.tits.boxes.tits_box import TitsBox
 
 class GetTITSTriggers(TitsBox):
     name = "get_triggers"
-    label = "Get T.I.T.S. triggers"
+    label = "Get all T.I.T.S. triggers"
     help = "The triggers made in T.I.T.S.: their names and how many"
     live = True
     outputs = {"count": "number", "names": "list"}

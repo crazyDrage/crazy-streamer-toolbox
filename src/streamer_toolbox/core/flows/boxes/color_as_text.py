@@ -11,7 +11,7 @@ KINDS = {"hex": "#RRGGBB", "hex_alpha": "#RRGGBBAA", "rgb": "rgb(r, g, b)", "rgb
 class ColorAsText(Box):
     name = "color_as_text"
     data_only = True  # no run wire: only works out a value from its inputs (his rule, round 62 A / notes 10-29)
-    label = "Colour as text"
+    label = "Write colour as text"
     help = "Writes a colour (#FF8000 or any way Colour from text reads) the way you pick: rgb(255, 128, 0), " \
            "255 128 0 ...; also gives red, green, blue (0-255) and alpha (0-1) each on their own"
     group = "Colour"

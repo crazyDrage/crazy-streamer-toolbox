@@ -27,7 +27,7 @@ class TestObsCopySource(unittest.TestCase):
                  "filterEnabled": False}]},
             "GetSceneItemTransform": {"sceneItemTransform": TRANSFORM},
             "GetSceneItemBlendMode": {"sceneItemBlendMode": "OBS_BLEND_ADDITIVE"},
-            "GetSceneItemLocked": {"sceneItemLocked": True}, "GetSceneItemIndex": {"sceneItemIndex": 2}, **more})
+            "GetSceneItemLocked": {"sceneItemLocked": True}, "GetSceneItemIndex": [{"sceneItemIndex": 2}, {"sceneItemIndex": 9}], **more})
 
     def _run(self, obs: FakeObsScript, **params):
         import asyncio

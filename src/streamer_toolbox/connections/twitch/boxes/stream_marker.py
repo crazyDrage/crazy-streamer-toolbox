@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 class StreamMarker(Box):
     name = "create_marker"
-    label = "Stream marker"
+    label = "Put stream marker"
     help = "Puts a stream marker (only while live), e.g. to find a moment later for a clip"
     group = "Stream"
 

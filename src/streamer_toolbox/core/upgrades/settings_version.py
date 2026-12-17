@@ -3,7 +3,7 @@ settings somewhere"). It goes up by one with every SettingsUpgrade; exports carr
 so an old export is upgraded the same way when it is imported."""
 
 # what each version changed: docs/SETTINGS_CHANGES.md (every new step gets its entry there)
-SETTINGS_VERSION = 13  # 1: round 78, widgets and alerts get event types (EventsUpgrade)
+SETTINGS_VERSION = 14  # 1: round 78, widgets and alerts get event types (EventsUpgrade)
                       # 2: 2026-11-05, Twitch accounts + chat_deleted hears delete-messages (AccountsUpgrade)
                       # 3: 2026-11-06, YouTube accounts (YouTubeAccountsUpgrade)
                       # 4: 2026-11-06, Rumble accounts (RumbleAccountsUpgrade)
@@ -16,4 +16,5 @@ SETTINGS_VERSION = 13  # 1: round 78, widgets and alerts get event types (Events
                       # 11: 2026-12-01, shared chat: the chat event's channel and shared (SharedChatUpgrade)
                       # 12: 2026-12-01, emotes kept by a For each loop, Create object (KeepEmotesUpgrade)
                       # 13: 2026-12-09, every Live button gets an ID (ButtonIdsUpgrade)
+                      # 14: 2026-12-15, Where is a source without a source → Everything in all scenes (AllSourcesUpgrade)
 VERSION_KEY = "settings_version"  # in toolbox.toml's [toolbox] table, and in every export

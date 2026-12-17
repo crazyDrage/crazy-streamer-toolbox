@@ -9,7 +9,7 @@ class GetActiveItemScenes(Box):
     it also gave the toolbox's item sets; they were removed, his "not worth keeping".)"""
 
     name = "get_item_scenes"
-    label = "Get active item scenes"
+    label = "Which item scenes are on"
     help = "Which of your item scenes show now (their names, as Set item scene on/off takes them)"
     group = "Items"
     outputs = {"scenes": "list"}

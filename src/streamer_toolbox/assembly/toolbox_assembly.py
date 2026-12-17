@@ -74,6 +74,7 @@ from streamer_toolbox.core.deck.deck_images import DeckImages
 from streamer_toolbox.core.fonts.font_library import FontLibrary
 from streamer_toolbox.core.deck.boxes.show_live_page import ShowLivePage
 from streamer_toolbox.core.deck.boxes.set_button_value import SetButtonValue
+from streamer_toolbox.core.deck.boxes.get_button_label import GetButtonLabel
 from streamer_toolbox.core.deck.boxes.get_button_value import GetButtonValue
 from streamer_toolbox.core.deck.boxes.set_button_label import SetButtonLabel
 from streamer_toolbox.core.deck.deck_pager import DeckPager
@@ -141,6 +142,7 @@ from streamer_toolbox.core.system.settings_backup import UPGRADES, SettingsBacku
 from streamer_toolbox.core.system.upgrade_backup_policy import UpgradeBackupPolicy
 from streamer_toolbox.core.upgrades.accounts_upgrade import AccountsUpgrade
 from streamer_toolbox.core.upgrades.settings_upgrades import SettingsUpgrades
+from streamer_toolbox.core.upgrades.all_sources_upgrade import AllSourcesUpgrade
 from streamer_toolbox.core.upgrades.build_object_upgrade import BuildObjectUpgrade
 from streamer_toolbox.core.upgrades.emote_boxes_upgrade import EmoteBoxesUpgrade
 from streamer_toolbox.core.upgrades.role_icon_upgrade import RoleIconUpgrade
@@ -224,6 +226,7 @@ from streamer_toolbox.gui.services.message_log import MessageLog
 from streamer_toolbox.gui.services.notify_catcher import NotifyCatcher
 from streamer_toolbox.gui.components.debug_list import DebugList
 from streamer_toolbox.gui.components.info_bar import InfoBar
+from streamer_toolbox.gui.services.debug_filter import DebugFilter
 from streamer_toolbox.gui.services.nicegui_confirm_service import NiceGuiConfirmService
 from streamer_toolbox.gui.services.nicegui_message_service import NiceGuiMessageService
 from streamer_toolbox.gui.services.nicegui_plugin_context import NiceGuiPluginContext
@@ -262,12 +265,13 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     messages = MessageLog(args.config.parent / "cache" / "messages.json")
     app.on_shutdown(messages.save)
     activity = ActivityLog(on_add=messages.activity)
+    debug_filter = DebugFilter(app.storage.general)  # what the Debug list hides (his 12-16)
     catcher = NotifyCatcher(messages)
     catcher.install()
     shell = AppShell(ui_registry, pages)
 
     def info_bar() -> None:
-        bar = InfoBar(messages)
+        bar = InfoBar(messages, debug_filter)
         bar.build()
         catcher.attach(bar)
 
@@ -406,6 +410,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     actions.add_box(SetButtonValue(deck_store, actions), "live")
     actions.add_box(GetButtonValue(deck_store, actions), "live")
     actions.add_box(SetButtonLabel(deck_store), "live")
+    actions.add_box(GetButtonLabel(deck_store), "live")
     # values a flow keeps a while under a name (his round 90: a chatter's picture isn't asked every message)
     remembered = RememberedValues(args.config.parent / "cache" / "remembered_values.json")
     RememberedActions(remembered).add_to(actions)
@@ -488,7 +493,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
         SharedChatUpgrade(lambda: event_types.add_values("chat", (EventValue("channel"),
                                                                   EventValue("shared", "false", "yes_no"),
                                                                   EventValue("channel_icon"))), flows),
-        KeepEmotesUpgrade(flows), ButtonIdsUpgrade(deck_store.give_ids)],
+        KeepEmotesUpgrade(flows), ButtonIdsUpgrade(deck_store.give_ids), AllSourcesUpgrade(flows)],
         back_up=upgrade_backup)
     for line in upgrades.run() + conversion.leftovers():
         log.info("settings upgrade %s", line)
@@ -625,7 +630,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     shell.sub_items["/"] = live_page.side_items
     shell.no_overview.add("/")
     shell.bare("Live buttons", BUTTONS_ONLY, live_page.build_bare)
-    shell.bare("Debug", "/debug", lambda: DebugList(messages).build(title=True))  # the info bar's pop-out window
+    shell.bare("Debug", "/debug", lambda: DebugList(messages, debug_filter).build(title=True))  # the info bar's pop-out window
     flows_page = FlowsPage(flows, actions, activity, runner, exporter, importer)
     shell.page("Flows", "/flows", flows_page.build)
     shell.sub_items["/flows"] = flows_page.side_items

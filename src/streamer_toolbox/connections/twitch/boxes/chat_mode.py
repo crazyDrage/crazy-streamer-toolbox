@@ -5,7 +5,7 @@ from streamer_toolbox.connections.twitch.boxes.twitch_stream_box import TwitchSt
 
 class ChatMode(TwitchStreamBox):
     name = "chat_mode"
-    label = "Chat mode"
+    label = "Set chat mode"
     help = "Switches chat modes: emote only, slow mode, followers only, subscribers only. A field left empty " \
            "stays as it is"
     options = {"emote_only": _on_off, "subscribers_only": _on_off}

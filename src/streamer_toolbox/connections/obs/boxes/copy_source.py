@@ -28,10 +28,11 @@ class CopySource(ObsNewSourceBox):
            "balance, sync), its filters, and in the scene its place, size, crop, shown or not, blend mode and lock. " \
            "It is a source of its own: changing one doesn't change the other"
     group = "Sources"
-    labels = {"to_scene": "Into scene", "filters": "Filters too"}
+    labels = {"to_scene": "Into scene", "filters": "Filters too", "under": "Under, not over"}
     hints = {"scene": "the scene the source is in (its place is copied from there)",
              "name": "must be new: OBS has no two sources with one name",
-             "to_scene": "empty = the same scene, right above the original"}
+             "to_scene": "empty = the same scene, right above the original",
+             "under": "on: in the same scene right under the original; off: right above it"}
     outputs = {"source": "text", "scene": "text", "item_id": "number"}
 
     def __init__(self, requests: ObsRequests) -> None:
@@ -40,7 +41,7 @@ class CopySource(ObsNewSourceBox):
                         "to_scene": self._requests.scene_names}
 
     async def run(self, scene: str, source: str, name: str, to_scene: str = "",
-                  filters: bool = True) -> dict[str, Any]:
+                  filters: bool = True, under: bool = False) -> dict[str, Any]:
         name, target = str(name).strip(), str(to_scene).strip() or scene
         if not name:
             raise ValueError("the copy needs a name")
@@ -57,7 +58,7 @@ class CopySource(ObsNewSourceBox):
         await self._audio(source, name)
         if to_bool(filters):
             await self._filters(source, name)
-        await self._scene_item(scene, item, target, new)
+        await self._scene_item(scene, item, target, new, to_bool(under))
         return {"source": name, "scene": target, "item_id": new}
 
     async def _audio(self, source: str, name: str) -> None:
@@ -78,8 +79,9 @@ class CopySource(ObsNewSourceBox):
                 await self._requests("SetSourceFilterEnabled", {"sourceName": name, "filterName": one["filterName"],
                                                                 "filterEnabled": False})
 
-    async def _scene_item(self, scene: str, item: int, target: str, new: int) -> None:
-        """Place, size and crop, blend mode, lock; in the same scene right above the original."""
+    async def _scene_item(self, scene: str, item: int, target: str, new: int, under: bool) -> None:
+        """Place, size and crop, blend mode, lock; in the same scene right above the original (under: right under
+        it)."""
         now = (await self._requests("GetSceneItemTransform", {"sceneName": scene, "sceneItemId": item}))
         now = now.get("sceneItemTransform", {})
         place = {k: now[k] for k in PLACE_KEYS if k in now}
@@ -95,6 +97,4 @@ class CopySource(ObsNewSourceBox):
                 continue
             await self._requests(write, {"sceneName": target, "sceneItemId": new, key: value})
         if target == scene:
-            index = (await self._requests("GetSceneItemIndex", {"sceneName": scene, "sceneItemId": item}))
-            await self._requests("SetSceneItemIndex", {"sceneName": scene, "sceneItemId": new,
-                                                       "sceneItemIndex": index["sceneItemIndex"] + 1})
+            await self._requests.put_next_to(scene, new, item, under)

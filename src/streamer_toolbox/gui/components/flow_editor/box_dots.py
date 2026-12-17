@@ -11,11 +11,12 @@ from streamer_toolbox.core.data.kind_check import KindCheck
 from streamer_toolbox.core.data.value_helpers import HELPER, HELPERS, helpers_for
 from streamer_toolbox.core.events.event_fields import EVENT_FIELDS
 from streamer_toolbox.core.flows.box_wire import SETTINGS, WIRE_IN, box_ref, box_source, field_of, is_wire_in
-from streamer_toolbox.core.flows.flow_runner import PLACEHOLDER, FlowRunner
+from streamer_toolbox.core.flows.flow_runner import KINDS, PLACEHOLDER, FlowRunner
 from streamer_toolbox.core.flows.flow_trigger import ID_KEYS, FlowTrigger
 from streamer_toolbox.core.flows.flow_wire import DONE, INPUT, START
 from streamer_toolbox.core.flows.started_by import FROM, ID
 from streamer_toolbox.core.testing.test_inventory import OWN_FLOWS
+from streamer_toolbox.core.values.value_kinds import line_kinds
 from streamer_toolbox.gui.components.flow_editor.flow_draft import FlowDraft
 from streamer_toolbox.gui.components.flow_editor.node_draft import NodeDraft
 from streamer_toolbox.gui.components.flow_editor.param_input import LIVE, field_label
@@ -321,6 +322,8 @@ class BoxDots:
                 continue
             if action and key in {count_field(f) for f in (action.port_fields, action.entry_fields) if f}:
                 continue  # the dots show how many
+            if action and action.value_lines and key == line_kinds(action.value_lines):
+                continue  # the lines' dots show their kinds
             if action and key in action.editors:  # a box's own value: in short ("3 steps · 2.5 s")
                 parts.append(f"{key} = {EDITORS[action.editors[key]].text(value)}")
             elif action and key == action.value_lines and isinstance(value, dict):
@@ -348,9 +351,13 @@ class BoxDots:
         return str(value)
 
     def _line_kinds(self, node: NodeDraft) -> dict[str, str]:
-        """A Value box's lines with their kinds: what a typed one holds ("" for one with ${...} in it)."""
-        lines = node.params.get(self.action(node.action).value_lines)
-        return {name: "" if isinstance(line, str) and PLACEHOLDER.search(line) else kind_of(understand(line))
+        """A Value box's lines with their kinds: the one picked for it, else what a typed one holds ("" for one
+        with ${...} in it)."""
+        field = self.action(node.action).value_lines
+        lines, picked = node.params.get(field), node.params.get(line_kinds(field))
+        picked = picked if isinstance(picked, dict) else {}
+        return {name: _picked_kind(picked[name]) if picked.get(name) in KINDS else
+                "" if isinstance(line, str) and PLACEHOLDER.search(line) else kind_of(understand(line))
                 for name, line in lines.items()} if isinstance(lines, dict) else {}
 
     def forget_results(self) -> int:
@@ -395,3 +402,12 @@ def _short(value: Any) -> str:
     """A saved value on a frozen box's dot: short (a long text or a list is cut)."""
     text = str(value)
     return text if len(text) <= 18 else text[:17] + "…"
+
+
+
+DOT_KINDS = {"number": "number", "whole_number": "number", "yes_no": "yes/no", "list": "list", "object": "object"}
+
+
+def _picked_kind(kind: str) -> str:
+    """The dot kind of a Value line with a kind picked; text for the rest (a colour, a file's path)."""
+    return DOT_KINDS.get(kind, "text")

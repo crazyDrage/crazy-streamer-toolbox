@@ -62,6 +62,31 @@ class TestWebviewWindow(unittest.TestCase):
         self.x()
         self.assertEqual(["minimize"], self.fake.done)
 
+    def test_text_can_be_selected_and_copied(self) -> None:
+        self.assertTrue(self.webview.window_options["text_select"])  # his 12-13: "I can't copy text"
+
+    def test_a_middle_click_on_a_toolbox_page_opens_a_toolbox_window(self) -> None:
+        self.window.open("http://127.0.0.1:8850")
+        self.assertTrue(self.window.new_window("http://127.0.0.1:8850/flows/edit?flow=x"))
+        time.sleep(0.05)  # made on a thread of its own
+        self.assertEqual(["http://127.0.0.1:8850/flows/edit?flow=x"], [w.url for w in self.webview.extra])
+
+    def test_other_addresses_go_to_the_browser(self) -> None:
+        self.window.open("http://127.0.0.1:8850")
+        self.assertFalse(self.window.new_window("https://www.twitch.tv/example"))
+        self.assertFalse(self.window.new_window("http://127.0.0.1:8851/"))  # another toolbox
+        self.assertEqual([], self.webview.extra)
+
+    def test_the_extra_windows_go_when_the_launcher_ends(self) -> None:
+        def launcher() -> int:
+            self.window.open("http://127.0.0.1:8850")
+            self.window.new_window("http://127.0.0.1:8850/live")
+            time.sleep(0.05)
+            return 0
+
+        self.window.run(launcher)
+        self.assertEqual(["destroy"], self.webview.extra[0].done)
+
     def test_run_opens_the_page_and_the_window_goes_when_the_launcher_ends(self) -> None:
         def launcher() -> int:
             self.window.open("http://127.0.0.1:8850")

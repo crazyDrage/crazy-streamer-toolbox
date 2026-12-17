@@ -27,6 +27,7 @@ from streamer_toolbox.core.variables.boxes.get_variable import GetVariable
 from streamer_toolbox.core.variables.boxes.get_variables_in_group import GetVariablesInGroup
 from streamer_toolbox.core.variables.boxes.math_on_variable import MathOnVariable
 from streamer_toolbox.core.variables.boxes.set_field import SetField
+from streamer_toolbox.core.variables.boxes.temp_variable import TempVariable
 from streamer_toolbox.core.variables.boxes.set_variable import SetVariable
 from streamer_toolbox.core.variables.boxes.variable_exists import VariableExists
 from streamer_toolbox.core.variables.boxes.wait_until_variable import WaitUntilVariable
@@ -50,5 +51,5 @@ class LogicActions:
         for box in (SetVariable(self._variables), MathOnVariable(self._variables), GetVariable(self._variables),
                     SetField(self._variables), DeleteVariable(self._variables), WaitUntilVariable(self._variables),
                     GetVariablesInGroup(self._variables), DeleteVariablesInGroup(self._variables),
-                    VariableExists(self._variables)):
+                    VariableExists(self._variables), TempVariable()):
             actions.add_box(box, "var")

@@ -5,7 +5,7 @@ from streamer_toolbox.core.interfaces.box import Box
 class ColorFromText(Box):
     name = "color_from_text"
     data_only = True  # no run wire: only works out a value from its inputs (his rule, round 62 A / notes 10-29)
-    label = "Colour from text"
+    label = "Read colour from text"
     help = "Reads a colour written any way (#ff8000, rgb(255, 128, 0), rgba(...), 255 128 0, orange) and gives " \
            "it as hex: #FF8000, or #FF800080 when it is see-through"
     group = "Colour"

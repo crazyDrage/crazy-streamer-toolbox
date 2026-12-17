@@ -423,15 +423,25 @@ class FlowsPage:
         self.build.refresh()
 
     def _more(self, flow: Flow) -> None:
+        """The ⋮ menu. Filled when it opens, like the right click menu: a long list doesn't carry a whole menu per
+        flow (his 12-16: page switches were slow)."""
         with ui.button(icon="more_vert").props("flat round dense"):
-            with ui.menu():
-                ui.menu_item("Move to folder", on_click=lambda f=flow: self._move(f))
-                ui.menu_item("Show in list" if flow.hidden else "Hide in list",
-                             on_click=lambda f=flow: self._hide(f, not f.hidden))
-                ui.menu_item("Duplicate", on_click=lambda f=flow: self._duplicate(f))
-                ui.menu_item("Save as template", on_click=lambda f=flow: self._template(f))
-                ui.menu_item("Export", on_click=lambda f=flow: self._export(f))
-                ui.menu_item("Delete", on_click=lambda f=flow: self._delete(f))
+            menu = ui.menu()
+        menu.on("before-show", lambda: self._fill_more(menu, flow.name))
+
+    def _fill_more(self, menu: ui.menu, name: str) -> None:
+        flow = self._library.get(name)
+        menu.clear()
+        if flow is None:
+            return
+        with menu:
+            ui.menu_item("Move to folder", on_click=lambda f=flow: self._move(f))
+            ui.menu_item("Show in list" if flow.hidden else "Hide in list",
+                         on_click=lambda f=flow: self._hide(f, not f.hidden))
+            ui.menu_item("Duplicate", on_click=lambda f=flow: self._duplicate(f))
+            ui.menu_item("Save as template", on_click=lambda f=flow: self._template(f))
+            ui.menu_item("Export", on_click=lambda f=flow: self._export(f))
+            ui.menu_item("Delete", on_click=lambda f=flow: self._delete(f))
 
     def _right_click(self, flow: Flow, run: ui.button | None = None) -> None:
         """The right click menu on a flow's row or card (his "go" of 2026-10-14) and in the side list (his 11-23);

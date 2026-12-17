@@ -112,10 +112,11 @@ def _launch(args: argparse.Namespace, config: ToolboxConfig) -> int:
         import webview
 
         from streamer_toolbox.gui.services.close_question_dialog import ask_on_close
+        from streamer_toolbox.gui.services.webview_new_windows import catch_new_windows
         from streamer_toolbox.gui.services.webview_window import WebviewWindow
         opener = window = WebviewWindow(webview, APP_NAME, on_close, lambda: launcher.stop(), ask_on_close,
                                         args.config.resolve().parent / "app_window_webview", flags=lean,
-                                        hideable=lambda: tray_shown)
+                                        hideable=lambda: tray_shown, new_windows=catch_new_windows)
     elif args.open != "none":
         opener = BrowserPageOpener()
         if args.open in ("window", "lean-window"):

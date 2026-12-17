@@ -7,7 +7,7 @@ from streamer_toolbox.core.interfaces.box import Box
 
 class ObjectHasKey(Box):
     name = "has"
-    label = "Object has key"
+    label = "Has key"
     help = "Goes on through 'then' if the object has the key, else 'else'"
     group = "Read"
     ports = ("then", "else")

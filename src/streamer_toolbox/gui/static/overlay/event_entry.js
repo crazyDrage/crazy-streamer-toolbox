@@ -22,7 +22,7 @@
   // PC through the widget's own route (opts.local; the toolbox gives only what its addresses make), a kept file
   // (/toolbox/media/...) or a file of the static folder (/toolbox/static/...) from the toolbox
   function source(address, opts) {
-    // the media buffer's files (box "Keep media locally") and the static folder's (box "Static file", his 11-30:
+    // the media buffer's files (box "Keep media locally") and the static folder's (box "Get static file address", his 11-30:
     // a mod icon) are on the toolbox's own address; through opts.local they were a 404
     if (/^(https?:|data:|blob:)/i.test(address) || /^\/toolbox\/(media|static)\//.test(address)) return address;
     return opts.local ? opts.local + encodeURIComponent(address) : "";

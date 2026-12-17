@@ -89,7 +89,7 @@ class VNyanConnection(VisitConnection):
                      "   Or: add that node yourself, then Copy address above and paste it into its Server Address.",
                      "2. Write what to send into its Message (or wire a text into it).",
                      '3. In Flows: the trigger "Message from VNyan". Pick the type, or ALL. Its values: type '
-                     'and text (as it came). For an object: the box "JSON text to value".',
+                     'and text (as it came). For an object: the box "Read JSON text".',
                      "Add a type above to list it (it also shows once it has sent something). Another type = "
                      "the same address with another word in it."):
             ui.label(step.strip()).classes("text-sm" + (" pl-4" if step.startswith("   ") else ""))

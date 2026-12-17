@@ -30,8 +30,13 @@ class TestObsSourcesInScenes(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(pairs, [{"scene": "Just_chatting", "source": "so-event", "visible": False, "item_id": 3},
                                  {"scene": "Overlays", "source": "so-event", "visible": True, "item_id": 2}])
 
-    async def test_every_source_when_none_is_named(self) -> None:
-        pairs = await self.actions.run("obs.sources_in_scenes")
+    async def test_no_source_is_refused_and_names_the_box_for_all(self) -> None:
+        """His 12-15: "split the box into all and one given"."""
+        with self.assertRaisesRegex(ValueError, "Everything in all scenes"):
+            await self.actions.run("obs.sources_in_scenes", source=" ")
+
+    async def test_everything_in_all_scenes(self) -> None:
+        pairs = await self.actions.run("obs.all_sources_in_scenes")
         self.assertEqual([(p["scene"], p["source"]) for p in pairs],
                          [("Just_chatting", "cam"), ("Just_chatting", "so-event"), ("Gaming", "Overlays"),
                           ("Overlays", "so-event")])

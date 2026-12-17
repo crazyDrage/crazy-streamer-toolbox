@@ -3,7 +3,7 @@ from streamer_toolbox.connections.tits.boxes.tits_box import TitsBox, Ask, PICTU
 
 class GetTITSItem(TitsBox):
     name = "get_item"
-    label = "Get T.I.T.S. item"
+    label = "Get one T.I.T.S. item"
     help = "One item of T.I.T.S. with its picture, e.g. to show what was thrown in a widget (picture = an " \
            "address a web page can show as it is)"
     outputs = {"name": "text", "item_id": "text", "picture": "text"}

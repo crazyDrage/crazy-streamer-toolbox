@@ -64,6 +64,17 @@ class ObsRequests:
         made = await self("CreateSceneItem", {"sceneName": scene, "sourceName": source, "sceneItemEnabled": visible})
         return made["sceneItemId"]
 
+    async def put_next_to(self, scene: str, item: int, template: int, under: bool = False) -> None:
+        """Moves the item right above the template in the scene's list, or right under it (his 12-15: "an option
+        to add the new source under or over the existing one. Default is over"). OBS counts from the bottom (0)
+        and places the item after taking it out, so where it lands depends on whether it is above the template
+        now (a new item starts on top) or below it (one the scene had already)."""
+        at = (await self("GetSceneItemIndex", {"sceneName": scene, "sceneItemId": template}))["sceneItemIndex"]
+        now = (await self("GetSceneItemIndex", {"sceneName": scene, "sceneItemId": item}))["sceneItemIndex"]
+        above_now = now > at
+        to = (at if above_now else at - 1) if under else (at + 1 if above_now else at)
+        await self("SetSceneItemIndex", {"sceneName": scene, "sceneItemId": item, "sceneItemIndex": max(to, 0)})
+
     async def remove_input(self, name: str, missing_ok: bool = False) -> None:
         """Removes a source from OBS: first out of every scene and group it is in, then itself. His OBS 33.0.3
         (12-12) answered RemoveInput alone with ok and kept the source in a scene that wasn't shown, so its name

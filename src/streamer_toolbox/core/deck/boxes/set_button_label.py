@@ -8,7 +8,7 @@ class SetButtonLabel(Box):
     Live page shows it at once, and it stays (saved in the deck)."""
 
     name = "set_button_label"
-    label = "Set button label"
+    label = "Set button text"
     help = "Changes the text on a Live button; every open Live page shows it at once, and it stays. Wire " \
            "Start · Manual's `id` into Button to change the button that started the flow"
     group = "Live"

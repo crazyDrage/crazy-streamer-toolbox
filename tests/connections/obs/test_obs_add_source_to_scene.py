@@ -16,7 +16,7 @@ class TestObsAddSourceToScene(unittest.IsolatedAsyncioTestCase):
             "GetSceneItemTransform": {"sceneItemTransform": {"positionX": 100.0, "positionY": 50.0, "scaleX": 0.5,
                                                              "scaleY": 0.5, "width": 960.0,
                                                              "boundsType": "OBS_BOUNDS_NONE", "boundsWidth": 0.0}},
-            "GetSceneItemIndex": {"sceneItemIndex": 2}})
+            "GetSceneItemIndex": [{"sceneItemIndex": 2}, {"sceneItemIndex": 9}] * 4})  # template, then the new one
         self.actions = ActionRegistry()
         ObsSceneActions(ObsRequests(self.obs.call)).add_to(self.actions)
 
@@ -31,6 +31,13 @@ class TestObsAddSourceToScene(unittest.IsolatedAsyncioTestCase):
         await self.actions.run("obs.add_source_to_scene", scene="desktop", source="lurk", place_like="so-event")
         self.assertEqual(21, self.obs.sent("SetSceneItemTransform")[0]["sceneItemId"])
         self.assertEqual([{"sceneName": "desktop", "sceneItemId": 21, "sceneItemIndex": 3}],
+                         self.obs.sent("SetSceneItemIndex"))
+
+    async def test_right_under_a_template_with_under_on(self) -> None:
+        """His 12-15: "Default is over (empty or false), true is under"."""
+        await self.actions.run("obs.add_source_to_scene", scene="desktop", source="lurk", place_like="so-event",
+                               under="true")
+        self.assertEqual([{"sceneName": "desktop", "sceneItemId": 21, "sceneItemIndex": 2}],
                          self.obs.sent("SetSceneItemIndex"))
 
     async def test_at_a_place_of_its_own(self) -> None:

@@ -6,7 +6,7 @@ from streamer_toolbox.core.points.boxes.point_box import PointBox, PLATFORMS, ID
 
 class GivePointsToAViewer(PointBox):
     name = "give"
-    label = "Give points to a viewer"
+    label = "Pass points to another viewer"
     help = "One viewer gives points to another (fails if they don't have that many)"
     group = "Points"
     options = {"platform": fixed_choices(PLATFORMS)}

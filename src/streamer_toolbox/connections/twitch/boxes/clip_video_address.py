@@ -9,7 +9,7 @@ from streamer_toolbox.core.data.box_value import to_bool
 
 class ClipVideoAddress(TwitchClipBox):
     name = "clip_address"
-    label = "Clip video address"
+    label = "Get clip video address"
     help = "Where a clip's video is, so Play video once can play it straight from Twitch: no download, and no " \
            "content warning page. Ask right before playing (the address is good for some hours). Uses the way " \
            "Twitch's own player asks, which Twitch may change"

@@ -7,7 +7,7 @@ class VNyanTextBlock(Box):
     Number to Text on its Value, to paste into VNyan. Not in the Add box window."""
 
     name = "text_block"
-    label = "VNyan block for a message"
+    label = "VNyan nodes for a message"
     help = "The VNyan nodes that run on this message, as a text to paste into a VNyan node graph"
     offered = False
 

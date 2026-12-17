@@ -8,7 +8,7 @@ from streamer_toolbox.core.files.file_types import IMAGE_TYPES
 
 class Screenshot(ObsOutputBox):
     name = "screenshot"
-    label = "Screenshot"
+    label = "Take screenshot"
     help = "Saves a picture of a source or scene as it is now (png, jpg, bmp or webp, by the file's ending); " \
            "gives the file"
     group = "Sources"

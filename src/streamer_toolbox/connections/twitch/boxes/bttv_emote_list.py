@@ -16,7 +16,7 @@ class BttvEmoteList(Box):
     and a chat goes on. `own_id()`: your channel's Twitch id."""
 
     name = "bttv_emote_list"
-    label = "BetterTTV emote list"
+    label = "Ask BetterTTV for emote list"
     help = ("Asks BetterTTV for a channel's emotes and the global ones. Put it behind Remembered value, so it isn't "
             "asked for every message. Out 'not reached' when BetterTTV doesn't answer")
     group = "Chat"

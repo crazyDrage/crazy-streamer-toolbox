@@ -15,7 +15,7 @@ class SetItemScene(Box):
     switch on/off"), any typed name, and Off takes the scene's items out (ItemUnloadRequest by sceneName)."""
 
     name = "set_item_scene"
-    label = "Set item scene on/off"
+    label = "Item scene on / off"
     help = "Switches one of your item scenes on or off. Off: takes its items out (no hotkey needed). On: presses " \
            "the loaded model's \"Toggle item scene\" hotkey for it (VTube Studio's API can't load a scene without " \
            "one). Already like that: nothing happens. Gives whether it changed. The list has every item scene once " \

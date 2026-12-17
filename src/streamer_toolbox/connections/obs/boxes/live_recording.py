@@ -5,7 +5,7 @@ from streamer_toolbox.connections.obs.boxes.obs_output_box import ObsOutputBox
 
 class LiveRecording(ObsOutputBox):
     name = "get_output_status"
-    label = "Live / recording?"
+    label = "Is live or recording"
     help = "Whether you're live, recording, and for how long"
     outputs = {"streaming": "yes/no", "recording": "yes/no",
                "stream_seconds": "number", "record_seconds": "number"}

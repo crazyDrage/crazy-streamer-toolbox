@@ -8,11 +8,11 @@ class ShowHideSources(ObsSceneBox):
     """His round 82: shows or hides every (scene, source) of a list at once, e.g. what Sources in scenes gives."""
 
     name = "set_sources_visible"
-    label = "Show / hide sources"
-    help = "Shows or hides every source of a list of {scene, source} (what Sources in scenes gives), all at once. " \
-           "Gives how many it changed"
+    label = "Show / hide found sources"
+    help = "Shows or hides every source of a list of {scene, source} (what Where is a source or Everything in " \
+           "all scenes gives), all at once. Gives how many it changed"
     group = "Sources"
-    hints = {"places": "a list of {scene, source}, e.g. from Sources in scenes"}
+    hints = {"places": "a list of {scene, source}, e.g. from Where is a source"}
     labels = {"places": "Sources"}
 
     async def run(self, places: Any, visible: bool = True) -> int:

@@ -3,7 +3,7 @@ from streamer_toolbox.connections.twitch.boxes.twitch_stream_box import TwitchSt
 
 class Announcement(TwitchStreamBox):
     name = "announce"
-    label = "Announcement"
+    label = "Send announcement"
     help = "A highlighted announcement in your chat"
     options = {"color": _colors}
     group = "Chat"

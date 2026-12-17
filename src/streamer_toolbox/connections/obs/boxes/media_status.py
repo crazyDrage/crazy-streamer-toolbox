@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 class MediaStatus(Box):
     name = "get_media_status"
-    label = "Media status"
+    label = "Get media status"
     help = "Where a Media Source is: state (playing, paused, ended, ...), seconds long, seconds played"
     group = "Media"
     outputs = {"state": "text", "seconds": "number", "position": "number"}

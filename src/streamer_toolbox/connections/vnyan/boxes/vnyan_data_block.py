@@ -11,7 +11,7 @@ class VNyanDataBlock(Box):
     value, to paste into VNyan. Not in the Add box window."""
 
     name = "data_block"
-    label = "VNyan block for data"
+    label = "VNyan nodes for data"
     help = "The VNyan nodes that read these values, as a text to paste into a VNyan node graph"
     offered = False
 

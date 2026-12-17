@@ -4,7 +4,7 @@ from streamer_toolbox.core.data.box_value import to_bool
 
 class SendChat(MixitupBox):
     name = "send_chat"
-    label = "Send chat"
+    label = "Send chat message through Mix It Up"
     help = "Sends a chat message through Mix It Up"
     group = "Chat"
     options = {"platform": _platforms}

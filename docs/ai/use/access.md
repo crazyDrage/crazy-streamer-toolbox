@@ -24,7 +24,7 @@ allow = ["flow.*", "trigger.fire"]
 
 1. It isn't on your `allow` list.
 2. It comes from a plugin that isn't enabled (`[plugins] enabled`), or it is a flow that doesn't exist (yet).
-3. It is a flow-only box (If, Wait, Run program, Write text file). These can't be run over the API, on purpose:
+3. It is a flow-only box (If, Wait, Run program and wait, Write text file). These can't be run over the API, on purpose:
    no caller can write files or start programs on the streamer's PC. Put them in a flow and run the flow.
 
 ## From another PC or device

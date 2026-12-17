@@ -5,7 +5,7 @@ from streamer_toolbox.connections.twitch.boxes.twitch_channel_box import TwitchC
 
 class Followers(TwitchChannelBox):
     name = "get_followers"
-    label = "Followers"
+    label = "Get followers"
     help = "How many follow you; with a name also whether they follow and since when"
     hints = {"user": "empty = just the count"}
     outputs = {"count": "number", "follows": "yes/no", "since": "text"}

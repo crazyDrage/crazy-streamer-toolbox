@@ -23,7 +23,7 @@ class TestObsMediaPlayback(unittest.IsolatedAsyncioTestCase):
         self.obs = FakeObsScript({"CreateInput": {"sceneItemId": 12, "inputUuid": "u"},
                                   "GetSceneItemId": {"sceneItemId": 3},
                                   "GetSceneItemTransform": {"sceneItemTransform": SOUND_ALERT},
-                                  "GetSceneItemIndex": {"sceneItemIndex": 4},
+                                  "GetSceneItemIndex": [{"sceneItemIndex": 4}, {"sceneItemIndex": 9}] * 2,
                                   "GetMediaInputStatus": [OPENING, PLAYING, PLAYING, ENDED]})
         self.actions = ActionRegistry()
         ObsMediaPlayback(ObsRequests(self.obs.call), poll_seconds=0, start_timeout=0.5).add_to(self.actions)
@@ -104,7 +104,8 @@ class TestObsMediaPlayback(unittest.IsolatedAsyncioTestCase):
     async def test_it_goes_right_above_the_template(self) -> None:
         # his 12-09: "it should put the new source above the template"
         await self.actions.run("obs.play_video_once", scene="s", file="C:\a.mp4", place_like="sound_alert")
-        self.assertEqual(self.obs.sent("GetSceneItemIndex"), [{"sceneName": "s", "sceneItemId": 3}])
+        self.assertEqual(self.obs.sent("GetSceneItemIndex"), [{"sceneName": "s", "sceneItemId": 3},
+                                                               {"sceneName": "s", "sceneItemId": 12}])
         self.assertEqual(self.obs.sent("SetSceneItemIndex"), [{"sceneName": "s", "sceneItemId": 12,
                                                                "sceneItemIndex": 5}])
         kinds = self.obs.kinds()

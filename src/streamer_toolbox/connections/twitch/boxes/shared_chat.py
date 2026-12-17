@@ -9,7 +9,7 @@ class SharedChat(TwitchChannelBox):
     it changes)."""
 
     name = "shared_chat"
-    label = "Shared chat"
+    label = "Get shared chat"
     help = ("Is your chat shared with other channels right now (a collab)? active, the other channels in it "
             "(channels: their names, channel_logins), the host channel; account = the channel it asked about (the "
             "box's account)")

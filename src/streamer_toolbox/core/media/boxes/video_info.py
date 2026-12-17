@@ -7,7 +7,7 @@ from streamer_toolbox.core.media.boxes.video_box import VideoBox
 
 class VideoInfo(VideoBox):
     name = "info"
-    label = "Video info"
+    label = "Get video info"
     help = "Reads a video file (MP4 / MOV): width, height, seconds (how long it plays) and orientation, each an " \
            "orange dot"
     group = "Video"

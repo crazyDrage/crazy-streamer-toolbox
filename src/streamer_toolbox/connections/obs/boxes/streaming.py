@@ -3,7 +3,7 @@ from streamer_toolbox.connections.obs.boxes.obs_output_box import ObsOutputBox, 
 
 class Streaming(ObsOutputBox):
     name = "stream"
-    label = "Streaming"
+    label = "Control stream"
     help = "Starts or stops the stream (careful: stop ends your stream)"
     options = {"action": _choices(STREAM)}
     group = "Recording / streaming"

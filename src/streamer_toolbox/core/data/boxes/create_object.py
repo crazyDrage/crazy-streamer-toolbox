@@ -13,7 +13,7 @@ class CreateObject(Box):
     don't mix). Not run on a wire, it is made the first time something reads it."""
 
     name = "create"
-    label = "Create object"
+    label = "Start a growing object"
     help = "Creates an object once per run and keeps it: + Add value for its first keys. Set in object, run on a " \
            "wire with this box in its Object, adds to it (e.g. in a For each). Reading it gives the object so far"
     group = "Change"

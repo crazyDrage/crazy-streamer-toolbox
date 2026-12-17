@@ -21,7 +21,7 @@ CATEGORY_TITLES = {"obs": "OBS", "vts": "VTube Studio", "sammi": "SAMMI", "mixit
                    "vnyan": "VNyan", "warudo": "Warudo", "veadotube": "veadotube mini",
                    "tits": "T.I.T.S.", "streamerbot": "Streamer.bot", "firebot": "Firebot",
                    "lumia": "Lumia Stream", "voicemod": "Voicemod", "heartrate": "Heart rate",
-                   "discord": "Discord", "any": "Any platform"}
+                   "discord": "Discord", "any": "Any platform", "youtube": "YouTube"}
 
 
 @dataclass(frozen=True)
@@ -52,6 +52,8 @@ class RegisteredAction:
     what a new start of the flow does while the box runs ("nothing", "restart", "add"; Wait's
     if_started_again): the handler gets the Retrigger (PluginContext.retrigger). `variable_fields` hold a
     variable's own name (Set variable's name): renaming the variable renames them too.
+    A `holds` box (Temp variable, his 12-13) gives its last value, also in later runs, until its run wire
+    sets it again (kept in memory only).
     A `keeps` box (Create object, his 12-01) gives the same value for the rest of a run, read or run; a
     `writes_back` box run on a wire (Set in object) puts its result into the `keeps` box its field
     `writes_back` names whole (${box.<id>}), so a For each builds up one object round by round.
@@ -147,6 +149,7 @@ class RegisteredAction:
     copies: str = ""
     first_only: bool = False
     keeps: bool = False  # Create object: its value is made once per run and kept (Set in object changes it)
+    holds: bool = False  # Temp variable: its value stays from run to run until its run wire sets it again
     writes_back: str = ""  # Set in object: run on a wire, its result goes into the keeping box this field reads
     # {field: the field its list follows}: the field's options provider is called with that field's value (Get
     # variable's Name lists the variables of its Group, his 12-08)
@@ -220,7 +223,7 @@ class RegisteredAction:
         Wait for all) or only works out a value (it has nothing to ask). A handler that says it gives nothing
         (-> None) counts as freeze = None without saying so."""
         steers = len(self.ports) > 1 or self.port_fields or self.entries or self.entry_fields or self.join \
-            or self.first_only \
+            or self.first_only or self.holds \
             or self.starts \
             or self.ends_flow or self.named_lines or self.value_lines
         returns = inspect.signature(self.handler).return_annotation

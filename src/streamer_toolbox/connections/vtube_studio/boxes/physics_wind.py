@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 class PhysicsWind(Box):
     name = "physics"
-    label = "Physics / wind"
+    label = "Set physics / wind"
     help = "Physics strength and / or wind (0 to 100) for some seconds; then back to your own settings"
     hints = {"strength": "0 to 100, empty = as it is", "wind": "0 to 100, empty = as it is",
              "seconds": "how long; the box waits that long"}

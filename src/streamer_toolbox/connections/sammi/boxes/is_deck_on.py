@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 class IsDeckOn(SammiBox):
     name = "get_deck_on"
-    label = "Is deck on?"
+    label = "Is deck on"
     help = "Whether a SAMMI deck is on"
     group = "Decks"
 

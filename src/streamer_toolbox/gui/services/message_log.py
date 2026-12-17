@@ -23,8 +23,8 @@ class MessageLog:
         self.version = 0  # bumps on every add, so the lists and the bar's count know when to redraw
         self._read()
 
-    def add(self, kind: str, text: str) -> MessageEntry:
-        entry = MessageEntry(datetime.now().strftime("%H:%M:%S"), kind, text)
+    def add(self, kind: str, text: str, source: str = "", action: str = "") -> MessageEntry:
+        entry = MessageEntry(datetime.now().strftime("%H:%M:%S"), kind, text, source, action)
         self._entries.appendleft(entry)
         self.version += 1
         return entry
@@ -32,7 +32,7 @@ class MessageLog:
     def activity(self, source: str, action: str, ok: bool, result: Any) -> None:
         """An ActivityLog line (a flow or action that ran, from a trigger, Live, the API ...)."""
         text = "done" if result is None else str(result)
-        self.add("run" if ok else "negative", f"{source} · {action}: {text[:300]}")
+        self.add("run" if ok else "negative", f"{source} · {action}: {text[:300]}", source, action)
 
     def entries(self) -> list[MessageEntry]:
         return list(self._entries)
@@ -52,7 +52,8 @@ class MessageLog:
     def _read(self) -> None:
         try:
             lines = json.loads(self._path.read_text(encoding="utf-8"))
-            self._entries.extend(MessageEntry(str(x["time"]), str(x["kind"]), str(x["text"])) for x in lines)
+            self._entries.extend(MessageEntry(str(x["time"]), str(x["kind"]), str(x["text"]), str(x.get("source", "")),
+                                              str(x.get("action", ""))) for x in lines)
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError) as e:

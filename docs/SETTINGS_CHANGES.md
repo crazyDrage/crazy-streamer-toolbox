@@ -30,7 +30,33 @@ need a step; they are listed under "Without a step" in their version's entry.
 
 ## Next version (not released yet)
 
-Nothing yet.
+## Version 14 (2026-12-15)
+
+Step: `AllSourcesUpgrade` (`core/upgrades/all_sources_upgrade.py`). His "`Source` is not possible to remove the
+name after setting one. It is better to split the box into all and one given": Where is a source
+(`obs.sources_in_scenes`) needs a source now; every source in every scene is the new box Everything in all scenes
+(`obs.all_sources_in_scenes`). A Where is a source box saved with an empty source (or none) becomes Everything in
+all scenes with the same id, so its wires stay and it gives the same list. A source wired in that is empty when
+the flow runs now stops the box with a message, where it gave every source before. An older toolbox doesn't know
+`obs.all_sources_in_scenes`: such a box stops its flow ("unknown action").
+
+Without a step:
+- Box titles renamed (his 12-15, rule 15): OBS Scene sources → What is in a scene, Sources in scenes → Where is a
+  source, Add source to scene → Add source to a scene, Add source to scenes → Spread source over scenes. Flows
+  keep the code names, so nothing in the settings changes.
+- Play video once, Add source to a scene, Spread source over scenes and Copy source can have `under` (his 12-15:
+  "an option to add the new source under or over the existing one. Default is over"): on = right under the
+  template / original. An older toolbox doesn't know the field and puts it over.
+- 80 more box titles renamed (his 12-16 on temp/research/27_box_name_check.md: "you can rename if you are
+  done"), e.g. Files in folder → Get files in folder, Wait for all → Wait for every wire, Scene list → Get scenes;
+  the Event sends lose their underscores (Send chat deleted), the category Youtube is YouTube, the triggers
+  Cheer (bits) and Timer (seconds) are Cheer and Timer. Titles only: flows keep the code names.
+- The Debug filter (his 12-16) keeps what it hides in the GUI's general storage under `debug_filter`
+  (`{"kinds": [...], "sources": [...], "similar": [...]}`); an older toolbox ignores it. The last lines kept in
+  `cache/messages.json` get `source` and `action` (a run's); an older toolbox reads them without.
+- Three new Text boxes (his 12-17): Starts with (`text.starts_with`), Ends with (`text.ends_with`) and Cut
+  from start and end (`text.cut_ends`, text[start:len-end]). Nothing in the settings changes; an older toolbox
+  doesn't know them: a flow with one stops there ("unknown action").
 
 
 ## In v0.7.0 (2026-12-13): still version 13, no step

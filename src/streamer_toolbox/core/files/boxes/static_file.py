@@ -9,7 +9,7 @@ class StaticFile(Box):
     "None" gives empty texts (his 11-30: "It is for removing an option", e.g. no icon for this viewer)."""
 
     name = "static_file"
-    label = "Static file"
+    label = "Get static file address"
     help = "A file of the static folder (Settings → Static files), e.g. a mod icon; gives its address for overlays"
     outputs = {"address": "text", "file": "text"}
     group = "Media"

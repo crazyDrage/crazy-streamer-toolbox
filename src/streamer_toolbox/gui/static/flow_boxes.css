@@ -12,9 +12,12 @@
 .tb-flow-area { --tb-flow-height: max(480px, calc(100vh - 130px)); }
 .tb-flow-area .tb-drawflow { height: var(--tb-flow-height); }
 /* a box is rows of 24 px: the title's row, then one per dot. The dots sit in their own columns left and
-   right of the rows (Drawflow), kept at the same 24 px each, so a dot is always level with its row */
+   right of the rows (Drawflow); flow_boxes.js (tbFlowAlignDots) moves each dot level with its row.
+   His 12-15: as wide as its texts need, 200 to 300 px; a longer text takes a second line, then ends in "…" */
 .tb-drawflow .drawflow .drawflow-node {
-  width: 200px;
+  width: max-content;
+  min-width: 200px;
+  max-width: 300px;
   padding: 8px 12px;
   align-items: flex-start;
   border-radius: 3px;
@@ -24,29 +27,33 @@
   box-shadow: none;
 }
 .tb-drawflow .drawflow .drawflow-node.selected { border-color: var(--q-primary); background: var(--tb-on); }
-.tb-drawflow .drawflow .drawflow-node.tb-start { border-color: var(--tb-go); width: 180px; }
+.tb-drawflow .drawflow .drawflow-node.tb-start { border-color: var(--tb-go); min-width: 180px; }
 .tb-drawflow .drawflow .drawflow-node.tb-start.tb-input-box { border-color: var(--tb-data); }
 .tb-drawflow .drawflow .drawflow-node.tb-off { opacity: 0.45; border-style: dashed; }
 .tb-drawflow .drawflow .connection .main-path { stroke: var(--q-primary); stroke-width: 3px; }
 .tb-drawflow .drawflow .drawflow-node .input,
 .tb-drawflow .drawflow .drawflow-node .output { width: 18px; height: 18px; margin: 3px 0; top: 0;
   border: 2px solid var(--q-primary); background: var(--tb-box); }
-.tb-drawflow .tb-row { display: flex; gap: 8px; height: 24px; line-height: 24px; font-size: 12px; white-space: nowrap; }
+.tb-drawflow .tb-row { display: flex; align-items: flex-start; gap: 8px; min-height: 24px; padding: 3px 0;
+  line-height: 18px; font-size: 12px; }
 .tb-drawflow .tb-row.tb-head { font-size: 14px; }
-.tb-drawflow .tb-title { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* at most two lines, then "…" (his 12-15) */
+.tb-drawflow .tb-title, .tb-drawflow .tb-in, .tb-drawflow .tb-out {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  overflow-wrap: anywhere; }
+.tb-drawflow .tb-title { font-weight: 600; flex: 1; min-width: 0; }
 /* a box nobody has said works yet: the Add box window's flask after its title (his 11-25) */
 .tb-drawflow .tb-untested { flex: none; font-size: 16px; line-height: 24px; color: #d97706; }
 /* the box's id in front of its title, as errors and ${box.n3.url} name it (his round 83) */
 .tb-drawflow .tb-box-id { flex: none; font-size: 11px; font-weight: 600; opacity: 0.6; }
-.tb-drawflow .tb-in { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tb-drawflow .tb-in { flex: 1; min-width: 0; }
 .tb-drawflow .tb-in.tb-entry { color: var(--tb-stop); font-weight: 600; }
 /* the run dots of a box that has several (Loop): start green, stop red, switch blue (his round 55) */
 .tb-drawflow .tb-run-dot { flex: none; font-size: 12px; font-weight: 600; }
 .tb-drawflow .tb-entry-start { color: var(--tb-go); }
 .tb-drawflow .tb-in.tb-entry-switch { color: var(--tb-loop); }
 .tb-drawflow .tb-value { opacity: 0.7; }
-.tb-drawflow .tb-out { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; text-align: right;
-  color: var(--tb-data); }
+.tb-drawflow .tb-out { flex: 0 1 auto; max-width: 60%; text-align: right; color: var(--tb-data); }
 .tb-drawflow .tb-head .tb-out { font-size: 12px; }
 .tb-drawflow .tb-out.tb-port-then, .tb-drawflow .tb-out.tb-port-yes { color: var(--tb-go); font-weight: 600; }
 .tb-drawflow .tb-out.tb-port-else, .tb-drawflow .tb-out.tb-port-no { color: var(--tb-stop); font-weight: 600; }

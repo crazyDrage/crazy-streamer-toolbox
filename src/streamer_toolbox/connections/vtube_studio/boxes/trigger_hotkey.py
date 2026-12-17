@@ -3,7 +3,7 @@ from streamer_toolbox.connections.vtube_studio.boxes.vts_hotkey_box import VtsHo
 
 class TriggerHotkey(VtsHotkeyBox):
     name = "trigger_hotkey"
-    label = "Trigger hotkey"
+    label = "Press VTS hotkey"
     help = "Fires a VTube Studio hotkey by name"
     group = "Hotkeys"
 
