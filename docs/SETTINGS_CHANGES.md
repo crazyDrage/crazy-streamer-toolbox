@@ -30,7 +30,7 @@ need a step; they are listed under "Without a step" in their version's entry.
 
 ## Next version (not released yet)
 
-## Version 14 (2026-12-15)
+## Version 14 (2026-12-15, in v0.7.1)
 
 Step: `AllSourcesUpgrade` (`core/upgrades/all_sources_upgrade.py`). His "`Source` is not possible to remove the
 name after setting one. It is better to split the box into all and one given": Where is a source
