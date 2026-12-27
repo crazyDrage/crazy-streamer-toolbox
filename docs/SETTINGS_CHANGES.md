@@ -28,7 +28,7 @@ Small additions that an older toolbox simply ignores (a new key with a default, 
 need a step; they are listed under "Without a step" in their version's entry.
 
 
-## Next version (not released yet)
+## Version 15 (2026-12-27, in v0.8.0)
 
 Step 15 (2026-12-27, his "for all platforms one common name"): `DonationUpgrade`
 (`core/upgrades/donation_upgrade.py`).
