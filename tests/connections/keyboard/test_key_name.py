@@ -14,6 +14,11 @@ class TestKeyName(unittest.TestCase):
         self.assertEqual(KeyName.of(Key(name=None, char=None, vk=173), {"win"}), "win+vk173")
         self.assertEqual(KeyName.of(Key(name=None, char="#", vk=None), set()), "#")
 
+    def test_the_number_pad_has_its_own_names(self) -> None:
+        self.assertEqual(KeyName.of(Key(name=None, char="5", vk=0x65), set()), "num_5")
+        self.assertEqual(KeyName.of(Key(name=None, char="+", vk=0x6B), {"ctrl"}), "ctrl+num_add")
+        self.assertEqual(KeyName.of(Key(name=None, char="5", vk=0x35), set()), "5")
+
     def test_a_name_is_taken_apart_and_put_together(self) -> None:
         self.assertEqual(KeyName.parts("Ctrl+Shift+K "), (["ctrl", "shift"], "k"))
         self.assertEqual(KeyName.parts("shift+ctrl+f23"), (["ctrl", "shift"], "f23"))
@@ -27,5 +32,7 @@ class TestKeyName(unittest.TestCase):
         self.assertEqual([KeyName.modifier(Key(name=n)) for n in ("ctrl_r", "alt_gr", "shift", "cmd", "f1")],
                          ["ctrl", "alt", "shift", "win", ""])
         self.assertTrue(KeyName.is_text("a"))
+        self.assertTrue(KeyName.is_text("num_5"))
+        self.assertFalse(KeyName.is_text("ctrl+num_5"))
         self.assertFalse(KeyName.is_text("f23"))
         self.assertFalse(KeyName.is_text("ctrl+a"))

@@ -1,5 +1,6 @@
 import json
 import uuid
+from pathlib import PureWindowsPath
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
@@ -8,38 +9,44 @@ from typing import Any
 from nicegui import Client, app, context, ui
 
 from streamer_toolbox.core.alerts.boxes.alert_box import PICTURE_TYPES
-from streamer_toolbox.core.alerts.alert_look import ANIMATIONS_IN, ANIMATIONS_OUT, PLACES, TEXT_PLACES, AlertLook
-from streamer_toolbox.core.alerts.alert_part import ADDABLE, ALIGNS, PARTS, PICTURE_HEIGHT, AlertPart
+from streamer_toolbox.core.alerts.alert_item import ALIGNS, KINDS as ITEM_KINDS, AlertItem
+from streamer_toolbox.core.alerts.alert_look import ANIMATIONS_IN, ANIMATIONS_OUT, PLACES, AlertLook
 from streamer_toolbox.core.alerts.alert_input import KINDS
 from streamer_toolbox.core.alerts.alert_queue import AlertQueue
-from streamer_toolbox.core.alerts.alert_rule import AlertRule, default_parts
+from streamer_toolbox.core.alerts.alert_rule import AlertRule
+from streamer_toolbox.core.alerts.animation_step import AnimationStep
 from streamer_toolbox.core.alerts.alert_store import AlertStore
 from streamer_toolbox.core.alerts.alert_variation import AlertVariation
 from streamer_toolbox.core.event_types.event_type_store import EventTypeStore
 from streamer_toolbox.core.event_types.event_users import EventUsers
-from streamer_toolbox.core.files.file_types import AUDIO_TYPES
+from streamer_toolbox.core.files.file_types import AUDIO_TYPES, IMAGE_TYPES, VIDEO_TYPES
 from streamer_toolbox.gui.components.font_picker import FontPicker
 from streamer_toolbox.gui.components.file_dialog import FileDialog
 from streamer_toolbox.gui.components.split_panes import SplitPanes
 
 FIELD = "outlined dense options-dense"
 CLOSED_KEY = "alert_editor_closed"  # app.storage.general: the parts of the settings he folded
+PIXELS_KEY = "alert_editor_pixels"  # app.storage.general: X / Y shown in pixels instead of percent (round 106)
+CANVAS = (1920, 1080)  # the alert canvas: percent of it ↔ pixels
+DRAG_CSS = """
+.tb-alert-item.tb-dragging { opacity: 0.4; }
+.tb-alert-item.tb-drop-here { box-shadow: 0 -4px 0 0 var(--q-primary); background: rgba(127, 127, 127, 0.12); }
+"""
 PANES_KEY = "alert_editor_panes"  # app.storage.general: which side of the page shows (SplitPanes)
+FILE_TYPES = {"picture": IMAGE_TYPES, "video": tuple(t for t in VIDEO_TYPES if t != ".gif"), "sound": AUDIO_TYPES}
 
 
 class AlertEditor:
     """Everything about one alert, on a page of its own (his round 73: no popup; /overlays?show=alerts&alert=<id>).
     Either side can be hidden (SplitPanes). On the left the alert as it will be on stream (a frame of the
-    overlay page in edit mode: it stays; a piece of the words that is "on the picture" is dragged there to where
-    it fits, and the picture itself drags the whole alert across the screen). On the right its settings: the
-    text, picture, sound, how long, the pieces of its words and pictures (a list he adds to and takes from: text
-    line, amount, their message, a picture or video; each can be put on the picture, so a picture that is a card
-    gets its boxes filled), where it is and how it comes in and goes out, sizes, colours and font, the smallest
-    amount and the bigger alerts from an amount. Each part folds (his round 85: no Advanced switch, everything
-    shows, and he closes what he doesn't work on). Play shows it once with its animation. On top: its name and
-    its event (his round 78: the event type it plays on; its values are what it gets each time, {name} in its
-    words, a field on its box in flows). Every change is saved at once and seen at once; on_change() after each,
-    on_delete() when it was deleted."""
+    overlay page in edit mode: it stays; the list of items is dragged across the screen, an item in free
+    position on its own, a picture's corner makes it higher or lower). On the right its settings: how long and
+    how loud, its items (his round 104: text, picture / gif, video, sound; in a list he adds to, takes from and
+    puts in order with the arrows or by dragging; each in the list or in free position), its animation (a ready
+    one or its own steps), what a text without its own size, colour and font has, the smallest amount and the
+    bigger alerts from an amount. Each part folds (his round 85). Play shows it once with its animation. On top:
+    its name and its event (his round 78). Every change is saved at once and seen at once; on_change() after
+    each, on_delete() when it was deleted."""
 
     def __init__(self, store: AlertStore, queue: AlertQueue, events: EventTypeStore, users: EventUsers, id_: str,
                  on_change: Callable[[], None] = lambda: None, on_delete: Callable[[], None] = lambda: None) -> None:
@@ -53,7 +60,8 @@ class AlertEditor:
         self._heading: ui.label | None = None
         self._frame = f"look_{uuid.uuid4().hex[:8]}"
         self._client: Client | None = None  # the page the window is on, see _send
-        self._folded: set[int] = set()  # the pieces whose settings are folded (by their place)
+        self._folded: set[int] = set()  # the items whose settings are folded (by their place)
+        self._dragging: int | None = None  # the item whose handle is being dragged to another place
 
     @property
     def _rule(self) -> AlertRule:
@@ -61,6 +69,7 @@ class AlertEditor:
 
     def build(self) -> None:
         self._client = context.client
+        ui.add_css(DRAG_CSS)
         panes = SplitPanes(PANES_KEY, "Preview", "Settings")
         with ui.row().classes("items-center w-full gap-2"):
             self._heading = ui.label(self._rule.title).classes("text-lg font-semibold flex-1 min-w-0 break-words")
@@ -78,14 +87,13 @@ class AlertEditor:
                     .props("no-caps outline").tooltip("The alert back in the middle of the screen (also when it "
                                                       "was dragged out of the frame)")
                 ui.button("Back to the start look", icon="restart_alt", on_click=self._reset) \
-                    .props("no-caps flat").tooltip("Places, pieces, animations, sizes and colours as "
-                                                   "they were at the start; text and files stay")
-            ui.label("Drag a piece that is on the picture to where it fits, and the bar on its side to make it as "
-                     "wide as the box it should fill (its words wrap there). Drag the picture to move the "
-                     "whole alert on the screen, also out of it, and the round handle on its corner to make it "
-                     "bigger or smaller (the words on it grow and shrink with it). Click the alert or a piece, "
-                     "then the arrow keys move it one pixel (Shift: ten). The name, amount and message here are "
-                     "examples.") \
+                    .props("no-caps flat").tooltip("Places, animations, sizes, colours and fonts as they were "
+                                                   "at the start; the items' words and files stay")
+            ui.label("Drag the list of items to move it on the screen, also out of it. An item in free position "
+                     "has a dashed box: drag it to where it fits, and a text's side bar to make it as wide as "
+                     "the box it should fill (its words wrap there). The round handle on a picture's corner "
+                     "makes it higher or lower. Click the list or a free item, then the arrow keys move it one "
+                     "pixel (Shift: ten). The name, amount and message here are examples.") \
                 .classes("text-xs opacity-60")
         with panes.right():
             with ui.column().classes("w-full gap-2 max-h-[78vh] overflow-y-auto pr-1"):
@@ -93,7 +101,7 @@ class AlertEditor:
             ui.button("Delete this alert", icon="delete", on_click=self._delete) \
                 .props("no-caps flat color=negative")
         ui.on(f"{self._frame}_ready", lambda: self._send("hold"))
-        ui.on(f"{self._frame}_text", lambda e: self._moved(e.args))
+        ui.on(f"{self._frame}_item", lambda e: self._moved(e.args))
         ui.on(f"{self._frame}_spot", lambda e: self._placed(e.args))
         ui.on(f"{self._frame}_size", lambda e: self._sized(e.args))
         ui.on(f"{self._frame}_width", lambda e: self._widened(e.args))
@@ -102,12 +110,12 @@ class AlertEditor:
                 const frame = document.getElementById("{self._frame}");
                 if (!frame || event.source !== frame.contentWindow || !event.data) return;
                 if (event.data.type === "toolbox_alert_ready") emitEvent("{self._frame}_ready", {{}});
-                if (event.data.type === "toolbox_alert_text")
-                    emitEvent("{self._frame}_text", {{index: event.data.index, x: event.data.x, y: event.data.y}});
+                if (event.data.type === "toolbox_alert_item")
+                    emitEvent("{self._frame}_item", {{index: event.data.index, x: event.data.x, y: event.data.y}});
                 if (event.data.type === "toolbox_alert_spot")
                     emitEvent("{self._frame}_spot", {{x: event.data.x, y: event.data.y}});
-                if (event.data.type === "toolbox_alert_size")
-                    emitEvent("{self._frame}_size", {{height: event.data.height, sizes: event.data.sizes}});
+                if (event.data.type === "toolbox_alert_item_size")
+                    emitEvent("{self._frame}_size", {{index: event.data.index, size: event.data.size}});
                 if (event.data.type === "toolbox_alert_width")
                     emitEvent("{self._frame}_width", {{index: event.data.index, width: event.data.width}});
             }});""")
@@ -125,16 +133,7 @@ class AlertEditor:
                 .props(FIELD + " debounce=400").classes("w-full")
             self._inputs()
 
-        with self._part("What it says and shows"):
-            ui.input("Text", value=rule.text, on_change=lambda e: self._change_rule(text=e.value or "")) \
-                .props(FIELD + " debounce=300").classes("w-full")
-            ui.label("Filled in: " + (", ".join("{" + i.name + "}" for i in rule.inputs) or "nothing (no inputs)")) \
-                .classes("text-xs opacity-60 -mt-1")
-            self._file("Picture, gif or video", rule.image, PICTURE_TYPES, lambda v: self._change_rule(image=v))
-            self._file("Sound", rule.sound, AUDIO_TYPES, lambda v: self._change_rule(sound=v))
-            if any(i.kind in ("picture", "sound") for i in rule.inputs):
-                ui.label("Empty: the file its picture / sound input gets. Or {name} of that input here.") \
-                    .classes("text-xs opacity-60 -mt-1")
+        with self._part("How long and how loud"):
             with ui.row().classes("no-wrap gap-2 w-full"):
                 ui.number("Seconds", value=rule.seconds, min=0.5, max=120, step=0.5,
                           on_change=lambda e: self._change_rule(seconds=_number(e.value, 5))) \
@@ -143,56 +142,53 @@ class AlertEditor:
                           on_change=lambda e: self._change_rule(volume=_number(e.value, 0))) \
                     .props(FIELD).classes("flex-1")
 
-        with self._part("The pieces of its words and pictures"):
-            ui.label("Add the pieces you want and take away the others. A piece that is on the picture gets a "
-                     "dashed box in the preview: drag it to where it fits. For a picture that is a card, take the "
-                     "text line away and put the amount and message in their boxes.").classes("text-xs opacity-60")
-            for index, part in enumerate(rule.parts):
-                self._piece(index, part, bool(rule.image))
-            if not rule.parts:
-                ui.label("No pieces: this alert shows no words.").classes("text-xs opacity-60")
-            with ui.dropdown_button("Add a piece", icon="add", auto_close=True).props("no-caps outline dense"):
-                for kind in ADDABLE:
-                    if (kind == "amount" and not rule.has_amount) or (kind == "message" and not rule.has_message):
-                        continue
-                    ui.item(PARTS[kind][0], on_click=lambda k=kind: self._add_part(k))
-            ui.select(TEXT_PLACES, value=look.text_place, label="Pieces that aren't on the picture are",
-                      on_change=lambda e: self._change_look(text_place=e.value)).props(FIELD).classes("w-full")
+        with self._part("Alert items"):
+            ui.label("What the alert shows and plays, in this order. Put them in order with the arrows or drag "
+                     "them by the handle. Items stack like a list where the alert is on the screen; an item in "
+                     "free position goes anywhere on the screen (drag it in the preview), e.g. a text in its box "
+                     "on a picture that is a card.").classes("text-xs opacity-60")
+            ui.label("Filled in: " + (", ".join("{" + i.name + "}" for i in rule.inputs) or "nothing (no inputs)")) \
+                .classes("text-xs opacity-60 -mt-1")
+            for index, item in enumerate(rule.items):
+                self._item(index, item, len(rule.items))
+            if not rule.items:
+                ui.label("No items: this alert shows nothing.").classes("text-xs opacity-60")
+            with ui.dropdown_button("Add an item", icon="add", auto_close=True).props("no-caps outline dense"):
+                for kind, title in ITEM_KINDS.items():
+                    ui.item(title, on_click=lambda k=kind: self._add_item(k))
 
-        with self._part("Where it is and how it moves"):
-            ui.select(PLACES, value=look.place, label="Where on the screen",
+        with self._part("Animation"):
+            ui.select(PLACES, value=look.place, label="Where the list is on the screen",
                       on_change=lambda e: self._change_look(place=e.value)).props(FIELD).classes("w-full")
+            if look.place == "free":
+                self._spot_fields("The list's middle", look.screen_x, look.screen_y, self._list_spot)
             with ui.row().classes("no-wrap gap-2 w-full"):
                 ui.select(ANIMATIONS_IN, value=look.animation_in, label="How it comes in",
-                          on_change=lambda e: self._change_look(play=True, animation_in=e.value)) \
-                    .props(FIELD).classes("flex-1")
+                          on_change=lambda e: self._pick_animation(e.value)).props(FIELD).classes("flex-1")
                 ui.select(ANIMATIONS_OUT, value=look.animation_out, label="How it goes out",
                           on_change=lambda e: self._change_look(animation_out=e.value)).props(FIELD).classes("flex-1")
             ui.number("Animation seconds", value=look.animation_seconds, min=0, max=3, step=0.1,
                       on_change=lambda e: self._change_look(animation_seconds=_number(e.value, 0.4))) \
-                .props(FIELD).classes("w-full")
+                .props(FIELD).classes("w-full").tooltip("How long a ready animation takes (also the way out)")
+            if look.custom:
+                self._steps()
 
-        with self._part("Sizes, colours, font"):
+        with self._part("Text defaults"):
+            ui.label("For a text item without its own size, colour or font. Empty colours and font = the "
+                     "overlay's own (white, purple names).").classes("text-xs opacity-60")
             with ui.row().classes("no-wrap gap-2 w-full"):
-                ui.number("Picture height %", value=look.picture_height, min=5, max=100, step=5,
-                          on_change=lambda e: self._change_look(picture_height=_number(e.value, 45))) \
-                    .props(FIELD).classes("flex-1").tooltip("Percent of the screen's height. At 45 a picture keeps "
-                                                            "its own size unless it's bigger; any other number "
-                                                            "makes it exactly that high")
                 ui.number("Text size", value=look.text_size, min=10, max=200, step=2,
                           on_change=lambda e: self._change_look(text_size=_number(e.value, 44))) \
                     .props(FIELD).classes("flex-1").tooltip("Pixels, on a 1080 high canvas")
-            with ui.row().classes("no-wrap gap-2 w-full"):
                 ui.color_input("Text colour", value=look.text_color,
                                on_change=lambda e: self._change_look(text_color=e.value or "")) \
                     .props(FIELD + " clearable").classes("flex-1")
                 ui.color_input("Name colour", value=look.accent_color,
                                on_change=lambda e: self._change_look(accent_color=e.value or "")) \
-                    .props(FIELD + " clearable").classes("flex-1")
+                    .props(FIELD + " clearable").classes("flex-1") \
+                    .tooltip("The viewer's name and the amount in a text")
             FontPicker.build(look.font, lambda value: self._change_look(font=value), empty="The overlay's own") \
                 .props(FIELD).classes("w-full")
-            ui.label("Empty colours and font = the overlay's own (white, purple names).") \
-                .classes("text-xs opacity-60")
 
         if rule.has_amount:
             with self._part("Amounts"):
@@ -243,73 +239,174 @@ class AlertEditor:
                         .props("dense").tooltip("\"Only from\" and the bigger alerts go by this one")
         ui.link("Change the event's values: Overlay → Events", "/overlays?show=events").classes("text-xs")
 
-    def _piece(self, index: int, part: AlertPart, has_picture: bool) -> None:
-        """One piece: its head (name, on the picture, up, fold, take away) and, unfolded, its own settings."""
+    def _item(self, index: int, item: AlertItem, count: int) -> None:
+        """One item: its head (drag handle, fold, name, free position, up, down, take away) and, unfolded, its
+        own settings. The handle is dragged onto another item to take its place."""
         folded = index in self._folded
-        with ui.card().props("flat bordered").classes("w-full gap-1 p-2"):
+        with ui.card().props("flat bordered").classes("w-full gap-1 p-2 tb-alert-item") as card:
+            # his round 106: "the drag and drop has no visual": the card is the drag picture, it dims while it is
+            # dragged and the item it would go to gets a line on top
+            card.on("dragover", js_handler="(e) => { e.preventDefault(); "
+                    "e.currentTarget.classList.add('tb-drop-here'); }")
+            card.on("dragleave", js_handler="(e) => { if (!e.currentTarget.contains(e.relatedTarget)) "
+                    "e.currentTarget.classList.remove('tb-drop-here'); }")
+            card.on("drop.prevent", lambda: self._drop_on(index),
+                    js_handler="(e) => { e.currentTarget.classList.remove('tb-drop-here'); emit(); }")
             with ui.row().classes("items-center no-wrap gap-1 w-full"):
+                ui.icon("drag_indicator").classes("cursor-grab opacity-60").props('draggable="true"') \
+                    .on("dragstart", lambda: self._start_drag(index),
+                        js_handler="(e) => { const card = e.target.closest('.tb-alert-item'); "
+                                   "card.classList.add('tb-dragging'); "
+                                   "e.dataTransfer.setDragImage(card, 20, 20); emit(); }") \
+                    .on("dragend", js_handler="(e) => { document.querySelectorAll('.tb-dragging, .tb-drop-here')"
+                                              ".forEach(c => c.classList.remove('tb-dragging', 'tb-drop-here')); }") \
+                    .tooltip("Drag onto another item to move it")
                 ui.button(icon="chevron_right" if folded else "expand_more",
-                          on_click=lambda: self._fold_piece(index)) \
+                          on_click=lambda: self._fold_item(index)) \
                     .props("flat round dense size=sm").tooltip("Show or hide its settings")
-                ui.label(part.title).classes("text-sm font-semibold flex-1")
-                ui.switch("On the picture", value=part.on_picture,
-                          on_change=lambda e: self._put_on_picture(index, e.value)).props("dense").classes("mr-2")
-                if index:
-                    ui.button(icon="arrow_upward", on_click=lambda: self._part_up(index)) \
-                        .props("flat round dense").tooltip("One place up in the list (and in the stack)")
-                ui.button(icon="delete", on_click=lambda: self._drop_part(index)) \
-                    .props("flat round dense").tooltip("Take this piece away")
-            if part.on_picture and not has_picture:
-                ui.label("This alert has no picture yet: give it one above, then this piece can sit on it.") \
-                    .classes("text-xs text-warning")
+                ui.label(item.title).classes("text-sm font-semibold shrink-0")
+                ui.label(_short(item)).classes("text-xs opacity-60 flex-1 min-w-0 truncate")
+                if item.shows:
+                    ui.switch("Free position", value=item.free,
+                              on_change=lambda e: self._set_free(index, e.value)).props("dense").classes("mr-1")
+                    ui.button(icon="lock" if item.locked else "lock_open",
+                              on_click=lambda: self._change_item(index, redraw=True, locked=not item.locked)) \
+                        .props("flat round dense" + (" color=warning" if item.locked else "")) \
+                        .tooltip("Locked: it can't be dragged or resized in the preview (its fields still change "
+                                 "it)" if item.locked else "Lock it, so it doesn't move by accident")
+                ui.button(icon="arrow_upward", on_click=lambda: self._move_item(index, index - 1)) \
+                    .props("flat round dense" + (" disable" if index == 0 else "")).tooltip("One place up")
+                ui.button(icon="arrow_downward", on_click=lambda: self._move_item(index, index + 1)) \
+                    .props("flat round dense" + (" disable" if index == count - 1 else "")).tooltip("One place down")
+                ui.button(icon="delete", on_click=lambda: self._drop_item(index)) \
+                    .props("flat round dense").tooltip("Take this item away")
             if folded:
                 return
-            if part.kind == "picture":
-                self._picture_piece(index, part)
-                return
-            ui.input("What it says", value=part.text,
-                     placeholder=PARTS[part.kind][1] or "the alert's Text, above",
-                     on_change=lambda e: self._change_part(index, text=e.value or "")) \
-                .props(FIELD + " debounce=300").classes("w-full") \
-                .tooltip("e.g. {amount} months. Empty = just the value (a text line: the alert's Text)")
-            with ui.row().classes("no-wrap gap-2 w-full"):
-                ui.number("Size", value=part.size or None, min=0, max=300, step=2, placeholder="as the alert",
-                          on_change=lambda e: self._change_part(index, size=_number(e.value, 0))) \
-                    .props(FIELD).classes("flex-1")
-                ui.color_input("Colour", value=part.color,
-                               on_change=lambda e: self._change_part(index, color=e.value or "")) \
-                    .props(FIELD + " clearable").classes("flex-1")
-                ui.number("Most lines", value=part.lines or None, min=0, max=50, step=1, placeholder="no limit",
-                          on_change=lambda e: self._change_part(index, lines=int(_number(e.value, 0)))) \
-                    .props(FIELD).classes("flex-1") \
-                    .tooltip("After that many lines the rest is cut with …, so a long name or message can't "
-                             "grow the alert without end. Empty = as many as it needs")
-            if part.on_picture:
-                with ui.row().classes("no-wrap gap-2 w-full"):
-                    self._align(index, part)
-                    ui.number("Width %", value=part.width or None, min=0, max=100, step=5, placeholder="as needed",
-                              on_change=lambda e: self._change_part(index, width=_number(e.value, 0))) \
-                        .props(FIELD).classes("flex-1") \
-                        .tooltip("How much of the picture's width it may use before its words wrap")
+            if item.free:
+                self._spot_fields(f"{item.title}'s spot", item.x, item.y,
+                                  lambda x, y: self._change_item(index, redraw=True, x=x, y=y))
+            if item.kind == "text":
+                self._text_item(index, item)
+            else:
+                self._file_item(index, item)
 
-    def _picture_piece(self, index: int, part: AlertPart) -> None:
-        """A picture or video piece (his round 85): its file and how high it is."""
-        self._file("Picture, gif or video", part.file, PICTURE_TYPES,
-                   lambda value: self._change_part(index, file=value))
+    def _text_item(self, index: int, item: AlertItem) -> None:
+        """A text item's words, font, size, colour, outline (his round 104), most lines; free: where its spot is
+        on it and how wide it may be."""
+        ui.input("Words", value=item.text, placeholder="e.g. {user} just followed!",
+                 on_change=lambda e: self._change_item(index, text=e.value or "")) \
+            .props(FIELD + " debounce=300").classes("w-full")
+        FontPicker.build(item.font, lambda value: self._change_item(index, font=value),
+                         empty="As the text defaults").props(FIELD).classes("w-full")
         with ui.row().classes("no-wrap gap-2 w-full"):
-            ui.number("Height", value=part.size or None, min=0, max=1080, step=10, placeholder=str(PICTURE_HEIGHT),
-                      on_change=lambda e: self._change_part(index, size=_number(e.value, 0))) \
-                .props(FIELD).classes("flex-1").tooltip("Pixels, on a 1080 high canvas. Its width follows")
-            if part.on_picture:
-                self._align(index, part)
+            ui.number("Size", value=item.size or None, min=0, max=300, step=2, placeholder="as the defaults",
+                      on_change=lambda e: self._change_item(index, size=_number(e.value, 0))) \
+                .props(FIELD).classes("flex-1").tooltip("Pixels, on a 1080 high canvas")
+            ui.color_input("Colour", value=item.color,
+                           on_change=lambda e: self._change_item(index, color=e.value or "")) \
+                .props(FIELD + " clearable").classes("flex-1")
+        with ui.row().classes("no-wrap gap-2 w-full"):
+            ui.number("Outline", value=item.outline_width or None, min=0, max=20, step=1, placeholder="none",
+                      on_change=lambda e: self._change_item(index, outline_width=_number(e.value, 0))) \
+                .props(FIELD).classes("flex-1").tooltip("Pixels around the letters (instead of the soft shadow). "
+                                                        "Empty = no outline")
+            ui.color_input("Outline colour", value=item.outline_color,
+                           on_change=lambda e: self._change_item(index, outline_color=e.value or "")) \
+                .props(FIELD + " clearable").classes("flex-1").tooltip("Empty = black")
+            ui.number("Most lines", value=item.lines or None, min=0, max=50, step=1, placeholder="no limit",
+                      on_change=lambda e: self._change_item(index, lines=int(_number(e.value, 0)))) \
+                .props(FIELD).classes("flex-1") \
+                .tooltip("After that many lines the rest is cut with …, so a long name or message can't grow "
+                         "without end. Empty = as many as it needs")
+        if item.free:
+            with ui.row().classes("no-wrap gap-2 w-full"):
+                self._align(index, item)
+                ui.number("Width %", value=item.width or None, min=0, max=100, step=5, placeholder="as needed",
+                          on_change=lambda e: self._change_item(index, width=_number(e.value, 0))) \
+                    .props(FIELD).classes("flex-1") \
+                    .tooltip("How much of the screen's width it may use before its words wrap")
 
-    def _align(self, index: int, part: AlertPart) -> None:
-        ui.select(ALIGNS, value=part.align, label="It starts at its",
-                  on_change=lambda e: self._change_part(index, align=e.value)) \
+    def _file_item(self, index: int, item: AlertItem) -> None:
+        """A picture, video or sound item: its file; a picture or video its height, a video or sound its volume."""
+        empty = "the file its picture input gets" if item.kind != "sound" else "the file its sound input gets"
+        self._file(f"{item.title} (empty = {empty})", item.file, FILE_TYPES[item.kind],
+                   lambda value: self._change_item(index, redraw=True, file=value))
+        with ui.row().classes("no-wrap gap-2 w-full"):
+            if item.shows:
+                ui.number("Height", value=item.size or None, min=0, max=1080, step=10, placeholder="its own",
+                          on_change=lambda e: self._change_item(index, size=_number(e.value, 0))) \
+                    .props(FIELD).classes("flex-1") \
+                    .tooltip("Pixels, on a 1080 high canvas; its width follows. Empty = its own size (at most "
+                             "45 % of the screen)")
+            if item.kind != "picture":
+                ui.number("Volume (0 to 1)", value=item.volume, min=0, max=1, step=0.1,
+                          on_change=lambda e: self._change_item(index, volume=_number(e.value, 1))) \
+                    .props(FIELD).classes("flex-1").tooltip("Times the alert's volume. 0 = no sound")
+            if item.free:
+                self._align(index, item)
+
+    def _spot_fields(self, what: str, x: float, y: float, change) -> None:
+        """X / Y to type or copy (his 12-27: "I want to make sure the positions are the same between sub and
+        resub"), in percent of the screen or in pixels of the 1920 × 1080 canvas (his round 106: "a setting to
+        show x/y in % and pixel value"). Kept in percent either way. change(x, y) gets both, in percent."""
+        pixels = bool(app.storage.general.get(PIXELS_KEY, False))
+        with ui.row().classes("no-wrap gap-2 w-full items-center"):
+            for axis, value, whole in (("X", x, CANVAS[0]), ("Y", y, CANVAS[1])):
+                def changed(e, axis=axis, whole=whole, value=value) -> None:
+                    typed = _number(e.value, value * whole / 100 if pixels else value)
+                    percent = round(typed * 100 / whole, 4) if pixels else typed
+                    change(percent, y) if axis == "X" else change(x, percent)
+                side = "width from the left" if axis == "X" else "height from the top"
+                if pixels:
+                    ui.number(f"{axis} px", value=round(value * whole / 100), min=-whole, max=2 * whole, step=1,
+                              format="%.0f", on_change=changed) \
+                        .props(FIELD + " debounce=400").classes("flex-1") \
+                        .tooltip(f"{what}: pixels from the {'left' if axis == 'X' else 'top'} of the "
+                                 f"{CANVAS[0]} × {CANVAS[1]} canvas")
+                else:
+                    ui.number(f"{axis} %", value=round(value, 2), min=-100, max=200, step=0.5, format="%.2f",
+                              on_change=changed) \
+                        .props(FIELD + " debounce=400").classes("flex-1") \
+                        .tooltip(f"{what}: percent of the screen's {side}")
+            ui.button("px" if not pixels else "%", on_click=self._flip_units) \
+                .props("flat dense no-caps").tooltip("Show X / Y in pixels" if not pixels else "Show X / Y in percent")
+
+    def _flip_units(self) -> None:
+        app.storage.general[PIXELS_KEY] = not app.storage.general.get(PIXELS_KEY, False)
+        self._options.refresh()
+
+    def _align(self, index: int, item: AlertItem) -> None:
+        ui.select(ALIGNS, value=item.align, label="It starts at its",
+                  on_change=lambda e: self._change_item(index, align=e.value)) \
             .props(FIELD).classes("flex-1") \
             .tooltip("Left: the spot you drag it to is where it begins (good for a box to fill)")
 
-    def _fold_piece(self, index: int) -> None:
+    @ui.refreshable_method
+    def _steps(self) -> None:
+        """Its own animation (his round 104): a list of steps, each a spot, a size, how long it takes to get
+        there and how long it then waits."""
+        steps = self._rule.look.steps
+        ui.label("Each step moves the whole alert to X / Y (pixels from where it sits; 0 / 0 = its own place) "
+                 "and to its size in its seconds, then waits there. 0 seconds = it jumps there. E.g. X -2000 "
+                 "in 0 seconds (off the screen on the left), then X 0 in 0.6 seconds: it slides in. How it goes "
+                 "out stays as picked above.").classes("text-xs opacity-60")
+        for index, step in enumerate(steps):
+            with ui.row().classes("items-center no-wrap gap-1 w-full"):
+                ui.label(f"{index + 1}.").classes("text-xs opacity-60 w-4 shrink-0")
+                for name, label, lowest, highest, by in (("x", "X", -4000, 4000, 10), ("y", "Y", -4000, 4000, 10),
+                                                         ("size", "Size %", 0, 1000, 10),
+                                                         ("seconds", "Seconds", 0, 60, 0.1),
+                                                         ("wait", "Wait", 0, 60, 0.5)):
+                    ui.number(label, value=getattr(step, name), min=lowest, max=highest, step=by,
+                              on_change=lambda e, i=index, n=name: self._change_step(i, **{n: _number(e.value, 0)})) \
+                        .props(FIELD).classes("flex-1 min-w-0")
+                ui.button(icon="delete", on_click=lambda i=index: self._drop_step(i)) \
+                    .props("flat round dense").tooltip("Take this step away")
+        with ui.row().classes("gap-2"):
+            ui.button("Add a step", icon="add", on_click=self._add_step).props("no-caps outline dense")
+            ui.button("Play", icon="play_arrow", on_click=lambda: self._send("play")).props("no-caps flat dense")
+
+    def _fold_item(self, index: int) -> None:
         self._folded ^= {index}
         self._options.refresh()
 
@@ -408,74 +505,115 @@ class AlertEditor:
     def _change_look(self, play: bool = False, **values: Any) -> None:
         self._save(replace(self._rule, look=replace(self._rule.look, **values).checked()), play=play)
 
-    def _change_part(self, index: int, redraw: bool = False, **values: Any) -> None:
-        self._save(self._rule.with_part(index, replace(self._rule.parts[index], **values)), redraw=redraw)
+    def _change_item(self, index: int, redraw: bool = False, **values: Any) -> None:
+        self._save(self._rule.with_item(index, replace(self._rule.items[index], **values)), redraw=redraw)
 
-    def _put_on_picture(self, index: int, on: bool) -> None:
-        """On: a piece that was never dragged gets a spot of its own below the ones already on the picture, so
-        the boxes don't start on top of each other."""
-        part = self._rule.parts[index]
-        if on and (part.x, part.y) == (50.0, 50.0):
-            there = sum(1 for p in self._rule.parts if p.on_picture)
-            self._change_part(index, redraw=True, on_picture=True, y=min(15.0 + 17.5 * there, 85.0))
+    def _set_free(self, index: int, on: bool) -> None:
+        """On: an item that was never dragged gets a spot of its own below the free ones already there, so they
+        don't start on top of each other."""
+        item = self._rule.items[index]
+        if on and (item.x, item.y) == (50.0, 50.0):
+            there = sum(1 for i in self._rule.items if i.free)
+            self._change_item(index, redraw=True, free=True, y=min(10.0 + 12.0 * there, 85.0))
         else:
-            self._change_part(index, redraw=True, on_picture=on)
+            self._change_item(index, redraw=True, free=on)
 
-    def _add_part(self, kind: str) -> None:
-        self._save(self._rule.add_part(AlertPart(kind)), redraw=True)
+    def _add_item(self, kind: str) -> None:
+        self._save(self._rule.add_item(AlertItem(kind)), redraw=True)
 
-    def _drop_part(self, index: int) -> None:
+    def _drop_item(self, index: int) -> None:
         self._folded.clear()  # the places moved
-        self._save(self._rule.without_part(index), redraw=True)
+        self._save(self._rule.without_item(index), redraw=True)
 
-    def _part_up(self, index: int) -> None:
-        self._folded = {index - 1 if i == index else index if i == index - 1 else i for i in self._folded}
-        self._save(self._rule.part_up(index), redraw=True)
+    def _move_item(self, index: int, to: int) -> None:
+        rule = self._rule
+        moved = rule.moved_item(index, to)
+        if moved is rule:
+            return
+        order = list(range(len(rule.items)))
+        order.insert(to, order.pop(index))  # order[new place] = old place
+        self._folded = {new for new, old in enumerate(order) if old in self._folded}
+        self._save(moved, redraw=True)
+
+    def _start_drag(self, index: int) -> None:
+        self._dragging = index
+
+    def _drop_on(self, index: int) -> None:
+        dragged, self._dragging = self._dragging, None
+        if dragged is not None:
+            self._move_item(dragged, index)
+
+    def _pick_animation(self, name: str) -> None:
+        """A ready animation plays at once; "My own steps" shows its steps (with a first one to change)."""
+        look = self._rule.look
+        steps = look.steps or ((AnimationStep(x=-2000, seconds=0), AnimationStep(seconds=0.6))
+                               if name == "custom" else ())
+        self._save(replace(self._rule, look=replace(look, animation_in=name, steps=steps).checked()),
+                   redraw=True, play=True)
+
+    def _change_step(self, index: int, **values: Any) -> None:
+        look = self._rule.look
+        steps = tuple(AnimationStep.from_dict({**s.to_dict(), **values}) if i == index else s
+                      for i, s in enumerate(look.steps))
+        self._save(replace(self._rule, look=replace(look, steps=steps)))
+
+    def _add_step(self) -> None:
+        look = self._rule.look
+        last = look.steps[-1] if look.steps else AnimationStep(seconds=0)
+        self._save(replace(self._rule, look=replace(look, steps=(*look.steps, replace(last, wait=0)))), redraw=True)
+
+    def _drop_step(self, index: int) -> None:
+        look = self._rule.look
+        self._save(replace(self._rule, look=replace(look, steps=look.steps[:index] + look.steps[index + 1:])),
+                   redraw=True)
 
     def _moved(self, spot: dict[str, Any]) -> None:
-        """A piece was dragged in the preview: where its anchor is now, in percent of the picture."""
+        """A free item was dragged in the preview: where its anchor is now, in percent of the screen."""
         index, rule = spot.get("index"), self._rule
-        if isinstance(index, int) and 0 <= index < len(rule.parts):
-            self._store.save(rule.with_part(index, replace(rule.parts[index], x=float(spot["x"]),
-                                                           y=float(spot["y"]))))
+        if isinstance(index, int) and 0 <= index < len(rule.items):
+            item = AlertItem.from_dict({**rule.items[index].to_dict(), "x": round(float(spot["x"]), 2),
+                                        "y": round(float(spot["y"]), 2)})
+            self._store.save(rule.with_item(index, item))
             self._on_change()
+            self._options.refresh()  # its X / Y fields
 
     def _widened(self, size: dict[str, Any]) -> None:
-        """A piece's side was dragged in the preview: how wide it may be, in percent of the picture."""
+        """A free text's side was dragged in the preview: how wide it may be, in percent of the screen."""
         index, rule = size.get("index"), self._rule
-        if isinstance(index, int) and 0 <= index < len(rule.parts):
+        if isinstance(index, int) and 0 <= index < len(rule.items):
             width = max(0.0, min(float(size["width"]), 100.0))
-            self._store.save(rule.with_part(index, replace(rule.parts[index], width=width)))
+            self._store.save(rule.with_item(index, replace(rule.items[index], width=width)))
             self._on_change()
             self._options.refresh()  # its Width % field
 
     def _placed(self, spot: dict[str, Any]) -> None:
-        """The whole alert was dragged in the preview: its middle, in percent of the screen."""
-        look = replace(self._rule.look, place="free", screen_x=float(spot["x"]), screen_y=float(spot["y"]))
+        """The list was dragged in the preview: its middle, in percent of the screen."""
+        look = replace(self._rule.look, place="free", screen_x=round(float(spot["x"]), 2),
+                       screen_y=round(float(spot["y"]), 2))
         self._store.save(replace(self._rule, look=look.checked()))
         self._on_change()
         self._options.refresh()
 
+    def _list_spot(self, x: float, y: float) -> None:
+        self._save(replace(self._rule, look=replace(self._rule.look, screen_x=x, screen_y=y).checked()), redraw=True)
+
     def _sized(self, size: dict[str, Any]) -> None:
-        """The picture's corner was dragged in the preview: its height, in percent of the screen, and the new
-        sizes of the pieces that are on it (they grow and shrink with the picture), as [place in the list, size]."""
-        rule = self._rule
-        rule = replace(rule, look=replace(rule.look, picture_height=float(size["height"])).checked())
-        for index, pixels in size.get("sizes") or []:
-            if isinstance(index, int) and 0 <= index < len(rule.parts) and rule.parts[index].on_picture:
-                most = 1080.0 if rule.parts[index].kind == "picture" else 300.0  # a picture piece: its height
-                rule = rule.with_part(index, replace(rule.parts[index], size=max(1.0, min(float(pixels), most))))
-        self._store.save(rule)
-        self._on_change()
-        self._send("hold")  # the frame draws it again from what was saved
-        self._options.refresh()
+        """A picture's or video's corner was dragged in the preview: its height, in canvas pixels."""
+        index, rule = size.get("index"), self._rule
+        if isinstance(index, int) and 0 <= index < len(rule.items):
+            height = max(1.0, min(float(size["size"]), 1080.0))
+            self._store.save(rule.with_item(index, replace(rule.items[index], size=height)))
+            self._on_change()
+            self._send("hold")  # the frame draws it again from what was saved
+            self._options.refresh()
 
     def _center(self) -> None:
         self._save(replace(self._rule, look=replace(self._rule.look, place="free", screen_x=50.0, screen_y=50.0)
                            .checked()), redraw=True)
 
     def _reset(self) -> None:
-        self._save(replace(self._rule, look=AlertLook(), parts=default_parts(self._rule.inputs)), redraw=True)
+        self._save(replace(self._rule, look=AlertLook(), items=tuple(i.plain() for i in self._rule.items)),
+                   redraw=True)
 
     def _add_variation(self) -> None:
         rule = self._rule
@@ -516,6 +654,13 @@ class AlertEditor:
             return
         message = json.dumps({"type": kind, "alert": payload})
         self._client.run_javascript(f'document.getElementById("{self._frame}")?.contentWindow.postMessage({message}, "*")')
+
+
+def _short(item: AlertItem) -> str:
+    """What the item says or which file it is, for its head."""
+    if item.kind == "text":
+        return item.text
+    return PureWindowsPath(item.file).name if item.file else "from its input"
 
 
 def _number(value: Any, fallback: float) -> float:

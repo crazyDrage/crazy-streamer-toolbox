@@ -75,14 +75,17 @@ core/                    shared building blocks, no service-specific code. Every
                          files get one-time names under /overlay/file/), AlertActions (alert.show / alert.clear;
                          an alert of the list plays through its event's Send box, core/event_types),
                          AlertRule + AlertStore (config/alerts.json: his list of alerts, each with a name, inputs
-                         (AlertInput: text / number / picture / sound, the amount), on / text / picture / sound),
+                         (AlertInput: text / number / picture / sound, the amount), on / items / seconds / volume),
                          alert_starters (the usual ones: follow, sub, ...; their inputs, named like the event
                          types' values); each alert plays on an event type (AlertRule.event, core/event_types),
                          AlertBackup (keep the line through a restart),
-                         AlertLook (where on the screen, animations, sizes, colours; per rule, sent with the
-                         alert), AlertPart (a piece of the words: text line, name, amount, their message; a rule
-                         has a list of them, each in the stack or on the picture at its own spot), AlertVariation (another text /
-                         picture / sound from an amount)
+                         AlertLook (where the list is on the screen, animations: ready ones or its own
+                         AnimationSteps, text defaults; per rule, sent with the alert), AlertItem (round 104: a
+                         rule is a list of items, text / picture / video / sound, each in the list or in free
+                         position on the canvas; text has font, size, colour, outline), old_alert_items (files
+                         from before round 104: text / picture / sound / pieces → items, a piece on the picture
+                         keeps its canvas spot), AlertVariation (another text / picture / sound from an amount:
+                         replaces the first such item)
   event_types/           Overlay → Events (his round 78): EventType (a name, its EventValues: name, default,
                          kind, "also known as"; the type's own "also known as"; default / hidden) and
                          EventTypeStore (config/event_types.json, his order; default_event_types.DEFAULTS are added
@@ -103,7 +106,7 @@ core/                    shared building blocks, no service-specific code. Every
   widgets/               custom widgets in StreamElements' format (docs/WIDGETS.md): Widget, WidgetStore
                          (config/widgets/<name>/: the four parts, values.json, store.json), widget_events
                          (se_event: a toolbox event as their listener + event), WidgetSession (their "session
-                         data"), WidgetHub (what flows send a widget's pages; EventBus → only the session data; Test, reload), WidgetPage (builds
+                         data"), WidgetHub (what flows send a widget's pages; EventBus → only the session data; Test, reload; items a flow showed or hid, box widget.item = WidgetItemActions, pieces may start hidden: toolbox.hidden), WidgetPage (builds
                          the page: field values filled in, widget.js, his code); example/ = the example widget;
                          the event types a widget gets (Widget.events, events.json; core/event_types); WidgetInput
                          = round 74's inputs.json, read once by EventConversion;
@@ -122,8 +125,8 @@ core/                    shared building blocks, no service-specific code. Every
   tips/                  TipActions: tip.fire = "Tip came in", the way in for tips from any service (a flow,
                          SAMMI, the API) → the `tip` event: Tip trigger, Tip alert, widgets' tip-latest
   values/                ValueKind (a kind of value a box field can hold, by name: how it is typed, what is
-                         sent), ValueKinds (the global ones: text, number, whole_number, yes_no, color, list,
-                         object, file, folder, image, sound, video, media; a connection or plugin adds its
+                         sent), ValueKinds (the global ones: text, number, whole_number, yes_no, color, time,
+                         list, object, file, folder, image, sound, video, media; a connection or plugin adds its
                          special ones, e.g. "obs.scene"). Used by the boxes written as JSON
   exports/               Settings → Export / Import (his round 86: "export with everything connected"):
                          ExportFinder (from what he picks, everything connected: an alert's event, the flows
@@ -149,8 +152,23 @@ core/                    shared building blocks, no service-specific code. Every
                          RemoteAccess (who may open the pages: this PC always, other devices with the [access]
                          password when [api] host = 0.0.0.0), PasswordHash (salted PBKDF2), LoginThrottle, SignedInDevices
                          (signed-in browsers by session cookie id, config/signed_in_devices.json)
-  popups/                PopupActions: popup.message (Show message) and popup.ask (Ask yes or no; ports yes / no /
-                         no_answer) on every open toolbox screen, through MessageService and ConfirmService
+  network/               NetworkFinder (Tools → Network devices, box network.find_device): own_networks (ifaddr), wake (one
+                         empty UDP packet per address), NeighborTable (ABC; WindowsNeighbors: arp -a + SendARP,
+                         LinuxNeighbors: ip neigh). Only searches when asked; every found address is asked again,
+                         because the system's list keeps devices that left. find(mac, ip): the last address first,
+                         the whole network only when it isn't there. DeviceList (gui) is the search on the Tools
+                         page and in the box's window (DeviceInput, field editor "network_device")
+  screen/                ScreenWindows (several, a tab each; "Add monitor") of ScreenWindow (Tools → On my screen,
+                         ScreenWindowTool): a widget see-through and click-through
+                         over one monitor. ScreenWindowSetting list in config/screen_windows.json (screen_window.json before); MonitorFinder (ABC;
+                         WindowsMonitorFinder, real pixels); HelperProcess (ABC; SubprocessHelper) runs the program
+                         streamer_toolbox.screen_window (pywebview + SeeThroughWindow: backdrop off, DWM frame over
+                         the whole window, layered/transparent styles, display affinity for hide from capture) and
+                         sends it the whole state as a JSON line per change; its input ending closes it. Hotkeys
+                         come as key.pressed from the Keyboard connection (wants_key lets them through). Box screen.window
+                         (ScreenWindowActions): show / hide / switch, how much it shows for this run
+  popups/                PopupActions: popup.message (Show message), popup.ask (Ask yes or no; ports yes / no /
+                         no_answer) and popup.pick (Ask to pick from list; picked / cancelled / no_answer) on every open toolbox screen, through MessageService and ConfirmService
   data/                  ListActions (list.add / remove / contains / size / get / random), JsonActions (json.read /
                          write), box_value helpers (to_list, to_bool, same = If-style equality, kind_of /
                          understand / to_kind: number / text / yes/no / list / object); ObjectActions (object.get /
@@ -197,7 +215,7 @@ core/                    shared building blocks, no service-specific code. Every
                          also templates; reads old [[steps]] files as a chain); FlowRunner (runs from a Start box along
                          wires, parallel per output, If picks then/else, Repeat fires a list of ports in turn,
                          fills ${var.x} ${input.x} ${event.x} ${get.action} ${box.n3.x}, save_as); box_wire helpers
-                         (${box...} data wires); FlowOutline (graph → SAMMI-like list);
+                         (${box...} data wires); FlowOutline (graph → SAMMI-like list); FlowUses (where a flow is used);
                          LogicActions (If, Repeat, For each, Wait, Random, Set / Add to variable, Set field); FlowLibrary (keeps
                          flow.<name> actions in step with the files; export / import a flow as .toml text); DefaultFlows (a connection's default_flows() file or a Learn example: in switched off, only the missing ones); FlowTriggerRouter (EventBus → flows whose
                          triggers match, * wildcards); TimerClock (timer triggers, "every N seconds")
@@ -232,7 +250,7 @@ core/                    shared building blocks, no service-specific code. Every
                          boxes with everything a box can have, ONE connection (collected in UiRegistry.connections, joined to the
                          built-in ones in assembly/BuiltInConnections, configured from its [<id>] table), triggers (written
                          into EVENT_FIELDS and TRIGGER_KINDS at load), publish / on_event on the EventBus.
-                         the example plugin (plugins/example/, kept apart from this repository) is the
+                         the example plugin (plugins/examples/example/, not loaded there; kept apart from this repository) is the
                          guided tour of all of it
 connections/             ONLY the connection classes, one per service
   obs_connection.py  sammi_connection.py  mixitup_connection.py  vts_connection.py  twitch_connection.py
@@ -307,6 +325,10 @@ connections/             ONLY the connection classes, one per service
                          in parts: obs.new_media_source, obs.place_like, obs.wait_media_end.
                          ObsPlacement (a spot + box in a scene) and ObsPlacementActions (Place source, Get source
                          place, the place marker he drags in OBS)
+                         ObsAnimationActions (SAMMI's Motion commands: Animate source position / size / crop /
+                         rotation, Animate filter setting, Animate volume); obs/animation/: ObsAnimator (frames up
+                         to 60 a second, a new animation of the same thing takes over), Smooth (the curves),
+                         FineTimer (Windows' 1 ms timer only while one runs)
   mixitup/               MixItUpActions: Mix It Up's Developer API v2 as boxes (names in, IDs looked up)
   sammi/                 what SammiConnection uses: deck builder, toolbox deck, deck CLI (python -m ...connections.sammi)
                          SammiDeckList (SAMMI's own decks + buttons via getDeckList, for button / deck dropdowns)
@@ -316,7 +338,9 @@ connections/             ONLY the connection classes, one per service
   oauth/                 what every browser login shares (Twitch, YouTube): OAuthCodeListener (one-shot on the
                          redirect port), OAuthToken, OAuthTokenStore (one file per service next to the settings)
   keyboard/              what KeyboardConnection uses: PynputKeyListener (the system-wide key listener),
-                         KeyName (a key press as the name a trigger uses, "ctrl+k")
+                         KeyName (a key press as the name a trigger uses, "ctrl+k"),
+                         KEY_GROUPS (the Choose key window's groups), WindowsMouseButtons (the mouse
+                         buttons, polled, no mouse hook), KeyListeners (several listeners as one)
   twitch/                what TwitchConnection uses: TwitchAuth (login, refresh, validate), TwitchApi (Helix),
                          EventSubClient (websocket)
                          TwitchChannelActions (channel info, title, category, ads, users, followers; via
@@ -516,7 +540,8 @@ from then on it connects at every start until switched off.
 Canvas sorting (2026-11-03, his round 83). Each box shows its id (n3, t1) in front of its title, as errors
 and ${box.n3.url} name it. Several boxes at once: Ctrl / Shift + click, Shift + drag a frame (flow_boxes.js
 tbFlowMulti; Python gets the picked box numbers as "tb_flow_picked"); dragging one moves all, Copy / Duplicate /
-Delete act on all (FlowDraft.add_copies: the wires among them follow the copies; BoxClipboard keeps several).
+Delete act on all (FlowDraft.add_copies: the wires among them follow the copies; BoxClipboard keeps several;
+a trigger's Start box can be among them).
 Groups: Flow.groups (core/flows/flow_group.py FlowGroup: id g1, label, color, box, size, folded), saved as
 [[groups]]; only a view, the runner never reads them. A box belongs to a group when its middle is inside the open
 area (computed each time, nothing stored per box). flow_boxes.js draws them in the precanvas behind the boxes

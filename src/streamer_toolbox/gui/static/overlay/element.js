@@ -98,7 +98,8 @@
   // a goal bar: how far the count is, and its words ({value} / {target}, {percent})
   function fillGoal(box, field) {
     const goal = (field.toolbox || {}).goal || {};
-    const value = Number(lookup("session.twitch." + (goal.value || "follower-session.count"))) || 0;
+    // a variable by its name in texts (his round 105), else the stream data's count
+    const value = Number(goal.variable ? lookup(goal.variable) : lookup("session.twitch." + (goal.value || "follower-session.count"))) || 0;
     const target = Math.max(Number(goal.target) || 1, 1);
     const percent = Math.min(100, Math.floor(value / target * 100));
     box.tbFill.style.width = percent + "%";
@@ -106,11 +107,21 @@
       .replaceAll("{target}", target).replaceAll("{percent}", percent + "%");
   }
 
+  // the recent ones a ticker names, newest first, as {name, amount}: a list variable's entries by its name in texts
+  // (his round 105: the twitch_variables lists, [{user, amount, at}], newest last), else the stream data's recent ones
+  function recentOf(ticker) {
+    if (!ticker.variable) return session[ticker.kind + "-recent"] || [];
+    const list = variables[ticker.variable.toLowerCase()];
+    if (!Array.isArray(list)) return [];
+    return list.slice().reverse().map(entry => entry !== null && typeof entry === "object"
+      ? {name: entry.user ?? entry.name ?? entry.username ?? "", amount: entry.amount} : {name: shown(entry)});
+  }
+
   // the editor's ticker: the recent ones' names (and amounts), running along, in a row, or one per line
   function fillTicker(box, field) {
     const ticker = field.toolbox.ticker;
     const sign = ticker.kind === "tip" ? currency : "";
-    const names = (session[ticker.kind + "-recent"] || []).slice(0, ticker.count || 10).map(entry =>
+    const names = recentOf(ticker).slice(0, ticker.count || 10).map(entry =>
       String(entry.name || "") + (ticker.amount && entry.amount ? ` (${sign}${entry.amount})` : ""));
     const between = ticker.look === "lines" ? "\n" : String(ticker.between ?? " ");
     const line = document.createElement(ticker.look === "run" ? "div" : "span");
@@ -181,7 +192,32 @@
     line.animate([{transform: "translateX(0)"}, {transform: "translateX(-50%)"}], {duration: round * 2, iterations: Infinity});
   }
 
-  function make(field) {
+  // whether a piece shows: what a flow said last (box Widget item, his 12-27), else hidden only when it starts
+  // hidden ("Hidden until a box shows it")
+  function itemShown(name, field) {
+    const told = (window.TOOLBOX_ITEMS || {})[name];
+    return told === undefined ? !(field.toolbox || {}).hidden : Boolean(told);
+  }
+
+  function showItems() {
+    if (!root) return;
+    for (const box of root.querySelectorAll("[data-item]")) {
+      box.style.visibility = itemShown(box.dataset.item, {toolbox: {hidden: box.dataset.hidden === "1"}})
+        ? "" : "hidden";
+    }
+  }
+
+  function make(field, name) {
+    const box = makeBox(field);
+    if (box && name !== undefined) {
+      box.dataset.item = name;
+      if ((field.toolbox || {}).hidden) box.dataset.hidden = "1";
+      if (!itemShown(name, field)) box.style.visibility = "hidden";
+    }
+    return box;
+  }
+
+  function makeBox(field) {
     let box = null;
     if (field.type === "image" && file(field, "image")) {
       box = document.createElement("img");
@@ -207,6 +243,14 @@
     } else if (field.type === "eventList") {
       box = document.createElement("div");
       box.style.overflow = "hidden";
+    } else if (field.type === "alert" && ((field.toolbox || {}).alert || {}).id) {
+      // one of the Alerts tool's alerts (his round 105: "custom overlays with all alerts in it"): its own overlay
+      // page in the piece, shrunk like the canvas into the piece's box, showing only that alert
+      box = document.createElement("iframe");
+      box.src = "/overlay/alerts?alert=" + encodeURIComponent(field.toolbox.alert.id);
+      box.style.border = "0";
+      box.style.background = "transparent";
+      box.setAttribute("allowtransparency", "true");
     } else if (field.type === "text" || field.type === "latestTicker") {
       box = document.createElement("div");
       box.style.whiteSpace = field.type === "text" ? "pre-wrap" : "nowrap";  // (a ticker's own style may say)
@@ -312,7 +356,7 @@
   function stand(state) {
     const into = layer(state, null);
     for (const [name, field] of Object.entries((state.settings || {}).compositeFields || {})) {
-      const box = make(field);
+      const box = make(field, name);
       if (!box) continue;
       if (box.tagName === "VIDEO") { box.loop = true; play(box); }
       into.append(box);
@@ -327,8 +371,9 @@
 
   // one piece of an alert, from coming in to going out; gives a promise for "it is over", or null for a piece
   // without a length of its own (it stays as long as the others)
-  function perform(field, box, into, event) {
+  function perform(field, box, into, event, name) {
     if (field.type === "audio") {
+      if (name !== undefined && !itemShown(name, field)) return null;  // a hidden sound stays quiet
       const sound = file(field, "audio");
       if (!sound) return null;
       const audio = new Audio(address(sound.href));
@@ -360,8 +405,9 @@
   async function alertFor(state, event) {
     const into = layer(state, event);
     into.stop = [];
-    const fields = Object.values((state.settings || {}).compositeFields || {});
-    const lengths = fields.map(field => perform(field, make(field), into, event)).filter(Boolean);
+    const fields = Object.entries((state.settings || {}).compositeFields || {});
+    const lengths = fields.map(([name, field]) => perform(field, make(field, name), into, event, name))
+      .filter(Boolean);
     const all = lengths.length ? Promise.all(lengths) : new Promise(over => setTimeout(over, 5000));
     await Promise.race([all.catch(() => {}), new Promise(over => setTimeout(over, LONGEST))]);
     into.stop.forEach(stop => stop());
@@ -472,6 +518,7 @@
     session = update.detail.session || {};
     for (const [box, field, event] of labels) fillText(box, field, event);
   });
+  addEventListener("toolboxItems", showItems);
   addEventListener("toolboxVariables", told => {
     variables = named(told.detail.values);
     for (const [box, field, event] of labels) fillText(box, field, event);

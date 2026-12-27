@@ -19,8 +19,8 @@ class TestEventTypeStore(unittest.TestCase):
     def test_a_new_toolbox_has_the_default_types_hidden(self) -> None:
         store = EventTypeStore(self.path)
         self.assertEqual([t.name for t in store.all()],
-                         ["chat", "chat_deleted", "follow", "sub", "resub", "gift", "cheer", "raid", "tip", "redeem",
-                          "community_gift", "superchat", "member", "charity", "merch"])
+                         ["chat", "chat_deleted", "follow", "sub", "resub", "gift", "donation", "paid_redeem", "raid",
+                          "tip", "redeem", "community_gift", "superchat", "member", "charity", "merch"])
         self.assertTrue(all(t.default and t.hidden for t in store.all()))
         self.assertEqual(store.get("follow").value("user").also_known_as, ("name",))
 

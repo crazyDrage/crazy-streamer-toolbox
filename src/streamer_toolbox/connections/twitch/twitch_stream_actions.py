@@ -1,3 +1,8 @@
+import random
+from collections.abc import Callable
+from datetime import datetime, timezone
+from typing import Any
+
 from streamer_toolbox.connections.oauth.oauth_token import OAuthToken
 from streamer_toolbox.connections.twitch.boxes.announcement import Announcement
 from streamer_toolbox.connections.twitch.boxes.cancel_raid import CancelRaid
@@ -15,12 +20,8 @@ from streamer_toolbox.connections.twitch.boxes.start_raid import StartRaid
 from streamer_toolbox.connections.twitch.boxes.timeout_ban import TimeoutBan
 from streamer_toolbox.connections.twitch.boxes.twitch_stream_box import Helix
 from streamer_toolbox.connections.twitch.boxes.untimeout_unban import UntimeoutUnban
+from streamer_toolbox.connections.twitch.recent_chatters import RecentChatters
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
-import random
-from collections.abc import Callable
-from datetime import datetime, timezone
-from typing import Any
-
 
 
 class TwitchStreamActions:
@@ -35,12 +36,13 @@ class TwitchStreamActions:
     def __init__(self, helix: Helix, me: Callable[[], OAuthToken],
                  pick: Callable[[list], Any] = random.choice,
                  now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-                 channel: Callable[[], OAuthToken] | None = None) -> None:
+                 channel: Callable[[], OAuthToken] | None = None, recent: RecentChatters | None = None) -> None:
         self._helix = helix
         self._me = me
         self._channel = channel or me  # where moderator boxes act (TwitchStreamBox.in_channel)
         self._pick = pick
         self._now = now
+        self._recent = recent  # who wrote in chat lately: Get chatters adds them (his 12-23)
 
     def add_to(self, actions: ActionRegistry) -> None:
         for box in (CreateClip(self._helix, self._me, self._pick, self._now), GetClips(self._helix, self._me,
@@ -48,7 +50,7 @@ class TwitchStreamActions:
                     StartRaid(self._helix, self._me, self._pick, self._now), CancelRaid(self._helix, self._me,
                     self._pick, self._now), Shoutout(self._helix, self._me, self._pick, self._now),
                     Announcement(self._helix, self._me, self._pick, self._now), ChatMode(self._helix, self._me,
-                    self._pick, self._now), GetChatters(self._helix, self._me, self._pick, self._now),
+                    self._pick, self._now), GetChatters(self._helix, self._me, self._pick, self._now, self._recent),
                     TimeoutBan(self._helix, self._me, self._pick, self._now), UntimeoutUnban(self._helix, self._me,
                     self._pick, self._now), StartPoll(self._helix, self._me, self._pick, self._now),
                     EndPoll(self._helix, self._me, self._pick, self._now), StartPrediction(self._helix, self._me,

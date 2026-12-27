@@ -43,5 +43,21 @@ class TestInboundRouter(unittest.TestCase):
         self.assertEqual(self.inbox.said, [])
 
 
+    def test_a_web_address_call_is_one_message(self) -> None:
+        """A gen 1 Shelly calls a web address on a button push (his 12-26): GET or POST, key in the address."""
+        self.assertEqual(self.client.get("/connections/warudo/in/a1-btn_on?key=right").text, "ok")
+        self.client.get("/connections/warudo/in/a1-btn_on?key=right&input=0")
+        self.client.post("/connections/warudo/in/wave?key=right", content="hi")
+        self.assertEqual([s for s in self.inbox.said if s[0] == "received"],
+                         [("received", "a1-btn_on", ""), ("received", "a1-btn_on", '{"input": "0"}'),
+                          ("received", "wave", "hi")])
+        self.assertIn(("closed", "wave", ""), self.inbox.said)  # opened and closed around each call
+
+    def test_a_web_address_call_with_a_wrong_key_is_refused(self) -> None:
+        for path in ("/connections/warudo/in/camera?key=wrong", "/connections/obs/in/camera?key=right"):
+            self.assertEqual(self.client.get(path).status_code, 403)
+        self.assertEqual(self.inbox.said, [])
+
+
 if __name__ == "__main__":
     unittest.main()

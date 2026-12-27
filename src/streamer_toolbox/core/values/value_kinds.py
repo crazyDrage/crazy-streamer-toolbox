@@ -4,6 +4,7 @@ from typing import Any
 
 from streamer_toolbox.core.files.file_types import (ANY_FILE, AUDIO_TYPES, FOLDER, IMAGE_TYPES, MEDIA_TYPES,
                                                     VIDEO_TYPES)
+from streamer_toolbox.core.values.time_of_day import time_of_day_text
 from streamer_toolbox.core.values.value_kind import ValueKind
 
 CHOICE = "choice"  # a field with its own short list (the field names the choices), not a kind of its own
@@ -18,7 +19,7 @@ def line_kinds(lines_field: str) -> str:
 class ValueKinds:
     """The value kinds a box field can name. The global ones are always there:
 
-        text, number, whole_number, yes_no, color, list, object,
+        text, number, whole_number, yes_no, color, time, list, object,
         file, folder, image, sound, video, media
 
     A connection or plugin adds its special ones ("obs.scene": a picker that asks the program). A kind that
@@ -55,6 +56,7 @@ def _global_kinds() -> list[ValueKind]:
             ValueKind("whole_number", "Whole number", int, 0, parse=_whole_number),
             ValueKind("yes_no", "Yes / no", bool, False, parse=_yes_no),
             ValueKind("color", "Colour", extra="colors"),
+            ValueKind("time", "Time", extra="times", parse=time_of_day_text),  # 20:00, with a clock (his 12-24)
             ValueKind("list", "List", parse=lambda value: _json(value, list, "a list like [1, 2]")),
             ValueKind("object", "Object", parse=lambda value: _json(value, dict, 'an object like {"name": 1}')),
             *(ValueKind(name, title, extra="files", setting=endings) for name, (title, endings) in files.items())]

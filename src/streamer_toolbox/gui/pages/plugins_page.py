@@ -76,6 +76,11 @@ class PluginsPage:
         with ui.row().classes("gap-2"):
             if self._listing is not None:
                 ui.button("Get plugins", icon="download").props(f"no-caps unelevated href={LISTING_ADDRESS}")
+            if self._listing is not None and self._listing.local is not None:
+                ui.button("Install from this PC", icon="folder_open",
+                          on_click=lambda: self._listing.ask_local(after=self._redraw)).props("no-caps outline") \
+                    .tooltip("A plugin folder or zip: your own for testing, or one downloaded for a PC without "
+                             "internet")
             if self._template:
                 ui.button("New plugin", icon="add", on_click=self._new).props("no-caps outline")
         if self._listing is not None:
@@ -118,6 +123,9 @@ class PluginsPage:
                     ui.label(f"{plugin_id}{version}").classes("text-xs opacity-60 font-mono")
                     if manifest:
                         TypeChips.badges(manifest.types)
+                    source = self._source(plugin_id) if manifest else ""
+                    if source:
+                        ui.label(f"From this PC: {source}").classes("text-xs opacity-70 break-all")
                     if detail:
                         ui.label(detail).classes("text-sm break-words" + (" text-negative" if status == "failed" else ""))
                     if status in ("loaded", "off") and self._switches:
@@ -135,18 +143,35 @@ class PluginsPage:
                     with ui.row().classes("items-center gap-1"):
                         if status == "loaded" and plugin_id in pages:
                             ui.button("Open", icon="open_in_new")                                 .props(f"no-caps flat dense href={pages[plugin_id]}")
+                        if source:
+                            ui.button("Again from its folder", icon="refresh",
+                                      on_click=lambda s=source: self._listing.ask_local(s, self._redraw)) \
+                                .props("no-caps flat dense").tooltip("After a change in your folder: copies it "
+                                                                     "again (asks first)")
                         if manifest and self._listing is not None and plugin_id in self._listing.removed:
                             ui.label("Removed: gone when the toolbox starts again").classes("text-xs opacity-70")
                         elif manifest and self._listing is not None:
                             ui.button("Remove", icon="delete", on_click=lambda p=plugin_id, n=manifest.name:
                                       self._listing.ask_remove(p, n, self._redraw))                                 .props("no-caps flat dense color=grey")
 
+    def _source(self, plugin_id: str) -> str:
+        local = self._listing.local if self._listing is not None else None
+        return local.source(plugin_id) if local is not None else ""
+
     def _redraw(self) -> None:
         self._all.refresh()
         self._one.refresh()
 
     def _keys(self, plugin_id: str) -> None:
-        """A field per key the plugin needs (ctx.secret, a web box's {secret.name}): typed here, never shown."""
+        """A field per key the plugin needs (ctx.secret, a web box's {secret.name}): typed here, never shown. A
+        plugin with a connection has its keys on the connection's tab instead (his 12-26), not here."""
+        connection = next((c for c in self._ui.connections if c.id == plugin_id), None)
+        if connection is not None:
+            with ui.row().classes("items-center gap-1"):
+                ui.icon("key").classes("opacity-60")
+                ui.link(f"Its settings and logins: Connections → {connection.title}",
+                        f"/connections?show={plugin_id}").classes("text-sm")
+            return
         for owner, label, hint, file in self._ui.secrets:
             if owner == plugin_id:
                 SecretInput(file, label, saved="Saved. Its boxes use it from now on.")

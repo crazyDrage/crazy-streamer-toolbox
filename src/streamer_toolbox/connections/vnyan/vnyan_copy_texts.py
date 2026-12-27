@@ -4,7 +4,7 @@ import string
 from collections.abc import Callable
 
 PREFIX = "VNYANGRAPH:"
-# VNyan's separators (decoded from his exports, 11-22: temp/feedback/vnyan/nyan_block.md)
+# VNyan's separators (decoded from his exports, 11-22: temp/feedback/archive/vnyan/nyan_block.md)
 NODES = "\x1c"  # between the group, the nodes and the wires
 NEXT = "\x1d"  # between two nodes; between the flow wires and the value wires
 PART = "\x1e"  # between the parts of a node; between two wires

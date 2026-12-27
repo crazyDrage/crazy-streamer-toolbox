@@ -7,8 +7,10 @@ from streamer_toolbox.core.widgets.design_preset import PRESETS, DesignPreset
 
 class DesignAddList:
     """The widget editor's list of what can be added (his round 85: on the left side, in a list), in groups:
-    plain pieces, the alert's own values (in an alert layer), live values, goal bars and recent names. A click
-    puts it in the middle of the canvas, in the layer being edited."""
+    plain pieces (an Alert of the Alerts tool too), the alert's own values (in an alert layer), the active parts
+    (a live value, a goal bar, recent names, a list: one of each, set up in its settings), and ready-made
+    examples of them after everything else (his round 105). A click puts it in the middle of the canvas, in the
+    layer being edited."""
 
     def __init__(self, alert: bool, add: Callable[[DesignPreset], None]) -> None:
         self._alert = alert

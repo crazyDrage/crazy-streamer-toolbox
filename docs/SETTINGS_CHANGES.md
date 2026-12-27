@@ -30,6 +30,59 @@ need a step; they are listed under "Without a step" in their version's entry.
 
 ## Next version (not released yet)
 
+Step 15 (2026-12-27, his "for all platforms one common name"): `DonationUpgrade`
+(`core/upgrades/donation_upgrade.py`).
+
+- The Any platform event `cheer` (Twitch Bits only) is `donation`: Bits, YouTube Super Chat and Super Sticker,
+  Rumble rant, Fansly tip, with `amount` and `currency` ("bits" for Twitch) instead of `bits`. Start boxes `cheer`
+  become `donation`, `${box.<it>.bits}` its `amount`; Send cheer (`event.send.cheer`) becomes Send donation
+  (bits → amount, currency added); the flow "Event: cheer" is "Event: donation".
+- Overlay → Events: the default type `cheer` becomes `donation` (amount, currency; StreamElements widgets hear it
+  as cheer-latest from Twitch, superchat-latest from YouTube, tip-latest otherwise). `sub` is heard as
+  sponsor-latest too (a YouTube member). New default type `paid_redeem` (hidden until used).
+- Alerts on `cheer` are on `donation` (input bits → amount, a currency input added; the starter's "Cheer" with
+  its words becomes "Donation"). A widget's `events.json` with `cheer` has `donation`.
+- New Any platform event `paid_redeem` (Twitch Power-ups and Bits combos, StreamSocket events; reward, cost,
+  currency). StreamSocket events were `redeem` before: a flow on Redeem (any platform) no longer starts on them.
+- An older toolbox on these settings: Start boxes `donation` / `paid_redeem` never start, Send donation is an
+  unknown action.
+
+Without a step:
+- A plugin's plugin.json can have `requires` (his 12-27): other plugins it needs, with or without a lowest
+  version. Nothing in the settings changes; an older toolbox ignores the key.
+- On my screen (12-27): `config/screen_windows.json`, a list of widget windows (one window before, in
+  `screen_window.json`, read until the list is saved). Widget pieces can have `toolbox.hidden`; alert items
+  `locked`. An older toolbox ignores all of these.
+- Flow inputs can have the kind `time` (20:00, with a clock; his 12-24), and there is a new box Wait until a time
+  (`time.wait_until`). An older toolbox treats a `time` input as text and doesn't know the box ("unknown action").
+- Get chatters (`twitch.get_chatters`) can have `recent_minutes` (his 12-23; 10 when missing, 0 = as before): who
+  wrote in chat in that time is added to Twitch's list, which is minutes late. An older toolbox ignores it.
+- New box Play YouTube video (`obs.play_youtube`, his 12-23) and the page it shows (/youtube/player).
+  Nothing in the settings changes; an older toolbox doesn't know the box ("unknown action").
+- New box List chat commands (`any.list_commands`, his 12-23). Nothing in the settings changes; an older
+  toolbox doesn't know it: a flow with one stops there ("unknown action").
+- Loop until stopped can have `steady` (his 12-22; off = as before): on, a round starts every Pause
+  seconds however long the round takes. An older toolbox ignores it and waits Pause after each round.
+- Get date and time: a builder window for Format (his 12-22). Nothing in the settings changes.
+- Key trigger (his 12-22): the number pad has its own names (`num_0`…`num_9`, `num_add`, …); before, number pad 5
+  came in as `5`. A trigger `5` / `ctrl+5` now only fires from the 5 above the letters. New: mouse buttons `mouse_left`,
+  `mouse_right`, `mouse_middle`, `mouse_back`, `mouse_forward`. An older toolbox never fires a `num_` or `mouse_` trigger.
+- Ask to pick from list (his 12-22): a tap only marks a name, the Pick button sends it. Nothing in the settings
+  changes.
+- Six new OBS boxes (his 12-22): Animate source position / size / crop / rotation, Animate filter setting, Animate
+  volume (`obs.animate_*`). Nothing in the settings changes; an older toolbox doesn't know them: a flow with one
+  stops there ("unknown action").
+- `[points]` can have `per_message` (0 = none) and `message_seconds` (30): points for a chat message, at most once
+  per viewer in that time (his 12-22). An older toolbox ignores both and gives no points for messages.
+- New connection Stream Avatars (`[streamavatars]`: `enabled` off; his 12-22) with its key in
+  config/secrets/streamavatars_key.txt. An older toolbox ignores both.
+- Move model (`vts.move_model`) can have `wait_until_done` (his 12-21; off = as before). An older toolbox doesn't
+  know the field and goes on as soon as the move starts.
+- New box Find device (`network.find_device`, `save_ip` off) and Web request's `no_answer_ok` (his 12-21; off = as before). Nothing in
+  the settings changes.
+- New box Ask to pick from list (`popup.pick`, his 12-21). Nothing in the settings changes; an older toolbox
+  doesn't know it: a flow with one stops there ("unknown action").
+
 ## Version 14 (2026-12-15, in v0.7.1)
 
 Step: `AllSourcesUpgrade` (`core/upgrades/all_sources_upgrade.py`). His "`Source` is not possible to remove the

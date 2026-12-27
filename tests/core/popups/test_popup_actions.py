@@ -1,6 +1,8 @@
 import tempfile
 import unittest
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Any
 
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.flows.flow import Flow
@@ -9,6 +11,7 @@ from streamer_toolbox.core.flows.flow_runner import FlowRunner
 from streamer_toolbox.core.flows.flow_wire import FlowWire
 from streamer_toolbox.core.popups.boxes.ask_yes_no import AskYesNo
 from streamer_toolbox.core.popups.boxes.show_message import ShowMessage
+from streamer_toolbox.core.popups.pick_answer import CANCELLED, PICKED, PickAnswer
 from streamer_toolbox.core.popups.popup_actions import PopupActions
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from tests.fakes.fake_confirm_service import FakeConfirmService
@@ -43,6 +46,32 @@ class TestPopupActions(unittest.IsolatedAsyncioTestCase):
             await FlowRunner(actions, VariableStore(Path(tmp) / "v.json")).run(Flow("f", "F", nodes, wires))
             self.assertEqual(ran, ["no_answer"])
             self.assertEqual(confirm.asked, [("Raid?", 5.0)])
+
+    @staticmethod
+    def _marker(ran: list[tuple[str, Any]]) -> Callable[..., Awaitable[None]]:
+        async def mark(way: str, item: Any) -> None:
+            ran.append((way, item))
+
+        return mark
+
+    async def test_the_picked_item_goes_on_as_it_is(self) -> None:
+        viewers = [{"name": "ann", "id": "007"}, {"name": "bob", "id": "8"}]
+        for answer, way, item in ((PickAnswer(PICKED, viewers[1]), "picked", viewers[1]),
+                                  (PickAnswer(CANCELLED), "cancelled", ""), (PickAnswer(), "no_answer", "")):
+            with self.subTest(way), tempfile.TemporaryDirectory() as tmp:
+                actions = ActionRegistry()
+                confirm = FakeConfirmService(picked=answer)
+                PopupActions(FakeMessageService(), confirm).add_to(actions)
+                ran = []
+
+                actions.add("t.mark", self._marker(ran))
+                ways = ("picked", "cancelled", "no_answer")
+                nodes = (FlowNode("p", "popup.pick", {"items": viewers, "question": "Who?"}),
+                         *(FlowNode(w, "t.mark", {"way": w, "item": "${box.p.item}"}) for w in ways))
+                wires = (FlowWire("start", "out", "p"), *(FlowWire("p", w, w) for w in ways))
+                await FlowRunner(actions, VariableStore(Path(tmp) / "v.json")).run(Flow("f", "F", nodes, wires))
+                self.assertEqual(ran, [(way, item)])
+                self.assertEqual((confirm.asked, confirm.lists), ([("Who?", 60.0)], [viewers]))
 
 
 if __name__ == "__main__":

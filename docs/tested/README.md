@@ -19,7 +19,7 @@ For a trigger of a platform or program (Twitch, YouTube, VTube Studio, ...) it m
 program sent the running toolbox a message in the shape the program documents, the trigger's flow ran and
 its Start box got every field. For a connection: its tab drew and showed "connected" to such a stand-in.
 The real program was not asked; that is what **Works** is for. A box that talks to a program is only marked
-when it was tried on the real program (the example lamp's pretend lamp is its program).
+when it was tried on the real program.
 
 A build of the toolbox carries everything, tested or not. What of it is shown is chosen in Settings → What
 you see, which starts on Normal with Works ticked: only the boxes, triggers and tools with the check Works.
@@ -55,12 +55,11 @@ name in that file. The script keeps such rows as they are.
 |---|---|---|
 | **[live](live/)** | **0** | **16** |
 | [live/page](live/page.md) | 0 | 16 |
-| **[flows](flows/)** | **84** | **439** |
+| **[flows](flows/)** | **84** | **438** |
 | [flows/page](flows/page.md) | 0 | 9 |
 | [flows/triggers/any_platform](flows/triggers/any_platform.md) | 3 | 10 |
 | [flows/triggers/connection](flows/triggers/connection.md) | 1 | 1 |
 | [flows/triggers/crowdcontrol](flows/triggers/crowdcontrol.md) | 0 | 1 |
-| [flows/triggers/example](flows/triggers/example.md) | 0 | 1 |
 | [flows/triggers/fansly](flows/triggers/fansly.md) | 0 | 3 |
 | [flows/triggers/heart_rate](flows/triggers/heart_rate.md) | 1 | 1 |
 | [flows/triggers/keyboard](flows/triggers/keyboard.md) | 0 | 1 |
@@ -81,12 +80,10 @@ name in that file. The script keeps such rows as they are.
 | [flows/triggers/widget](flows/triggers/widget.md) | 0 | 1 |
 | [flows/triggers/youtube](flows/triggers/youtube.md) | 0 | 9 |
 | [flows/boxes/alert/alerts](flows/boxes/alert/alerts.md) | 0 | 2 |
-| [flows/boxes/any/chat](flows/boxes/any/chat.md) | 0 | 1 |
+| [flows/boxes/any/chat](flows/boxes/any/chat.md) | 0 | 2 |
 | [flows/boxes/cache/remember](flows/boxes/cache/remember.md) | 0 | 1 |
 | [flows/boxes/discord/general](flows/boxes/discord/general.md) | 0 | 1 |
 | [flows/boxes/event/events](flows/boxes/event/events.md) | 0 | 15 |
-| [flows/boxes/example/effects](flows/boxes/example/effects.md) | 0 | 1 |
-| [flows/boxes/example/general](flows/boxes/example/general.md) | 0 | 5 |
 | [flows/boxes/fansly/chat](flows/boxes/fansly/chat.md) | 0 | 1 |
 | [flows/boxes/file/files](flows/boxes/file/files.md) | 0 | 3 |
 | [flows/boxes/file/text_files](flows/boxes/file/text_files.md) | 1 | 3 |
@@ -94,9 +91,7 @@ name in that file. The script keeps such rows as they are.
 | [flows/boxes/firebot/general](flows/boxes/firebot/general.md) | 0 | 1 |
 | [flows/boxes/firebot/variables](flows/boxes/firebot/variables.md) | 0 | 2 |
 | [flows/boxes/heartrate/general](flows/boxes/heartrate/general.md) | 0 | 1 |
-| [flows/boxes/hello/general](flows/boxes/hello/general.md) | 0 | 2 |
 | [flows/boxes/history/history](flows/boxes/history/history.md) | 0 | 2 |
-| [flows/boxes/jokes/jokes](flows/boxes/jokes/jokes.md) | 0 | 2 |
 | [flows/boxes/json/json](flows/boxes/json/json.md) | 0 | 2 |
 | [flows/boxes/list/change](flows/boxes/list/change.md) | 0 | 2 |
 | [flows/boxes/list/new_list](flows/boxes/list/new_list.md) | 4 | 7 |
@@ -117,12 +112,14 @@ name in that file. The script keeps such rows as they are.
 | [flows/boxes/mixitup/currency](flows/boxes/mixitup/currency.md) | 0 | 3 |
 | [flows/boxes/mixitup/inventory](flows/boxes/mixitup/inventory.md) | 0 | 3 |
 | [flows/boxes/mixitup/viewers](flows/boxes/mixitup/viewers.md) | 0 | 1 |
+| [flows/boxes/network/devices](flows/boxes/network/devices.md) | 0 | 1 |
 | [flows/boxes/object/change](flows/boxes/object/change.md) | 3 | 5 |
 | [flows/boxes/object/read](flows/boxes/object/read.md) | 4 | 5 |
 | [flows/boxes/obs/advanced](flows/boxes/obs/advanced.md) | 0 | 5 |
+| [flows/boxes/obs/animation](flows/boxes/obs/animation.md) | 0 | 6 |
 | [flows/boxes/obs/audio](flows/boxes/obs/audio.md) | 0 | 8 |
 | [flows/boxes/obs/filters](flows/boxes/obs/filters.md) | 0 | 2 |
-| [flows/boxes/obs/media](flows/boxes/obs/media.md) | 1 | 7 |
+| [flows/boxes/obs/media](flows/boxes/obs/media.md) | 1 | 8 |
 | [flows/boxes/obs/profile_scene_collection](flows/boxes/obs/profile_scene_collection.md) | 0 | 2 |
 | [flows/boxes/obs/recording_streaming](flows/boxes/obs/recording_streaming.md) | 0 | 8 |
 | [flows/boxes/obs/scenes](flows/boxes/obs/scenes.md) | 5 | 11 |
@@ -130,7 +127,7 @@ name in that file. The script keeps such rows as they are.
 | [flows/boxes/obs/studio_mode](flows/boxes/obs/studio_mode.md) | 0 | 5 |
 | [flows/boxes/obs/windows](flows/boxes/obs/windows.md) | 0 | 4 |
 | [flows/boxes/points/points](flows/boxes/points/points.md) | 0 | 6 |
-| [flows/boxes/popup/popups](flows/boxes/popup/popups.md) | 0 | 2 |
+| [flows/boxes/popup/popups](flows/boxes/popup/popups.md) | 0 | 3 |
 | [flows/boxes/sammi/buttons](flows/boxes/sammi/buttons.md) | 0 | 3 |
 | [flows/boxes/sammi/decks](flows/boxes/sammi/decks.md) | 0 | 3 |
 | [flows/boxes/sammi/messages](flows/boxes/sammi/messages.md) | 0 | 3 |
@@ -172,12 +169,11 @@ name in that file. The script keeps such rows as they are.
 | [variables/page](variables/page.md) | 0 | 1 |
 | **[overlay](overlay/)** | **0** | **9** |
 | [overlay/page](overlay/page.md) | 0 | 9 |
-| **[tools](tools/)** | **0** | **6** |
+| **[tools](tools/)** | **0** | **5** |
 | [tools/page](tools/page.md) | 0 | 1 |
 | [tools/twitch](tools/twitch.md) | 0 | 1 |
 | [tools/points](tools/points.md) | 0 | 1 |
-| [tools/example_lamp](tools/example_lamp.md) | 0 | 1 |
-| [tools/hello](tools/hello.md) | 0 | 1 |
+| [tools/network_devices](tools/network_devices.md) | 0 | 1 |
 | [tools/sammi_decks](tools/sammi_decks.md) | 0 | 1 |
 | **[connections](connections/)** | **0** | **30** |
 | [connections/page](connections/page.md) | 0 | 3 |
@@ -195,6 +191,7 @@ name in that file. The script keeps such rows as they are.
 | [connections/streamsocket](connections/streamsocket.md) | 0 | 1 |
 | [connections/vnyan](connections/vnyan.md) | 0 | 1 |
 | [connections/warudo](connections/warudo.md) | 0 | 1 |
+| [connections/streamavatars](connections/streamavatars.md) | 0 | 1 |
 | [connections/veadotube](connections/veadotube.md) | 0 | 1 |
 | [connections/tits](connections/tits.md) | 0 | 1 |
 | [connections/streamerbot](connections/streamerbot.md) | 0 | 1 |
@@ -207,13 +204,12 @@ name in that file. The script keeps such rows as they are.
 | [connections/discord](connections/discord.md) | 0 | 1 |
 | [connections/tiltify](connections/tiltify.md) | 0 | 1 |
 | [connections/crowdcontrol](connections/crowdcontrol.md) | 0 | 1 |
-| [connections/example](connections/example.md) | 0 | 1 |
-| **[plugins](plugins/)** | **0** | **4** |
-| [plugins/page](plugins/page.md) | 0 | 4 |
+| **[plugins](plugins/)** | **0** | **2** |
+| [plugins/page](plugins/page.md) | 0 | 2 |
 | **[templates](templates/)** | **0** | **3** |
 | [templates/page](templates/page.md) | 0 | 3 |
-| **[learn](learn/)** | **0** | **13** |
-| [learn/page](learn/page.md) | 0 | 13 |
+| **[learn](learn/)** | **0** | **11** |
+| [learn/page](learn/page.md) | 0 | 11 |
 | **[settings](settings/)** | **0** | **41** |
 | [settings/page](settings/page.md) | 0 | 41 |
-| **All** | **84** | **562** |
+| **All** | **84** | **556** |

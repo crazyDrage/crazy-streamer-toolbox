@@ -52,6 +52,19 @@ class TestEventSender(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0)
         self.assertEqual(self.overlay.get_nowait()["alert"]["text"], "Kit just followed!")
 
+    async def test_a_widget_with_superchat_gets_youtubes_donations_from_that_only(self) -> None:
+        """His 12-27: a donation goes out as superchat-latest from YouTube; a widget that has the event superchat
+        too would get it twice."""
+        self.widgets.save(Widget("both", events=("donation", "superchat")))
+        self.widgets.save(Widget("one", events=("donation",)))
+        both, one = self.hub.listen("both"), self.hub.listen("one")
+        youtube = await self.sender.send("donation", {"user": "Kit", "amount": "2", "currency": "EUR",
+                                                      "platform": "youtube"})
+        self.assertEqual((1, "superchat-latest"), (youtube["pages"], one.get_nowait()["listener"]))
+        self.assertTrue(both.empty())
+        await self.sender.send("donation", {"user": "Kit", "amount": "100", "platform": "twitch"})
+        self.assertEqual("cheer-latest", both.get_nowait()["listener"])
+
     async def test_only_to_one_of_them(self) -> None:
         self.widgets.save(Widget("a", events=("follow",)))
         self.widgets.save(Widget("b", events=("follow",)))
@@ -80,7 +93,9 @@ class TestEventSender(unittest.IsolatedAsyncioTestCase):
         await self.sender.send("soundboard", {"sound": f'"{board}"'})  # "Copy as path" quotes too
         for _ in range(10):
             await asyncio.sleep(0)
-        self.assertTrue(self.overlay.get_nowait()["alert"]["sound"].startswith("/overlay/file/"))
+        items = self.overlay.get_nowait()["alert"]["items"]
+        self.assertEqual([i["kind"] for i in items], ["sound"])  # its empty sound item plays what it got
+        self.assertTrue(items[0]["file"].startswith("/overlay/file/"))
 
     async def test_an_event_that_is_gone(self) -> None:
         with self.assertRaisesRegex(KeyError, "Overlay → Events"):

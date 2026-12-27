@@ -107,6 +107,8 @@ class TestTwitchConnection(unittest.IsolatedAsyncioTestCase):
                 "platform": "twitch", "account": "crazydrage", "main_account": "crazydrage"}))
             guest = self.seen.pop()[1]
             self.assertEqual((guest["user"], guest["shared"]), ("Guest", True))
+            # his 12-23: who wrote is known at once for Get chatters (Twitch's list is late); the guest isn't in it
+            self.assertEqual(twitch._recent.since(60), [("kit", "Kit")])
             await first.notify("channel.shared_chat.begin", {  # his 12-01: the tab says the chat is shared
                 "broadcaster_user_id": "42", "session_id": "s1", "participants": [
                     {"broadcaster_user_id": "77", "broadcaster_user_name": "Guest"}]}, message_id="m-shared-chat")

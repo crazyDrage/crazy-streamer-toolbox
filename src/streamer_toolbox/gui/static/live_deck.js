@@ -162,6 +162,41 @@
   document.addEventListener("fullscreenchange", fitSoon);
   new MutationObserver(fitSoon).observe(document.documentElement, { childList: true, subtree: true });
 
+  // his 12-23: "If I have full screen on my tablet, I will get reset to the browser mode, after a toolbox restart".
+  // A browser only goes full screen from a tap, so it can't come back by itself: this browser remembers that it
+  // was in full screen (localStorage), and after the page loaded again a cover asks for that one tap. Leaving full
+  // screen (Esc, Leave full screen) forgets it; the page going away (a restart reloads it) doesn't.
+  const WANT = "tbLiveFullScreen";
+  let leaving = false;
+  window.addEventListener("beforeunload", () => { leaving = true; });
+  window.addEventListener("pagehide", () => { leaving = true; });
+  document.addEventListener("fullscreenchange", () => {
+    if (document.fullscreenElement) {
+      localStorage.setItem(WANT, "1");
+    } else {
+      setTimeout(() => { if (!leaving) localStorage.removeItem(WANT); }, 1500);  // not when it's a reload
+    }
+  });
+  const askBack = () => {
+    if (localStorage.getItem(WANT) !== "1" || document.fullscreenElement || document.querySelector(".tb-full-again")) return;
+    const cover = document.createElement("div");
+    cover.className = "tb-full-again";
+    cover.innerHTML = '<div class="tb-full-again-box"><div class="tb-full-again-title">Tap to go back to full screen</div>'
+      + '<button type="button" class="tb-full-again-stay">Stay in the window</button></div>';
+    cover.addEventListener("click", (event) => {
+      event.stopPropagation();
+      event.preventDefault();
+      cover.remove();
+      if (event.target.closest(".tb-full-again-stay")) {
+        localStorage.removeItem(WANT);
+        return;
+      }
+      document.documentElement.requestFullscreen().catch((e) => console.warn("full screen:", e));
+    }, true);
+    document.body.appendChild(cover);
+  };
+  if (document.body) askBack(); else document.addEventListener("DOMContentLoaded", askBack);
+
   document.addEventListener("click", (event) => {
     if (!swallowClick) return;
     swallowClick = false;

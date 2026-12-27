@@ -1,6 +1,6 @@
 from typing import Any
 
-from streamer_toolbox.connections.obs.boxes.obs_media_playback_shared import fitted_like
+from streamer_toolbox.connections.obs.boxes.obs_media_playback_shared import fitted_like, with_file_size
 from streamer_toolbox.connections.obs.boxes.obs_scene_box import ObsSceneBox
 from streamer_toolbox.connections.obs.obs_request_error import ObsRequestError
 from streamer_toolbox.connections.obs.obs_requests import ObsRequests
@@ -63,8 +63,9 @@ class AddSourceToScenes(ObsSceneBox):
             item = await self._requests.scene_item_id(scene, template)
         now = (await self._requests("GetSceneItemTransform", {"sceneName": scene, "sceneItemId": item}))
         await self._requests("SetSceneItemTransform", {"sceneName": scene, "sceneItemId": new,
-                                                       "sceneItemTransform": fitted_like(
-                                                           now.get("sceneItemTransform", {}))})
+                                                       "sceneItemTransform": fitted_like(await with_file_size(
+                                                           self._requests, template,
+                                                           now.get("sceneItemTransform", {})))})
         await self._requests.put_next_to(scene, new, item, under)
 
 

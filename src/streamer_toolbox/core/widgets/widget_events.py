@@ -10,7 +10,7 @@ SOMEONE = "Anonymous"  # StreamElements' name for a gifter / cheerer without one
 BADGES = {"sub": "subscriber", "vip": "vip", "mod": "moderator", "broadcaster": "broadcaster"}
 TEST_CHAT = "Hello from the toolbox!"
 COMMON = {"follow": "twitch.follow", "sub": "twitch.sub", "resub": "twitch.resub", "gift": "twitch.gift",
-          "cheer": "twitch.cheer", "raid": "twitch.raid", "chat": "twitch.chat"}
+          "raid": "twitch.raid", "chat": "twitch.chat"}
 EMOTE_URL = "https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/{size}"  # Twitch's own emote pictures
 TWITCH_EMOTE = re.compile(r"static-cdn\.jtvnw\.net/emoticons/v2/([^/]+)/")  # an emote's id in its address
 
@@ -32,6 +32,8 @@ def se_event(kind: str, data: dict[str, Any]) -> tuple[str, dict[str, Any]] | No
     other channel's messages, his 12-01; a flow can still send them to a widget)."""
     if data.get("shared") is True:
         return None
+    if kind == "donation":  # Twitch's Bits come as twitch.cheer too (never both)
+        return None if data.get("platform") == "twitch" else donation_event(data)
     if kind in COMMON:  # a common event from another platform, in the words of Twitch's (never both)
         if data.get("platform") == "twitch":
             return None
@@ -39,6 +41,9 @@ def se_event(kind: str, data: dict[str, Any]) -> tuple[str, dict[str, Any]] | No
     name = str(data.get("user") or SOMEONE)
     if kind == "twitch.follow":
         return "follower-latest", {"type": "follower", "name": name}
+    if kind == "twitch.sub" and data.get("platform") == "youtube":  # a new member: StreamElements' YouTube word
+        return "sponsor-latest", {"type": "sponsor", "name": name, "amount": 1, "tier": str(data.get("tier") or ""),
+                                  "message": "", "gifted": bool(data.get("gift"))}
     if kind == "twitch.sub":
         return "subscriber-latest", {"type": "subscriber", "name": name, "amount": 1, "tier": _tier(data),
                                      "message": "", "gifted": bool(data.get("gift"))}
@@ -71,6 +76,19 @@ def se_event(kind: str, data: dict[str, Any]) -> tuple[str, dict[str, Any]] | No
             return "delete-message", {"msgId": str(data["message_id"])}
         return "delete-messages", {"userId": str(data.get("user_id") or "")}
     return None
+
+
+def donation_event(data: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """A donation (his 12-27: one name for every platform) in StreamElements' words, which have none for it: Bits
+    are a cheer, a YouTube Super Chat or Sticker a superchat, anything else a tip."""
+    name = str(data.get("user") or SOMEONE)
+    message = str(data.get("message") or "")
+    currency = str(data.get("currency") or "")
+    if data.get("platform") == "twitch" or currency.casefold() == "bits":
+        return "cheer-latest", {"type": "cheer", "name": name, "amount": data.get("amount", 0), "message": message}
+    kind = "superchat" if data.get("platform") == "youtube" else "tip"
+    return f"{kind}-latest", {"type": kind, "name": name, "amount": data.get("amount", 0), "message": message,
+                              "userCurrency": currency}
 
 
 def chat_message(name: str, login: str, text: str, message_id: str = "", role: str = "viewer",
@@ -154,7 +172,7 @@ def _tier(data: dict[str, Any]) -> str:
 
 # a widget input's type → the toolbox event whose StreamElements words it is sent in (se_event)
 INPUT_EVENTS = {"chat": "twitch.chat", "chat_deleted": "twitch.chat_deleted", "follow": "twitch.follow",
-                "sub": "twitch.sub", "resub": "twitch.resub", "gift": "twitch.gift", "cheer": "twitch.cheer",
+                "sub": "twitch.sub", "resub": "twitch.resub", "gift": "twitch.gift", "donation": "donation",
                 "raid": "twitch.raid", "tip": "tip", "community_gift": "twitch.gift"}
 
 
@@ -162,6 +180,8 @@ def input_listener(kind: str, values: dict[str, Any], names: tuple[str, ...]) ->
     """Which of the event type's StreamElements names (`names`, the first is the usual one) this one send is
     heard as: a chatter's messages all deleted at once is delete-messages, one message delete-message."""
     mapped = _mapped(kind, values)
+    if mapped and kind == "donation":  # the word of where it came from (donation_event)
+        return mapped[0]
     return mapped[0] if mapped and mapped[0] in names else (names[0] if names else kind)
 
 
@@ -180,5 +200,7 @@ def input_event(kind: str, values: dict[str, Any]) -> dict[str, Any]:
 def _mapped(kind: str, values: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     if kind not in INPUT_EVENTS:
         return None
+    if kind == "donation":  # a flow's send: from Twitch too
+        return donation_event({key: value for key, value in values.items() if value not in (None, "")})
     return se_event(INPUT_EVENTS[kind], {key: value for key, value in values.items()  # a flow's send: shared or not
                                          if value not in (None, "") and key != "shared"})

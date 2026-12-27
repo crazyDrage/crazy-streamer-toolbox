@@ -49,7 +49,7 @@ class TestAlertQueue(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.queue.overlays, 0)
         await self.queue.show(Alert("one", message="hello there"))
         await self._turn()
-        self.assertEqual(preview.get_nowait()["alert"]["message"], "hello there")
+        self.assertEqual(preview.get_nowait()["alert"]["items"][1]["text"], "hello there")
         self.queue.stop_listening(preview)
         self.queue.listen()
         self.assertEqual(self.queue.overlays, 1)
@@ -69,11 +69,12 @@ class TestAlertQueue(unittest.IsolatedAsyncioTestCase):
         await self.queue.show(Alert("hi", str(picture), str(sound), highlights=("", "Dragon")))
         await self._turn()
         alert = inbox.get_nowait()["alert"]
-        self.assertTrue(alert["image"].startswith("/overlay/file/") and alert["image"].endswith(".gif"))
-        self.assertEqual((alert["video"], alert["highlights"]), (False, ["Dragon"]))
+        played, shown = alert["items"][0], alert["items"][1]
+        self.assertTrue(shown["file"].startswith("/overlay/file/") and shown["file"].endswith(".gif"))
+        self.assertEqual((shown["video"], alert["highlights"]), (False, ["Dragon"]))
         self.assertEqual(alert["look"], {})  # the start look: nothing to tell the page
-        self.assertEqual(self.queue.file(alert["image"].rsplit("/", 1)[1]), picture)
-        self.assertEqual(self.queue.file(alert["sound"].rsplit("/", 1)[1]), sound)
+        self.assertEqual(self.queue.file(shown["file"].rsplit("/", 1)[1]), picture)
+        self.assertEqual(self.queue.file(played["file"].rsplit("/", 1)[1]), sound)
         self.assertIsNone(self.queue.file("../toolbox.toml"))
         self.assertNotIn(str(self.folder), str(alert))  # no path of this PC goes to the page
 
@@ -91,7 +92,7 @@ class TestAlertQueue(unittest.IsolatedAsyncioTestCase):
             await self._turn()
             self.gate.set()
             await self._turn()
-        urls = [inbox.get_nowait()["alert"]["image"].rsplit("/", 1)[1] for _ in range(3)]
+        urls = [inbox.get_nowait()["alert"]["items"][0]["file"].rsplit("/", 1)[1] for _ in range(3)]
         self.assertEqual([queue.file(u) is not None for u in urls], [False, True, True])
 
     def test_an_alert_that_didnt_reach_obs_is_kept(self) -> None:

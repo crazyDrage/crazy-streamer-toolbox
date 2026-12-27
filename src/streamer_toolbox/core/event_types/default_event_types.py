@@ -20,15 +20,24 @@ DEFAULTS: tuple[EventType, ...] = tuple(EventType(name, values, aka, default=Tru
     ("chat_deleted", (V("message_id", also_known_as=("msgId",)), V("user_id", also_known_as=("userId",))),
      ("delete-message", "delete-messages")),
     ("follow", (V("user", also_known_as=("name",)), V("platform")), ("follower-latest",)),
+    # a YouTube member is heard as sponsor-latest (StreamElements' YouTube word), any other sub as subscriber-latest
     ("sub", (V("user", also_known_as=("name",)), V("tier", "1", "number", ("tier",)),
-             V("gift", "false", "yes_no", ("gifted",)), V("platform")), ("subscriber-latest",)),
+             V("gift", "false", "yes_no", ("gifted",)), V("platform")), ("subscriber-latest", "sponsor-latest")),
     ("resub", (V("user", also_known_as=("name",)), V("tier", "1", "number", ("tier",)),
                V("months", "1", "number", ("amount",)), V("message", also_known_as=("message",)), V("platform")),
      ("subscriber-latest",)),
     ("gift", (V("user", also_known_as=("sender",)), V("amount", "1", "number", ("amount",)),
               V("tier", "1", "number", ("tier",)), V("platform")), ("subscriber-latest",)),
-    ("cheer", (V("user", also_known_as=("name",)), V("bits", "100", "number", ("amount",)),
-               V("message", also_known_as=("message",)), V("platform")), ("cheer-latest",)),
+    # one-time money on any platform (his 12-27; it was "cheer", Bits only). StreamElements has no one word: a
+    # widget that listens for cheer-latest gets it; each one goes out in the word of where it came from (Bits
+    # cheer-latest, a YouTube Super Chat or Sticker superchat-latest, the rest tip-latest: widget_events)
+    ("donation", (V("user", also_known_as=("name",)), V("amount", "100", "number", ("amount",)),
+                  V("currency", "bits", also_known_as=("userCurrency",)), V("message", also_known_as=("message",)),
+                  V("platform")), ("cheer-latest",)),
+    # something paid for that happens (his 12-27): a Power-up, a Bits combo, a StreamSocket event; StreamElements
+    # has no word for it
+    ("paid_redeem", (V("user", also_known_as=("name",)), V("reward"), V("input"), V("cost", "100", "number"),
+                     V("currency", "bits"), V("platform")), ()),
     ("raid", (V("user", also_known_as=("name",)), V("viewers", "1", "number", ("amount",)), V("platform")),
      ("raid-latest",)),
     ("tip", (V("user", also_known_as=("name",)), V("amount", "5", "number", ("amount",)), V("currency"),

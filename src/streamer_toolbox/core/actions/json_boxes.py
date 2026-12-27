@@ -78,8 +78,8 @@ class JsonBoxes:
                 extras.setdefault("options", {})[field.name] = _fixed_choices(field.choices)
                 continue
             kind = self._kinds.get(field.kind)
-            if kind.extra == "colors":
-                extras["colors"] = (*extras.get("colors", ()), field.name)
+            if kind.extra in ("colors", "times"):  # a tuple of field names
+                extras[kind.extra] = (*extras.get(kind.extra, ()), field.name)
             elif kind.extra:
                 extras.setdefault(kind.extra, {})[field.name] = kind.setting
         return extras

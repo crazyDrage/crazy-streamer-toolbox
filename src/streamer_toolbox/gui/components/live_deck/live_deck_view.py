@@ -22,6 +22,7 @@ from streamer_toolbox.gui.components.flow_editor.action_picker import ActionPick
 from streamer_toolbox.gui.components.live_deck.deck_button_dialog import DELETE, DeckButtonDialog
 from streamer_toolbox.gui.components.live_deck.live_exchange import LiveExchange
 from streamer_toolbox.gui.services.activity_log import ActivityLog
+from streamer_toolbox.gui.components.time_of_day_button import TimeOfDayButton
 
 HEAD = '<link rel="stylesheet" href="/static/live_deck.css"><script src="/static/live_deck.js"></script>'
 MOVED = "tb_deck_spot"  # live_deck.js: a button was dragged to another spot or size
@@ -376,7 +377,7 @@ class LiveDeckView:
         params |= {name: "" for name in required if name not in params and name in button.no_ask}  # don't ask
         missing = [name for name in required if name not in params]
         if missing:
-            asked = await self._ask(button.label, missing)
+            asked = await self._ask(button.label, missing, action.times)
             if asked is None:
                 return
             params |= asked
@@ -424,11 +425,18 @@ class LiveDeckView:
             dialog.delete()
         return bool(result)
 
-    async def _ask(self, title: str, names: list[str]) -> dict[str, Any] | None:
+    async def _ask(self, title: str, names: list[str], times: tuple[str, ...] = ()) -> dict[str, Any] | None:
+        """The values a press needs. An input of kind Time gets a clock next to it (his 12-24)."""
         with self._windows, ui.dialog() as dialog, ui.card().classes("w-96 max-w-full"):
             ui.label(title).classes("text-lg font-semibold")
-            fields = {n: ui.input(n.replace("_", " ").capitalize()).props("autofocus" if i == 0 else "")
-                      .classes("w-full") for i, n in enumerate(names)}
+            fields = {}
+            for i, n in enumerate(names):
+                with ui.row().classes("no-wrap items-center gap-1 w-full"):
+                    fields[n] = ui.input(n.replace("_", " ").capitalize(),
+                                         placeholder="e.g. 20:00" if n in times else "") \
+                        .props("autofocus" if i == 0 else "").classes("flex-1 min-w-0")
+                    if n in times:
+                        TimeOfDayButton.add(fields[n])
 
             def submit() -> None:
                 dialog.submit({n: f.value for n, f in fields.items()})

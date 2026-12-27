@@ -4,6 +4,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
+from streamer_toolbox.core.alerts.alert_item import AlertItem
 from streamer_toolbox.core.alerts.alert_input import AlertInput
 from streamer_toolbox.core.alerts.alert_store import AlertStore
 
@@ -19,10 +20,10 @@ class TestAlertStore(unittest.TestCase):
     def test_a_new_toolbox_starts_with_the_usual_alerts_off_and_their_flows_to_make(self) -> None:
         store = AlertStore(self.path)
         self.assertEqual([r.title for r in store.all()],
-                         ["Follow", "Sub", "Resub", "Gift subs", "Cheer", "Raid", "Tip"])
+                         ["Follow", "Sub", "Resub", "Gift subs", "Donation", "Raid", "Tip"])
         self.assertFalse(any(r.on for r in store.all()))
         self.assertEqual([event for _, event in store.unstarted],
-                         ["follow", "sub", "resub", "gift", "cheer", "raid", "tip"])
+                         ["follow", "sub", "resub", "gift", "donation", "raid", "tip"])
         store.started()
         self.assertEqual(AlertStore(self.path).unstarted, [])  # once
 
@@ -46,13 +47,15 @@ class TestAlertStore(unittest.TestCase):
             "twitch.sub": {"on": False, "image": "C:\\alerts\\card.png", "text": ""}},
             "keep_through_restart": True}), encoding="utf-8")
         store = AlertStore(self.path)
-        cheer = store.get("cheer")
-        self.assertEqual((cheer.title, cheer.on, cheer.text, cheer.minimum), ("Cheer", True, "{user}: {bits} bits", 50))
-        self.assertEqual([i.name for i in cheer.inputs], ["user", "bits", "message"])  # named like cheer's values
-        self.assertEqual(cheer.event, "cheer")
-        self.assertEqual(cheer.parts[1].x, 10)
+        cheer = store.get("donation")  # Bits are a donation since 12-27
+        self.assertEqual((cheer.title, cheer.on, cheer.text, cheer.minimum),
+                         ("Donation", True, "{user}: {bits} bits", 50))
+        # named like donation's values; its old {bits} stays an input (its flow gives it the amount)
+        self.assertEqual([i.name for i in cheer.inputs], ["user", "amount", "currency", "message", "bits"])
+        self.assertEqual(cheer.event, "donation")
+        self.assertEqual(cheer.items[1].text, "{user}")  # on no picture: in the list
         self.assertEqual(cheer.alert_for({"user": "Kit", "bits": 100}).text, "Kit: 100 bits")
-        self.assertEqual((store.get("sub").image, store.get("sub").text), ("C:\\alerts\\card.png", ""))
+        self.assertEqual(store.get("sub").items, (AlertItem("picture", file="C:\\alerts\\card.png"),))
         self.assertEqual(store.get("follow").text, "{user} just followed!")  # not in the file: as it starts
         self.assertEqual(len(store.unstarted), 7)
         self.assertTrue(store.keep_through_restart)

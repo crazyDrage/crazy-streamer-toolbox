@@ -14,7 +14,9 @@ from streamer_toolbox.core.variables.boxes.variable_box import grouped_names
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.gui.components.file_dialog import FileDialog
 from streamer_toolbox.gui.components.flow_editor.many_picker import Light, ManyPicker
+from streamer_toolbox.gui.components.flow_editor.time_format_dialog import TimeFormatDialog
 from streamer_toolbox.gui.components.keep_typed import keep_typed
+from streamer_toolbox.gui.components.time_of_day_button import TimeOfDayButton
 
 VAR = re.compile(r"\$\{var\.(\w+)((?:\.\w+)*)\}")
 INPUT = re.compile(r"\$\{input\.(\w+)\}")
@@ -38,7 +40,8 @@ class ParamInput:
                  variables: VariableStore, flow_inputs: list[str], live: dict[str, str], read_live: LiveReader,
                  wire_sources: dict[str, str], on_change: Callable[[Any, bool], None], warning: str = "",
                  label: str = "", hint: str = "", files: tuple[str, ...] | None = None, color: bool = False,
-                 many: OptionsProvider | None = None, light: Light | None = None) -> None:
+                 many: OptionsProvider | None = None, light: Light | None = None,
+                 time_format: bool = False, time_of_day: bool = False) -> None:
         self._name = name
         self._label = label or field_label(name)
         self._hint = hint
@@ -46,6 +49,8 @@ class ParamInput:
         self._color = color  # the field holds a colour: a colour picker next to it
         self._many = many  # the field takes several of this list: a window to tick them in
         self._light = light  # that window can light the one under the mouse up in the program
+        self._time_format = time_format  # the field holds a date / time format: a builder window next to it
+        self._time_of_day = time_of_day  # the field holds a time of day (20:00): a clock next to it (his 12-24)
         self._default = default
         self._value = value
         self._annotation = annotation = KindCheck.plain(annotation)
@@ -189,6 +194,9 @@ class ParamInput:
                 self._file_button(field.set_value)
                 self._color_button(field.set_value)
                 self._many_button(field.set_value)
+                self._time_format_button(field)
+                if self._time_of_day:
+                    TimeOfDayButton.add(field)
             return
         current = [str(value)] if value not in ("", None) else []
         with ui.row().classes("no-wrap gap-2 w-full") as row:
@@ -248,6 +256,19 @@ class ParamInput:
             picker.set_color(now if len(now) == 9 else f"{now}FF" if len(now) == 7 else "#FFFFFFFF")
         if now:
             button.style(f"color: {now[:7]}")
+
+    def _time_format_button(self, field: ui.input) -> None:
+        """A date / time format field's button: the builder window (his 12-22); OK puts its format into the field."""
+        if not self._time_format:
+            return
+
+        async def build() -> None:
+            built = await TimeFormatDialog(str(field.value or "")).pick()
+            if built is not None:
+                field.set_value(built)
+
+        ui.button(icon="schedule", on_click=build).props("flat round dense") \
+            .tooltip("Build the format with buttons: hour, minute, day, ...")
 
     def _many_button(self, use: Callable[[str], Any]) -> None:
         """The button of a field that takes several of a list: a window to tick them in."""

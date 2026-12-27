@@ -26,8 +26,8 @@ class DesignValuesTest(unittest.TestCase):
         self.assertEqual(["user", "message", "color", "role", "platform", "user_id", "message_id", "picture",
                           "emoji_dict", "role_icon", "channel", "shared", "channel_icon"], names)
         cheer = {value["name"]: value for value in DesignValues.list_values("cheer", list(DEFAULTS))}
-        self.assertEqual(["user", "bits", "message", "platform"], list(cheer))
-        self.assertEqual((["amount"], "100"), (cheer["bits"]["aka"], cheer["bits"]["default"]))
+        self.assertEqual(["user", "amount", "currency", "message", "platform"], list(cheer))  # donation, heard as cheer
+        self.assertEqual((["amount"], "100"), (cheer["amount"]["aka"], cheer["amount"]["default"]))
 
     def test_a_sub_has_the_values_of_sub_resub_and_gift_once_each(self) -> None:
         sub = {value["name"]: value for value in DesignValues.list_values("subscriber", list(DEFAULTS))}
@@ -63,6 +63,17 @@ class DesignValuesTest(unittest.TestCase):
         self.assertEqual([("a ($5)", True), (" | ", False), ("b", True)], DesignValues.ticker(ticker, session))
         self.assertEqual([("TestViewer", True), ("\n", False), ("TestViewer 2", True)],
                          DesignValues.ticker({**ticker, "kind": "raid", "amount": False, "look": "lines"}, {}))
+
+
+    def test_a_ticker_of_a_list_variable_names_its_entries_newest_first(self) -> None:
+        """His round 105: the twitch_variables lists ([{user, amount, at}], the newest last)."""
+        ticker = {"variable": "follows", "kind": "follower", "count": 2, "amount": True, "between": " | ",
+                  "look": "still"}
+        named = {"Follows": [{"user": "old", "amount": 1}, {"user": "new", "amount": 3}, "x"]}
+        self.assertEqual([("x", True), (" | ", False), ("new (3)", True)],
+                         DesignValues.ticker(ticker, {}, variables=named))
+        self.assertEqual([("TestViewer (5)", True), (" | ", False), ("TestViewer 2 (10)", True)],  # examples
+                         DesignValues.ticker(ticker, {}, variables={"Follows": "not a list"}))
 
 
 if __name__ == "__main__":

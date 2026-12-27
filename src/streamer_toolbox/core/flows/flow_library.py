@@ -9,6 +9,7 @@ import tomlkit
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.flows.flow import Flow
 from streamer_toolbox.core.flows.flow_folders import FlowFolders
+from streamer_toolbox.core.flows.flow_node import FlowNode
 from streamer_toolbox.core.flows.flow_pack import FlowPack
 from streamer_toolbox.core.flows.flow_runner import FlowRunner
 from streamer_toolbox.core.flows.flow_store import NAME, FlowStore
@@ -154,6 +155,18 @@ class FlowLibrary:
             self.delete(old_name)
         self._register(flow)
         self._stamps.update({n: s for n, s in self._store.stamps().items() if n == flow.name})
+
+    def change_box(self, name: str, box_id: str, change: Callable[[FlowNode], FlowNode]) -> bool:
+        """A box that changes its own settings while its flow runs (Find device's new IP address): only that box is
+        changed in the saved flow, as the file is now. False when the box isn't there or stays as it is."""
+        self.reload()  # the file may have been changed outside the toolbox: that must not be undone
+        flow = self._flows.get(name)
+        node = flow.node(box_id) if flow is not None else None
+        changed = change(node) if node is not None else None
+        if changed == node:
+            return False
+        self.save(replace(flow, nodes=tuple(changed if n.id == box_id else n for n in flow.nodes)))
+        return True
 
     def delete(self, name: str) -> None:
         self.folder_settings.flow_gone(name)

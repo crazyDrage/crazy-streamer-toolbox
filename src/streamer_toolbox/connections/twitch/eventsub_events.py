@@ -19,7 +19,7 @@ _SUSPICIOUS_STATUS = {"active_monitoring": "monitored", "restricted": "restricte
 SHARED_CHAT = {"channel.shared_chat.begin": "twitch.shared_chat_start",
                "channel.shared_chat.update": "twitch.shared_chat_change",
                "channel.shared_chat.end": "twitch.shared_chat_end"}
-POWER_UPS = ("message_effect", "celebration", "gigantify_an_emote")
+POWER_UPS = ("message_effect", "celebration", "gigantify_an_emote", "combo")  # combo: a Bits combo (his 12-27)
 _BADGE_ROLES = {"broadcaster": "broadcaster", "moderator": "mod", "lead_moderator": "mod", "vip": "vip",
                 "subscriber": "sub", "founder": "sub"}
 
@@ -112,10 +112,11 @@ def to_event(kind: str, e: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     if kind in SHARED_CHAT:
         return SHARED_CHAT[kind], shared_chat(e, kind != "channel.shared_chat.end")
     if kind == BITS_USED:
-        if e.get("type") != "power_up":  # a cheer comes as channel.cheer too: Cheer (bits) has it
+        if e.get("type") not in ("power_up", "combo"):  # a cheer comes as channel.cheer too: Cheer (bits) has it
             return None
         power = e.get("power_up") or {}
-        return "twitch.power_up", {**user, "bits": e.get("bits", 0), "kind": power.get("type") or "",
+        kind_of = "combo" if e.get("type") == "combo" else power.get("type") or ""
+        return "twitch.power_up", {**user, "bits": e.get("bits", 0), "kind": kind_of,
                                    "message": (e.get("message") or {}).get("text") or "",
                                    "emote": (power.get("emote") or {}).get("name") or ""}
     if kind == SUSPICIOUS_MESSAGE:

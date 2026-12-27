@@ -54,6 +54,7 @@ class PointEarner:
         self._clock = clock
         self._wrote: dict[str, dict[str, str]] = {}  # platform → login → user_id of who wrote since the last payout
         self._off: set[str] = set()  # platforms that said "offline" (and not "online" since)
+        self._last_message: dict[tuple[str, str], float] = {}  # (platform, login) → when a message last paid
 
     def set_rules(self, rules: PointRules) -> None:
         self.rules = rules
@@ -75,6 +76,7 @@ class PointEarner:
             if not (rules.only_live and platform in self._off) and self._earns(user):
                 wrote = self._wrote.setdefault(platform, {})
                 wrote[user] = user_id or wrote.get(user, "")
+                self._pay_message(platform, user, user_id)
             if rules.command and str(data.get("command") or "") == rules.command.casefold():
                 await self._answer(platform, str(data.get("user") or user), user, user_id)
         elif user and rules.source == "toolbox" and self._earns(user):  # in Mix It Up, it gives the bonuses
@@ -107,6 +109,19 @@ class PointEarner:
             self._store.add_many(sorted(users.items()), self.rules.per_time, platform, "time")
             paid += len(users)
         return paid
+
+    def _pay_message(self, platform: str, user: str, user_id: str) -> None:
+        """The points for one chat message, unless this viewer's last paid message is under `message_seconds`
+        ago."""
+        rules = self.rules
+        if not rules.per_message or rules.source != "toolbox":
+            return
+        now, key = self._clock(), (platform, user.casefold())
+        last = self._last_message.get(key)
+        if last is not None and now - last < rules.message_seconds:
+            return
+        self._last_message[key] = now
+        self._store.add(user, rules.per_message, platform, user_id, "message")
 
     def _earns(self, user: str) -> bool:
         """Not a name on the "never" list, and not the streamer unless he switched that on."""

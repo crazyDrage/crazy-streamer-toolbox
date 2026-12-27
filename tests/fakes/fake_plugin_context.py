@@ -18,6 +18,7 @@ from streamer_toolbox.core.interfaces.field_editor import FieldEditor
 from streamer_toolbox.core.interfaces.plugin_context import PluginContext
 from streamer_toolbox.core.actions.json_boxes import JsonBoxes, Send
 from streamer_toolbox.core.interfaces.importer import Importer
+from streamer_toolbox.core.popups.pick_answer import PickAnswer
 from streamer_toolbox.core.values.value_kind import ValueKind
 from streamer_toolbox.core.values.value_kinds import ValueKinds
 from streamer_toolbox.core.web.web_boxes import WebBoxes
@@ -34,7 +35,9 @@ class FakePluginContext(PluginContext):
         self.folder = folder
         self.tools: list[tuple[str, Callable[[], None]]] = []
         self.saved: dict[str, Any] = {}
+        self.network = ""  # what network_address() says ("" = only this PC may connect)
         self.answer = answer
+        self.picked = PickAnswer()
         self.routers: list[APIRouter] = []
         self.pages: list[str] = []
         self.panels: list[str] = []
@@ -55,6 +58,9 @@ class FakePluginContext(PluginContext):
     @property
     def plugin_id(self) -> str:
         return self._id
+
+    def network_address(self) -> str:
+        return self.network
 
     def add_action(self, name: str, handler: ActionHandler, description: str = "", label: str = "",
                    **box: Any) -> None:
@@ -132,6 +138,10 @@ class FakePluginContext(PluginContext):
     async def ask_yes_no(self, question: str, timeout: float = 20.0) -> Optional[bool]:
         self.questions.append(question)
         return self.answer
+
+    async def ask_to_pick(self, question: str, items: list[Any], timeout: float = 60.0) -> PickAnswer:
+        self.questions.append(question)
+        return self.picked
 
     def add_tool(self, title: str, builder: Callable[[], None], icon: str = "build", description: str = "") -> None:
         self.tools.append((title, builder))

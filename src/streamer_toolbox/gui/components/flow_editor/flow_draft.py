@@ -125,30 +125,53 @@ class FlowDraft:
         because box numbers there mean other boxes."""
         return self.add_copies([original], [], same_flow)[0]
 
-    def add_copies(self, originals: list[NodeDraft], wires: list[FlowWire], same_flow: bool,
-                   spot: tuple[float, float] | None = None) -> list[NodeDraft]:
+    def add_copies(self, originals: list[NodeDraft | FlowTrigger], wires: list[FlowWire], same_flow: bool,
+                   spot: tuple[float, float] | None = None) -> list[NodeDraft | FlowTrigger]:
         """Copies of several boxes at once (his round 83), like add_copy: the wires among them (run and orange)
         lead between the copies, so the group works on its own. spot: where the top left one goes (the others
-        keep their places around it); without one they sit a bit right of and below the originals."""
-        new_ids = {original.id: self.new_node(original.action).id for original in originals}
+        keep their places around it); without one they sit a bit right of and below the originals.
+        A trigger's Start box can be among them (his 12-21); copied without the boxes it leads to, see
+        _wire_trigger_copy."""
+        new_ids = {o.id: self.new_node(o.action).id for o in originals if isinstance(o, NodeDraft)}
+        for trigger in (o for o in originals if isinstance(o, FlowTrigger)):
+            new_ids[trigger.id] = free_trigger_id([t.id for t in self.triggers])
+            self.triggers.append(replace(trigger, id=new_ids[trigger.id], match=dict(trigger.match)))
         spots = [o.box for o in originals if o.box is not None]
         corner = (min(x for x, _ in spots), min(y for _, y in spots)) if spots else (0.0, 0.0)
         made = []
         for original in originals:
+            box = original.box
+            if box is not None:
+                x, y = box
+                box = (spot[0] + x - corner[0], spot[1] + y - corner[1]) if spot else (x + 40, y + 60)
+            elif spot is not None:
+                box = spot
+            if isinstance(original, FlowTrigger):
+                self.set_trigger(new_ids[original.id], box=box)
+                made.append(self.trigger(new_ids[original.id]))
+                continue
             node = self.node(new_ids[original.id])
+            node.box = box
             node.params = {k: _copied(v, new_ids, same_flow) for k, v in original.params.items()}
             node.enabled, node.note, node.save_as = original.enabled, original.note, original.save_as
             node.save_group, node.gives_settings = original.save_group, original.gives_settings
             node.outputs = dict(original.outputs)
-            if original.box is not None:
-                x, y = original.box
-                node.box = (spot[0] + x - corner[0], spot[1] + y - corner[1]) if spot else (x + 40, y + 60)
-            elif spot is not None:
-                node.box = spot
             made.append(node)
-        self.wires += [FlowWire(new_ids[w.source], w.port, new_ids[w.target], w.entry) for w in wires
-                       if w.source in new_ids and w.target in new_ids]
+        among = [FlowWire(new_ids[w.source], w.port, new_ids[w.target], w.entry) for w in wires
+                 if w.source in new_ids and w.target in new_ids]
+        self.wires += among
+        for original in originals:
+            if isinstance(original, FlowTrigger) and not any(w.source == new_ids[original.id] for w in among):
+                self._wire_trigger_copy(original.id, new_ids[original.id], same_flow)
         return made
+
+    def _wire_trigger_copy(self, original: str, copied: str, same_flow: bool) -> None:
+        """A trigger copied without the boxes it leads to: in the same flow it starts what the original starts,
+        in another flow (or when the original is gone) what Start starts, like a trigger added there."""
+        if same_flow and self.trigger(original) is not None:
+            self.wires += [FlowWire(copied, w.port, w.target, w.entry) for w in self.wires if w.source == original]
+        else:
+            self.wires += first_wires(copied, self.wires)
 
     def add_after(self, source: str, port: str, action: str, first_port: str) -> NodeDraft:
         """A new box right after source's port; what came after it now comes after the new box. Right after a

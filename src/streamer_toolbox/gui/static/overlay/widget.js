@@ -95,6 +95,8 @@
       else if (told.type === "session") fire("onSessionUpdate", {session: told.session});
       // the variables with a name in texts (his 12-11): {name: value}; texts show them as [name] or {name}
       else if (told.type === "variables") { window.TOOLBOX_VARIABLES = told.values; fire("toolboxVariables", {values: told.values}); }
+      // pieces a flow showed or hid (box Widget item, his 12-27): {name: shown}
+      else if (told.type === "items") { window.TOOLBOX_ITEMS = told.shown; fire("toolboxItems", {shown: told.shown}); }
       else if (told.type === "reload") location.reload();
     };
     mine.onclose = () => { if (socket === mine) { socket = null; setTimeout(connect, 2000); } };

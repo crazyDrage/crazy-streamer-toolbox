@@ -13,9 +13,9 @@ class TestAlertLook(unittest.TestCase):
         self.assertEqual(AlertLook.from_dict(None), AlertLook())
 
     def test_only_what_differs_is_kept(self) -> None:
-        look = AlertLook(text_place="above", animation_in="pop", accent_color=" #ffb347 ")
+        look = AlertLook(animation_in="pop", accent_color=" #ffb347 ")
         saved = look.checked().to_dict()
-        self.assertEqual(saved, {"text_place": "above", "animation_in": "pop", "accent_color": "#ffb347"})
+        self.assertEqual(saved, {"animation_in": "pop", "accent_color": "#ffb347"})
         self.assertEqual(AlertLook.from_dict(saved), look.checked())
 
     def test_an_alert_dragged_to_its_own_spot(self) -> None:
@@ -29,15 +29,25 @@ class TestAlertLook(unittest.TestCase):
         look = AlertLook.from_dict({"text_place": "over", "animation_in": "explode", "animation_out": "pop",
                                     "place": 7, "text_size": "big", "picture_height": 0, "animation_seconds": 60,
                                     "text_x": 20})
-        self.assertEqual((look.text_place, look.animation_in, look.animation_out, look.place),
-                         ("below", "fade", "fade", "top"))  # pop is only a way in; "over" is a piece's own now
-        self.assertEqual((look.text_size, look.picture_height, look.animation_seconds), (44.0, 5.0, 3.0))
+        self.assertEqual((look.animation_in, look.animation_out, look.place),
+                         ("fade", "fade", "top"))  # pop is only a way in
+        self.assertEqual((look.text_size, look.animation_seconds), (44.0, 3.0))
+
+    def test_its_own_steps_are_kept_and_bounded(self) -> None:
+        from streamer_toolbox.core.alerts.animation_step import AnimationStep
+        look = AlertLook(animation_in="custom", steps=(AnimationStep(x=-2000, seconds=0), AnimationStep(wait=1)))
+        self.assertTrue(look.custom)
+        self.assertEqual(look.to_dict()["steps"][0], {"x": -2000, "y": 0.0, "size": 100.0, "seconds": 0, "wait": 0.0})
+        self.assertEqual(AlertLook.from_dict(look.to_dict()), look)
+        odd = AlertLook.from_dict({"steps": [{"x": 99999, "size": -3, "seconds": "slow"}, "x"]})
+        self.assertEqual(odd.steps, (AnimationStep(x=4000, size=0),))
+        self.assertEqual(AlertLook.from_dict({"steps": "no"}).steps, ())
 
     def test_an_alerts_look_is_kept_with_its_rule_and_goes_out_with_the_alert(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "alerts.json"
             store = AlertStore(path)
-            look = AlertLook(text_place="above", animation_in="slide_up")
+            look = AlertLook(animation_in="slide_up")
             store.save(replace(store.get("follow"), look=look))
             again = AlertStore(path)
             self.assertEqual(again.get("follow").look, look)

@@ -22,6 +22,7 @@ from streamer_toolbox.connections.twitch.boxes.stream_marker import StreamMarker
 from streamer_toolbox.connections.twitch.boxes.twitch_profile_picture import TwitchProfilePicture
 from streamer_toolbox.connections.twitch.eventsub_client import EVENTSUB_URL, EventSubClient
 from streamer_toolbox.connections.twitch.eventsub_events import SHARED_CHAT, subscriptions, to_event
+from streamer_toolbox.connections.twitch.recent_chatters import RecentChatters
 from streamer_toolbox.connections.twitch.shared_chat_lookup import SharedChatLookup
 from streamer_toolbox.connections.twitch.twitch_api import TwitchApi
 from streamer_toolbox.connections.twitch.twitch_api_error import TwitchApiError
@@ -128,6 +129,7 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         # the toolbox's own redeem list (his 12-11): flows keep a redeem's own id, Twitch's changes when it's put
         # on again; events come in with the own id, calls go out with Twitch's
         self._redeem_list = redeems or RedeemList()
+        self._recent = RecentChatters()  # who wrote in chat lately, for Get chatters (his 12-23)
         self.redeems = TwitchRedeems(self, self._redeem_list)
         # the Twitch values widgets show, as variables (his 12-11): made at the first connect, kept up to date
         self.variables = TwitchVariables(variables) if variables is not None else None
@@ -533,12 +535,13 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
         return Path(__file__).parent / "twitch" / "default_widgets"
 
     def event_types(self) -> tuple[str, ...]:
-        return ("chat", "chat_deleted", "follow", "sub", "resub", "gift", "community_gift", "cheer", "raid",
-                "redeem")
+        return ("chat", "chat_deleted", "follow", "sub", "resub", "gift", "community_gift", "donation", "raid",
+                "redeem", "paid_redeem")
 
     def add_actions(self, actions: ActionRegistry) -> None:
         TwitchChannelActions(self._helix, self._need_token).add_to(actions)
-        TwitchStreamActions(self._helix, self._need_token, channel=self._channel_token).add_to(actions)
+        TwitchStreamActions(self._helix, self._need_token, channel=self._channel_token,
+                            recent=self._recent).add_to(actions)
         TwitchViewerActions(self._helix, self._need_token).add_to(actions)
         downloader = None
         if self._folder is not None:
@@ -754,6 +757,8 @@ class TwitchConnection(ConnectionBase, RewardManager, AccountHolder):
     def _publish(self, name: str, data: dict[str, Any]) -> None:
         if name == REDEEM and data.get("reward_id"):  # the redeem's own id: what its flows keep
             data = {**data, "reward_id": self._redeem_list.stable_id(data["reward_id"])}
+        if name == CHAT and self._account() == self.main_account():
+            self._recent.heard(data)
         if (self.variables is not None and self.variables_made() and (name in HEARD or name == "twitch.online")
                 and self._account() == self.main_account()):
             self.variables.heard(name, data)

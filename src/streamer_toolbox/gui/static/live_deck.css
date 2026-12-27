@@ -78,3 +78,12 @@ html:fullscreen .tb-deck-drawer-pages { flex: 1 1 auto; min-height: 0; overflow-
    PICK_CELL sets the body class from where the right-click was */
 body.tb-deck-on-button .tb-deck-board-items,
 body:not(.tb-deck-on-button) .tb-deck-button-items { display: none; }
+
+/* his 12-23: after a restart, the cover that brings full screen back with one tap (live_deck.js) */
+.tb-full-again { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.72); cursor: pointer; }
+.tb-full-again-box { display: flex; flex-direction: column; align-items: center; gap: 1.5rem; padding: 2rem;
+  text-align: center; color: #fff; }
+.tb-full-again-title { font-size: 1.75rem; font-weight: 600; }
+.tb-full-again-stay { background: none; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 6px; color: #fff;
+  font-size: 1rem; padding: 0.6rem 1.2rem; cursor: pointer; }

@@ -42,7 +42,8 @@ class DesignPiecePanel:
                  try_reaction: Callable[[list[str]], None], align: Callable[[str], None],
                  list_panel: Callable[[], None] | None = None,
                  event_types: Callable[[], list[EventType]] = lambda: [],
-                 named: Callable[[], dict[str, Any]] = lambda: {}) -> None:
+                 named: Callable[[], dict[str, Any]] = lambda: {},
+                 alerts: Callable[[], dict[str, str]] = lambda: {}) -> None:
         self._design = design
         self._layer = layer
         self._name = name
@@ -54,6 +55,7 @@ class DesignPiecePanel:
         self._list_panel = list_panel
         self._event_types = event_types  # Overlay → Events: what "When an event comes" offers (his 12-11)
         self._named = named  # the variables with a name in texts, {name: value}: what "Add a value" offers
+        self._alerts = alerts  # the Alerts tool's alerts, {id: name}: what an Alert piece offers (his round 105)
 
     def build(self) -> None:
         piece = self._design.piece(self._layer, self._name)
@@ -63,7 +65,7 @@ class DesignPiecePanel:
         ui.input("Name", value=self._name).props(FIELD).classes("w-full") \
             .on("blur", lambda e: self._rename(e.sender.value)) \
             .on("keydown.enter", lambda e: self._rename(e.sender.value))
-        live = DesignLivePanel(self._design, self._layer, self._name, self._set)
+        live = DesignLivePanel(self._design, self._layer, self._name, self._set, self._named)
         if kind == "text" or (kind == "latestTicker" and self._design.ticker(self._layer, self._name) is None):
             self._words(alert)
         if kind == "latestTicker":
@@ -76,6 +78,8 @@ class DesignPiecePanel:
             self._shape()
         if kind == "eventList" and self._list_panel:
             self._list_panel()
+        if kind == "alert":
+            live.alert(self._alerts())
         if kind in ("image", "video", "audio"):
             self._file(kind)
         if kind in ("video", "audio"):
@@ -91,9 +95,13 @@ class DesignPiecePanel:
                 .props(FIELD).classes("w-full")
         if kind != "audio":
             self._place(kind)
+        ui.switch("Hidden until a box shows it", value=self._design.hidden(self._layer, self._name),
+                  on_change=lambda e: self._set("hidden", lambda d: d.set_hidden(self._layer, self._name, e.value))) \
+            .tooltip("The flow box Widget item shows or hides a piece by its name (e.g. the heart rate when its "
+                     "monitor connects). Here it still shows, to work on it")
         if alert and kind != "audio":
             self._animation()
-        elif not alert and kind != "eventList":  # his: the event list shows events already, no reaction
+        elif not alert and kind not in ("eventList", "alert"):  # they show events already: no reaction
             self._reaction()
 
     def _set(self, key: str, what: Callable[[ElementDesign], Any]) -> None:

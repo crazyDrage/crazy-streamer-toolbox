@@ -5,6 +5,7 @@ from pathlib import Path
 
 import tomlkit
 
+from streamer_toolbox.core.alerts.alert_item import AlertItem
 from streamer_toolbox.core.alerts.alert_rule import AlertRule
 from streamer_toolbox.core.exports.export_reader import ExportReader
 from streamer_toolbox.core.exports.import_row import NEW
@@ -27,7 +28,8 @@ class TestExportReader(unittest.TestCase):
         picture = folder / "cheer.png"
         picture.write_bytes(bytes(range(256)))
         self.mine.events.add("cheer")
-        self.mine.alerts.save(AlertRule("cheer", "Cheer", on=True, image=str(picture), event="cheer"))
+        self.mine.alerts.save(AlertRule("cheer", "Cheer", on=True,
+                                          items=(AlertItem("picture", file=str(picture)),), event="cheer"))
 
     def tearDown(self) -> None:
         self._dir.cleanup()

@@ -11,7 +11,7 @@ to look in it. A name is `<category>.<what>`; the category says who does the wor
 | Tell the toolbox a tip / donation came in | `tip.fire` | `user`, `amount` (above 0), optional `currency`, `message`, `source`. Flows with a Tip trigger start (the Tip alert's, a widget's). |
 | Show an alert on stream | `alert.show`, `alert.clear` | Viewers see it. |
 | Send an event to the widgets and alerts that use it | `event.send.<event>` | One per event type (Overlay → Events); a field per value, `only_to` = `widget <name>` or `alert <id>` for one only. Nothing reaches a widget by itself. |
-| Tell the streamer something | `popup.message` | Shows on every open toolbox screen. Asking yes / no (`popup.ask`) only exists inside a flow. |
+| Tell the streamer something | `popup.message` | Shows on every open toolbox screen. Asking yes / no (`popup.ask`) or to pick from a list (`popup.pick`) only exists inside a flow. |
 | Play a sound on the PC | `sound.play`, `sound.stop_all` | |
 | Read or change the toolbox's variables | `var.*` | Flows read the same variables. |
 | Viewer points | `points.*` | get, add, set, spend, give, top |

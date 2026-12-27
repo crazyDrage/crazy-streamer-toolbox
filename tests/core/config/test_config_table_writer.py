@@ -25,14 +25,15 @@ class TestConfigTableWriter(unittest.TestCase):
 
     def test_keeps_comments_other_tables_and_fit_targets(self) -> None:
         self.path.parent.mkdir(parents=True)
-        self.path.write_text(EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+        text = EXAMPLE.read_text(encoding="utf-8").replace("# enabled = [", "enabled = [")  # the plugins line switched on
+        self.path.write_text(text, encoding="utf-8")
         ConfigTableWriter(self.path).save("obs", {"enabled": True, "url": "ws://127.0.0.1:4456"})
         text = self.path.read_text(encoding="utf-8")
         self.assertIn("# Who may call the HTTP API.", text)
         config = ToolboxConfig.read(self.path)
         self.assertEqual((config.obs.enabled, config.obs.url), (True, "ws://127.0.0.1:4456"))
         self.assertEqual([t.name for t in config.obs.fit_targets], ["raid_clip", "sound_alert"])
-        self.assertEqual(config.plugins_enabled, frozenset({"hello"}))
+        self.assertEqual(config.plugins_enabled, frozenset({"my_plugin"}))
 
     def test_none_keeps_the_saved_value(self) -> None:
         writer = ConfigTableWriter(self.path)

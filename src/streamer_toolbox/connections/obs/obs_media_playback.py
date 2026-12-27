@@ -8,9 +8,10 @@ from streamer_toolbox.connections.obs.boxes.media_status import MediaStatus
 from streamer_toolbox.connections.obs.boxes.new_media_source import NewMediaSource
 from streamer_toolbox.connections.obs.boxes.obs_audio_box import MONITORING, monitor_type, track_numbers, TRACKS
 from streamer_toolbox.connections.obs.boxes.obs_media_playback_shared import (ADDRESS_STARTS, FINISHED, STARTED,
-                                                                              _seconds, fitted_like)
+                                                                              _seconds, fitted_like, with_file_size)
 from streamer_toolbox.connections.obs.boxes.place_like_source import PlaceLikeSource
 from streamer_toolbox.connections.obs.boxes.play_video_once import PlayVideoOnce
+from streamer_toolbox.connections.obs.boxes.play_youtube_video import PlayYoutubeVideo
 from streamer_toolbox.connections.obs.boxes.wait_until_media_is_over import WaitUntilMediaIsOver
 from streamer_toolbox.connections.obs.obs_placement import ObsPlacement
 from streamer_toolbox.connections.obs.obs_request_error import ObsRequestError
@@ -18,6 +19,8 @@ from streamer_toolbox.connections.obs.obs_requests import ObsRequests
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
 from streamer_toolbox.core.data.box_value import to_bool
 from streamer_toolbox.core.media.animation_length import AnimationLength
+from streamer_toolbox.core.youtube.youtube_link import YoutubeLink
+from streamer_toolbox.core.youtube.youtube_plays import YoutubePlays
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +34,13 @@ class ObsMediaPlayback:
     that is still caught: ENDED counts even when PLAYING was never seen. An animated picture (APNG, GIF, WebP)
     goes by its file's own length instead (his 12-12: OBS gives it none), its last frame shown until then."""
 
-    def __init__(self, requests: ObsRequests, poll_seconds: float = 0.2, start_timeout: float = 10.0) -> None:
+    def __init__(self, requests: ObsRequests, poll_seconds: float = 0.2, start_timeout: float = 10.0,
+                 youtube: YoutubePlays | None = None, port: int = 8850, youtube_timeout: float = 20.0) -> None:
+        """youtube: the toolbox's YouTube page's plays, port: the toolbox's own (the page's address) for Play
+        YouTube video; without them that box isn't there."""
+        self._youtube = youtube
+        self._port = port
+        self._youtube_timeout = youtube_timeout
         self._requests = requests
         self._poll = poll_seconds
         self._start_timeout = start_timeout
@@ -41,6 +50,59 @@ class ObsMediaPlayback:
         for box in (PlayVideoOnce(self), NewMediaSource(self), PlaceLikeSource(self), WaitUntilMediaIsOver(self),
                     MediaStatus(self)):
             actions.add_box(box, "obs")
+        if self._youtube is not None:
+            actions.add_box(PlayYoutubeVideo(self), "obs")
+
+    async def play_youtube(self, scene: str, link: str, name: str = "", monitoring: str = "", tracks: Any = "",
+                           volume: Any = "", place_like: str = "", under: bool = False, wait: bool = True,
+                           place: Any = "", start_at: Any = "", stop_after: Any = "", width: Any = 1920,
+                           height: Any = 1080) -> dict[str, Any]:
+        """His 12-23: a YouTube link played in OBS, nothing downloaded. A new Browser source shows the toolbox's
+        YouTube page (YouTube's own player, the sound through OBS), placed and with sound settings like Play video
+        once; it goes again when the video is over (or after stop_after seconds)."""
+        if self._youtube is None:
+            raise RuntimeError("Play YouTube video needs the toolbox's YouTube page")
+        video, start = YoutubeLink.parse(link)
+        if str(start_at if start_at is not None else "").strip():
+            start = max(0, int(float(start_at)))
+        limit = max(0.0, float(stop_after)) if str(stop_after if stop_after is not None else "").strip() else 0.0
+        name = str(name or "").strip() or f"{str(place_like or '').strip() or 'youtube'}_{uuid.uuid4().hex[:6]}"
+        play_id = self._youtube.open()
+        url = f"http://127.0.0.1:{self._port}/youtube/player?v={video}&start={start}&play={play_id}"
+        try:
+            made = await self._requests("CreateInput", {
+                "sceneName": scene, "inputName": name, "inputKind": "browser_source", "sceneItemEnabled": False,
+                "inputSettings": {"url": url, "width": int(float(width or 1920)), "height": int(float(height or 1080)),
+                                  "reroute_audio": True, "shutdown": False, "restart_when_active": False}})
+        except BaseException:
+            self._youtube.close(play_id)
+            raise
+        try:
+            await self._set_up(scene, name, made["sceneItemId"], monitoring, tracks, volume, place_like, place,
+                               to_bool(under))
+            await self._requests("SetSceneItemEnabled", {"sceneName": scene, "sceneItemId": made["sceneItemId"],
+                                                         "sceneItemEnabled": True})
+            seconds = await self._youtube.started(play_id, self._youtube_timeout)
+        except BaseException:
+            self._youtube.close(play_id)
+            await self._remove(name)
+            raise
+        shown = min(limit, seconds - start) if limit and seconds else limit or max(0.0, seconds - start)
+        if to_bool(wait):
+            return await self._youtube_until_over(play_id, name, limit)
+        task = asyncio.create_task(self._youtube_until_over(play_id, name, limit))
+        self._running.add(task)
+        task.add_done_callback(self._running.discard)
+        task.add_done_callback(_told)
+        return {"seconds": shown, "source": name}
+
+    async def _youtube_until_over(self, play_id: str, name: str, limit: float) -> dict[str, Any]:
+        try:
+            seconds = await self._youtube.ended(play_id, limit)
+            return {"seconds": seconds, "source": name}
+        finally:
+            self._youtube.close(play_id)
+            await self._remove(name)
 
     async def play_once(self, scene: str, file: str, monitoring: str = "", tracks: Any = "",
                         volume: Any = "", place_like: str = "", wait: bool = True,
@@ -144,7 +206,7 @@ class ObsMediaPlayback:
                 "sceneName": scene, "sceneItemId": item,
                 "sceneItemTransform": ObsPlacement.from_value(place).to_transform()})
         elif template is not None:
-            await self._place_like_item(scene, item, template)
+            await self._place_like_item(scene, item, template, place_like)
         if template is not None:  # right above the template, or right under it
             await self._requests.put_next_to(scene, item, template, under)
 
@@ -163,15 +225,16 @@ class ObsMediaPlayback:
         return found
 
     async def _place_like(self, scene: str, item: int, other: str) -> None:
-        await self._place_like_item(scene, item, await self._requests.scene_item_id(scene, other))
+        await self._place_like_item(scene, item, await self._requests.scene_item_id(scene, other), other)
 
-    async def _place_like_item(self, scene: str, item: int, other_id: int) -> None:
+    async def _place_like_item(self, scene: str, item: int, other_id: int, other: str) -> None:
         """Same spot, and fitted into the other source's box (its bounds, or the size it is shown at). His 12-09
         ("it doesn't use the size of the `Place like source`"): a source that has no size of its own right now
         (an empty Media Source, sound only) gives its scale instead, so the new one is shown that much smaller or
         bigger."""
         now = (await self._requests("GetSceneItemTransform", {"sceneName": scene,
                                                               "sceneItemId": other_id}))["sceneItemTransform"]
+        now = await with_file_size(self._requests, other, now)  # a stopped video: the size of its file (his 12-23)
         await self._requests("SetSceneItemTransform", {"sceneName": scene, "sceneItemId": item,
                                                        "sceneItemTransform": fitted_like(now)})
 

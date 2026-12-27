@@ -73,8 +73,8 @@ PLATFORM_MATCH: dict[str, dict[str, str]] = {"twitch.chat": {SHARED: "*"}}
 # sub isn't a sub here: the gifter's gift event covers them (five gifts are one alert, as before round 78)
 TRIGGERS: dict[str, tuple[str, dict[str, str]]] = {
     "chat": ("chat", {}), "chat_deleted": ("twitch.chat_deleted", {}), "follow": ("follow", {}),
-    "sub": ("sub", {"gift": "false"}), "resub": ("resub", {}), "gift": ("gift", {}), "cheer": ("cheer", {}),
-    "raid": ("raid", {}), "tip": ("tip", {}), "redeem": ("redeem", {}),
+    "sub": ("sub", {"gift": "false"}), "resub": ("resub", {}), "gift": ("gift", {}), "donation": ("donation", {}),
+    "raid": ("raid", {}), "tip": ("tip", {}), "redeem": ("redeem", {}), "paid_redeem": ("paid_redeem", {}),
     "community_gift": ("gift", {}), "superchat": ("youtube.superchat", {}), "member": ("youtube.member", {}),
     "charity": ("streamelements.activity", {"type": "charityCampaignDonation"}),
     "merch": ("streamelements.activity", {"type": "merch"}),

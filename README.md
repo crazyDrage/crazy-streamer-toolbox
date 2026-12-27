@@ -232,9 +232,8 @@ plugins/my_thing/
 ```
 
 - The guide: [docs/PLUGINS.md](docs/PLUGINS.md).
-- Plugins are not part of this repository, and the download comes without any. The example plugins (a
-  guided tour with one of everything, the smallest possible one, and SAMMI decks as buttons) are planned
-  as a repository of their own.
+- Plugins are not part of this repository, and the download comes without any. An example plugin
+  (a guided tour with one of everything) and SAMMI decks as buttons are planned as a repository of their own.
 
 [download]: https://github.com/crazyDrage/crazy-streamer-toolbox/releases/latest
 [download-windows]: https://github.com/crazyDrage/crazy-streamer-toolbox/releases/latest/download/crazy-streamer-toolbox-windows.zip

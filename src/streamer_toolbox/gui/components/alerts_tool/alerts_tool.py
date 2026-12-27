@@ -147,13 +147,15 @@ class AlertsTool:
 
 
 def summary(rule: AlertRule) -> str:
-    """"party.gif · ding.ogg · 5 s · on the picture: name, amount" / "no picture · no sound · 5 s"."""
-    on_picture = [part.title.casefold() for part in rule.parts if part.on_picture]
+    """"party.gif · ding.ogg · 5 s · free position: 2 texts" / "no picture · no sound · 5 s"."""
     # PureWindowsPath reads both \ and /: an alert set up on Windows shows the same on Linux
-    bits = [PureWindowsPath(rule.image).name if rule.image else "no picture",
-            PureWindowsPath(rule.sound).name if rule.sound else "no sound", f"{rule.seconds:g} s"]
-    if on_picture:
-        bits.append("on the picture: " + ", ".join(on_picture))
+    def files(kinds: tuple[str, ...], none: str) -> str:
+        names = [PureWindowsPath(i.file).name or "from its input" for i in rule.items if i.kind in kinds]
+        return ", ".join(names) or none
+    bits = [files(("picture", "video"), "no picture"), files(("sound",), "no sound"), f"{rule.seconds:g} s"]
+    free = sum(1 for i in rule.items if i.free)
+    if free:
+        bits.append(f"{free} in free position")
     if rule.variations:
         bits.append(f"{len(rule.variations)} bigger alert{'s' if len(rule.variations) > 1 else ''}")
     return " · ".join(bits)

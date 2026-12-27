@@ -30,7 +30,7 @@ class TestOverlayRouter(unittest.TestCase):
     def test_a_file_only_under_the_name_the_queue_gave_it(self) -> None:
         picture = Path(self._dir.name) / "party.png"
         picture.write_bytes(b"png-bytes")
-        url = self.queue.payload(Alert(image=str(picture)))["image"]
+        url = self.queue.payload(Alert(image=str(picture)))["items"][0]["file"]
         self.assertEqual(self.client.get(url).content, b"png-bytes")
         self.assertEqual(self.client.get("/overlay/file/party.png").status_code, 404)
         self.assertEqual(self.client.get("/overlay/file/..%2F..%2Ftoolbox.toml").status_code, 404)

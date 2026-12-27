@@ -1,5 +1,7 @@
 from typing import Any
 
+from streamer_toolbox.connections.keyboard.key_groups import NUMPAD_VK
+
 MODIFIERS = {"ctrl": "ctrl", "ctrl_l": "ctrl", "ctrl_r": "ctrl", "alt": "alt", "alt_l": "alt", "alt_r": "alt",
              "alt_gr": "alt", "shift": "shift", "shift_l": "shift", "shift_r": "shift", "cmd": "win",
              "cmd_l": "win", "cmd_r": "win"}
@@ -21,6 +23,8 @@ class KeyName:
         if name:  # a special key: f1..f24, space, enter, media_play_pause, ...
             return name
         vk = getattr(key, "vk", None)
+        if vk in NUMPAD_VK:  # its own name: the number pad as a macro pad (his 12-22), not the same as the digits
+            return NUMPAD_VK[vk]
         if isinstance(vk, int) and (0x30 <= vk <= 0x39 or 0x41 <= vk <= 0x5A):  # digits and letters, also with ctrl
             return chr(vk).lower()
         char = getattr(key, "char", None)
@@ -50,5 +54,6 @@ class KeyName:
 
     @staticmethod
     def is_text(name: str) -> bool:
-        """A single printable character without modifiers: what typing produces (never shown or logged)."""
-        return len(name) == 1
+        """A single printable character or a number pad key without modifiers: what typing produces (never shown
+        or logged)."""
+        return len(name) == 1 or name in NUMPAD_VK.values()

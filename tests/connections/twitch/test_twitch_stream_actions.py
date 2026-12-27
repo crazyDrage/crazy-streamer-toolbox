@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime, timezone
 
 from streamer_toolbox.connections.twitch.twitch_auth import EXTRA_SCOPES
+from streamer_toolbox.connections.twitch.recent_chatters import RecentChatters
 from streamer_toolbox.connections.twitch.twitch_stream_actions import TwitchStreamActions
 from streamer_toolbox.connections.oauth.oauth_token import OAuthToken
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
@@ -25,8 +26,10 @@ class TestTwitchStreamActions(unittest.IsolatedAsyncioTestCase):
                                 ("GET", "predictions"): PREDICTION})
         self.me = OAuthToken("a", "r", 0, tuple(EXTRA_SCOPES), "42", "streamer")
         self.actions = ActionRegistry()
-        TwitchStreamActions(self.helix, lambda: self.me, pick=lambda clips: clips[-1], now=lambda: NOW) \
-            .add_to(self.actions)
+        self.clock = 5000.0
+        self.recent = RecentChatters(lambda: self.clock)
+        TwitchStreamActions(self.helix, lambda: self.me, pick=lambda clips: clips[-1], now=lambda: NOW,
+                            recent=self.recent).add_to(self.actions)
 
     async def run_box(self, name: str, **params):
         return await self.actions.run(f"twitch.{name}", **params)
@@ -98,6 +101,22 @@ class TestTwitchStreamActions(unittest.IsolatedAsyncioTestCase):
         self.helix.answers[("GET", "chat/chatters")] = {"total": 2, "data": [{"user_name": "Kit"},
                                                                             {"user_login": "vex"}]}
         self.assertEqual(await self.run_box("get_chatters"), {"count": 2, "names": ["Kit", "vex"]})
+
+    async def test_chatters_also_who_wrote_lately_as_twitch_lists_them_late(self) -> None:
+        # his 12-23: "viewer list without bots will not have the current viewers. It is a bit delayed"
+        self.helix.answers[("GET", "chat/chatters")] = {"total": 2, "data": [
+            {"user_name": "Kit", "user_login": "kit"}, {"user_name": "Vex", "user_login": "vex"}]}
+        self.recent.heard({"user": "Lizard", "user_login": "lizard"})
+        self.clock += 15 * 60
+        for name in ("KIT", "Newbie"):  # Kit is listed already: not twice
+            self.recent.heard({"user": name, "user_login": name.lower()})
+        self.assertEqual(await self.run_box("get_chatters"), {"count": 3, "names": ["Kit", "Vex", "Newbie"]})
+        self.assertEqual((await self.run_box("get_chatters", recent_minutes=20))["names"],
+                         ["Kit", "Vex", "Lizard", "Newbie"])
+        self.assertEqual(await self.run_box("get_chatters", recent_minutes=0), {"count": 2, "names": ["Kit", "Vex"]})
+        self.assertEqual((await self.run_box("get_chatters", recent_minutes=""))["count"], 2)
+        with self.assertRaisesRegex(ValueError, "isn't a number"):
+            await self.run_box("get_chatters", recent_minutes="soon")
 
     async def test_poll(self) -> None:
         self.helix.answers[("POST", "polls")] = {"data": [{"id": "p1"}]}

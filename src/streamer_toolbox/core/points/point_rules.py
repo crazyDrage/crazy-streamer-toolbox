@@ -12,6 +12,8 @@ class PointRules:
     - `per_time` every `minutes` to everyone who wrote in chat since the last payout, and with `lurkers` on
       also to everyone Twitch lists as being in chat (those who watch and never write). `only_live`: only
       while the stream is on.
+    - `per_message` for every chat message (0 = none), at most once every `message_seconds` per viewer, so
+      spamming doesn't pay. Same "only while live" and "never" as the time points.
     - one-time bonuses: `on_follow`, `on_sub`, `on_raid`, and `per_100_bits` for a cheer.
     - `never`: names that never earn (bots), separated by commas; `streamer_earns`: whether he himself does.
       Both count for the time points and the bonuses; the boxes can still give them points.
@@ -27,6 +29,8 @@ class PointRules:
     minutes: int = 10
     only_live: bool = True
     lurkers: bool = True
+    per_message: int = 0
+    message_seconds: int = 30
     never: str = BOTS
     streamer_earns: bool = False
     on_follow: int = 50

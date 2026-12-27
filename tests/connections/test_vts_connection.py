@@ -2,7 +2,10 @@ import asyncio
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
+from streamer_toolbox.connections.vtube_studio.boxes.move_model_numbers import MoveModelNumbers
+from streamer_toolbox.connections.vtube_studio.vts_animation_player import LONGEST_MOVE, SETTLE
 from streamer_toolbox.connections.vtube_studio.vts_position import VtsPosition
 from streamer_toolbox.connections.vtube_studio.vts_position_store import VtsPositionStore
 from streamer_toolbox.connections.vts_connection import VtsConnection
@@ -174,6 +177,22 @@ class TestVtsConnection(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(move, {"timeInSeconds": 0.5, "valuesAreRelativeToModel": True, "positionX": -0.2,
                                 "positionY": 0.0, "rotation": 0.0, "size": 0.0})
         self.assertFalse(actions.get("vts.move_model_by").offered)  # one box for both ways now (round 60)
+
+    async def test_move_model_waits_until_done_only_when_asked(self) -> None:
+        async with FakeVtsServer() as server:
+            connection = self._paired(server)
+            actions = ActionRegistry()
+            connection.add_actions(actions)
+            await connection.start()
+            with patch(f"{MoveModelNumbers.__module__}.asyncio.sleep", AsyncMock()) as sleep:
+                await actions.run("vts.move_model", x=0.1, seconds=1.5)
+                sleep.assert_not_awaited()
+                await actions.run("vts.move_model", x=0.1, seconds="1.5", wait_until_done=True)
+                sleep.assert_awaited_once_with(1.5 + SETTLE)
+                sleep.reset_mock()  # VTS moves for 2 seconds at most; the relative way waits too
+                await actions.run("vts.move_model", x=0.1, seconds=5, from_where_it_is=True, wait_until_done=True)
+                sleep.assert_awaited_once_with(LONGEST_MOVE + SETTLE)
+            await connection.stop()
 
     async def test_vts_events_become_flow_events(self) -> None:
         events, seen = EventBus(), []

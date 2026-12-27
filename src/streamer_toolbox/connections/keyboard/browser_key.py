@@ -7,6 +7,9 @@ NAMED = {"Space": "space", "Enter": "enter", "NumpadEnter": "enter", "Escape": "
          "MediaTrackPrevious": "media_previous", "AudioVolumeMute": "media_volume_mute",
          "VolumeMute": "media_volume_mute", "AudioVolumeUp": "media_volume_up", "VolumeUp": "media_volume_up",
          "AudioVolumeDown": "media_volume_down", "VolumeDown": "media_volume_down"}
+NUMPAD = {**{f"Numpad{n}": f"num_{n}" for n in range(10)}, "NumpadMultiply": "num_multiply",
+          "NumpadAdd": "num_add", "NumpadSubtract": "num_subtract", "NumpadDecimal": "num_decimal",
+          "NumpadDivide": "num_divide", "NumpadComma": "num_separator"}
 
 
 class BrowserKey:
@@ -15,7 +18,7 @@ class BrowserKey:
 
     @staticmethod
     def base(code: str, key: str) -> str:
-        """The key's name without modifiers, or "" for one this list doesn't know (the number pad, a key only
+        """The key's name without modifiers, or "" for one this list doesn't know (a key only
         some keyboards have): its name shows under Connections → Keyboard when it is pressed."""
         if code in NAMED:
             return NAMED[code]
@@ -26,5 +29,5 @@ class BrowserKey:
         if code[:1] == "F" and code[1:].isdigit():
             return code.lower()
         if code.startswith("Numpad"):
-            return ""
+            return NUMPAD.get(code, "")
         return key.lower() if len(key) == 1 and key.isprintable() and key != " " else ""

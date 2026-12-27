@@ -1,8 +1,10 @@
 import argparse
 import asyncio
 import logging
+import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from nicegui import Client, app, ui
 
@@ -11,6 +13,7 @@ from streamer_toolbox.api.caller_auth import CallerAuth
 from streamer_toolbox.api.font_router import build_font_router
 from streamer_toolbox.api.media_router import build_media_router
 from streamer_toolbox.api.static_router import build_static_router
+from streamer_toolbox.api.stream_avatars_router import build_stream_avatars_router
 from streamer_toolbox.api.inbound_router import build_inbound_router
 from streamer_toolbox.core.actions.registered_action import OptionsProvider
 from streamer_toolbox.core.any_platform.boxes.send_message import SendMessage
@@ -20,6 +23,7 @@ from streamer_toolbox.core.connections.connection_watcher import STATUS, Connect
 from streamer_toolbox.core.interfaces.connection import Connection
 from streamer_toolbox.core.interfaces.message_inbox import MessageInbox
 from streamer_toolbox.api.overlay_router import build_overlay_router
+from streamer_toolbox.api.youtube_router import build_youtube_router
 from streamer_toolbox.api.widget_router import build_widget_router
 from streamer_toolbox.core.system.boxes.start_program import StartProgram
 from streamer_toolbox.core.system.connection_programs import TABLE as PROGRAMS, ConnectionPrograms
@@ -35,6 +39,7 @@ from streamer_toolbox.api.widget_sandbox_middleware import WidgetSandboxMiddlewa
 from streamer_toolbox.assembly.built_in_connections import BuiltInConnections
 from streamer_toolbox.assembly.own_boxes import OwnBoxes
 from streamer_toolbox.connections.heartrate.heart_rate import EVENT as HEART_RATE, HeartRate
+from streamer_toolbox.connections.keyboard.key_name import KeyName
 from streamer_toolbox.connections.keyboard_connection import KEY_PRESSED
 from streamer_toolbox.connections.mixitup.mixitup_point_bank import MixItUpPointBank
 from streamer_toolbox.connections.mixitup_connection import MixItUpConnection
@@ -103,6 +108,7 @@ from streamer_toolbox.core.files.move_once import move_once
 from streamer_toolbox.core.files.boxes.static_file import StaticFile
 from streamer_toolbox.core.files.static_folder import StaticFolder
 from streamer_toolbox.core.flows.debug_actions import DebugActions
+from streamer_toolbox.core.flows.boxes.list_chat_commands import ListChatCommands
 from streamer_toolbox.core.flows.default_flows import DefaultFlows
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
 from streamer_toolbox.core.flows.flow_runner import FlowRunner
@@ -143,6 +149,7 @@ from streamer_toolbox.core.system.upgrade_backup_policy import UpgradeBackupPoli
 from streamer_toolbox.core.upgrades.accounts_upgrade import AccountsUpgrade
 from streamer_toolbox.core.upgrades.settings_upgrades import SettingsUpgrades
 from streamer_toolbox.core.upgrades.all_sources_upgrade import AllSourcesUpgrade
+from streamer_toolbox.core.upgrades.donation_upgrade import DonationUpgrade
 from streamer_toolbox.core.upgrades.build_object_upgrade import BuildObjectUpgrade
 from streamer_toolbox.core.upgrades.emote_boxes_upgrade import EmoteBoxesUpgrade
 from streamer_toolbox.core.upgrades.role_icon_upgrade import RoleIconUpgrade
@@ -157,7 +164,15 @@ from streamer_toolbox.core.upgrades.youtube_accounts_upgrade import YouTubeAccou
 from streamer_toolbox.core.upgrades.rumble_accounts_upgrade import RumbleAccountsUpgrade
 from streamer_toolbox.connections.rumble_connection import MOVED as RUMBLE_MOVED
 from streamer_toolbox.core.variables.variable_store import VariableStore
+from streamer_toolbox.core.screen.screen_window import ScreenWindow
+from streamer_toolbox.core.screen.screen_window_store import ScreenWindowStore
+from streamer_toolbox.core.screen.screen_windows import ScreenWindows
+from streamer_toolbox.core.screen.screen_window_actions import ScreenWindowActions
+from streamer_toolbox.screen_window.subprocess_helper import SubprocessHelper
+from streamer_toolbox.screen_window.windows_monitor_finder import WindowsMonitorFinder
 from streamer_toolbox.core.widgets.channel_lookup import ChannelLookup
+from streamer_toolbox.core.widgets.element_design import ElementDesign
+from streamer_toolbox.core.widgets.widget_item_actions import WidgetItemActions
 from streamer_toolbox.core.widgets.emote_lookup import EmoteLookup
 from streamer_toolbox.core.widgets.latest_followers import LatestFollowers
 from streamer_toolbox.core.widgets.entry_files import EntryFiles
@@ -191,6 +206,7 @@ from streamer_toolbox.gui.components.about_panel import AboutPanel
 from streamer_toolbox.gui.components.dev_panel import DevPanel
 from streamer_toolbox.core.system.dev_mode import TABLE as DEV_TABLE, DevMode
 from streamer_toolbox.plugins.plugin_installer import PluginInstaller
+from streamer_toolbox.plugins.local_plugin_installer import LocalPluginInstaller
 from streamer_toolbox.plugins.listing_addresses import FILE_NAME as LISTINGS_FILE
 from streamer_toolbox.plugins.listing_addresses import ListingAddresses
 from streamer_toolbox.plugins.plugin_listings import PluginListings
@@ -204,6 +220,12 @@ from streamer_toolbox.gui.components.widgets_tool.widgets_tool import WidgetsToo
 from streamer_toolbox.gui.pages.connections_page import ConnectionsPage
 from streamer_toolbox.gui.pages.flow_editor_page import FlowEditorPage
 from streamer_toolbox.gui.pages.flows_page import FlowsPage
+from streamer_toolbox.core.flows.flow_uses import FlowUses
+from streamer_toolbox.core.network.boxes.find_device import FindDevice
+from streamer_toolbox.core.network.network_finder import NetworkFinder
+from streamer_toolbox.gui.components.network_tool.network_tool import NetworkTool
+from streamer_toolbox.gui.components.screen_window_tool import ScreenWindowTool
+from streamer_toolbox.gui.components.flow_uses_window import FlowUsesWindow
 from streamer_toolbox.gui.components.live_deck.live_deck_view import BUTTONS_ONLY
 from streamer_toolbox.gui.pages.learn_page import LearnPage
 from streamer_toolbox.gui.pages.templates_page import TemplatesPage
@@ -286,9 +308,15 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     events = EventBus(roles.fill)
     plugin_switches = PluginSwitches(args.config.parent / "plugins_off.json")
     power = PluginPower(plugin_switches, lambda: loader.plugins)  # off stops everything of a plugin (round 57)
+    def network_address() -> str:
+        """The address devices in the home network call (a gen 1 Shelly's actions); "" when only this PC may."""
+        if config.host in ("127.0.0.1", "localhost"):
+            return ""
+        return f"http://{RemoteAccess.lan_address()}:{args.port or config.port}"
+
     loader = PluginLoader(args.plugins, lambda plugin_id, folder: NiceGuiPluginContext(
         plugin_id, actions, ui_registry, confirm, shell.frame, folder, args.config.parent, events, secrets,
-        lambda: not power.is_off(plugin_id)))
+        lambda: not power.is_off(plugin_id), network_address))
     ui_registry.is_off = power.is_off
     actions.guard(power.why_not)
     loader.load_all(config.plugins_enabled)
@@ -326,7 +354,8 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
 
     def wants_key(name: str) -> bool:
         """Only keys a flow's Key trigger names become events (flows is set further down, before any key)."""
-        return any(trigger.matches(KEY_PRESSED, {"key": name}) for flow in flows.all() for trigger in flow.triggers)
+        return any(trigger.matches(KEY_PRESSED, {"key": name}) for flow in flows.all() for trigger in flow.triggers) \
+            or (not KeyName.is_text(name) and screen_windows.wants_key(name))  # its hotkeys (set further down)
 
     mixitup = MixItUpConnection(config.tables.get("mixitup", {}))
     heart = HeartRate(events)
@@ -337,7 +366,8 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     connections = ConnectionManager([connection for connection in [
         *built_in.build(
             probe, twitch, twitch_tokens, mixitup, heart, wants_key,
-            lambda: toolbox_deck(actions, config.callers, port)),
+            lambda: toolbox_deck(actions, config.callers, port), lambda: point_bank(),
+            lambda connection_id: programs.path(connection_id)),
         *ui_registry.connections,  # a plugin's own (ctx.add_connection)
     ] if connection.id not in LEFT_OUT], ConfigTableWriter(args.config),
         paused=power.is_off)
@@ -357,8 +387,11 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     actions.add_box(StartProgram(programs), "system")
     closer = ProgramCloser(RunningPrograms().processes)
     actions.add_box(CloseProgram(programs, closer), "system")
+    network = NetworkFinder()  # devices in the home network by MAC (his 12-21); searches only when asked
+    actions.add_box(FindDevice(network, lambda *change: flows.change_box(*change)), "network")
     actions.add_box(IsConnected(connections), "system")  # Programs · Is connected, like If (his 12-09)
     actions.add_box(SendMessage(actions, connections), "any")  # Any platform · Send message (his 12-10)
+    actions.add_box(ListChatCommands(lambda: flows), "any")  # Any platform · List chat commands (his 12-23)
     actions.add_box(WaitUntilConnected(connections), "logic")  # next to Wait; after Start program (his 11-22)
     actions.sort_into(lambda: {category: SERVICES for c in connections.all()
                                for category in (c.id, BOX_CATEGORY.get(c.id, c.id))}
@@ -437,6 +470,28 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     events.subscribe(FlowTriggerRouter(flows, runner, activity.add, refund).handle)
     widget_store = WidgetStore(args.config.parent / "widgets")
 
+    def canvas_width(name: str) -> int | None:
+        """A widget's width for the screen window's fit: an editor widget's canvas, any other 1920."""
+        widget = widget_store.get(name) if name else None
+        if widget is None:
+            return None
+        design = ElementDesign.of(widget)
+        return design.canvas()[0] if design else 1920
+
+    # his 12-27: a widget see-through and click-through over one monitor (Tools → On my screen)
+    monitors = WindowsMonitorFinder()
+    screen_windows = ScreenWindows(
+        ScreenWindowStore(args.config.parent / "screen_windows.json", args.config.parent / "screen_window.json"),
+        lambda setting, on_save: ScreenWindow(
+            setting, monitors, SubprocessHelper([sys.executable, "-m", "streamer_toolbox.screen_window"],
+                                                args.config.parent / "cache" / "screen_window.log"),
+            lambda name: f"http://127.0.0.1:{port}/overlay/widget/{quote(name)}", canvas_width, widget_store.names,
+            on_save))
+    events.subscribe(screen_windows.on_event)
+    ScreenWindowActions(screen_windows).add_to(actions)  # box Screen window (his 12-27)
+    app.on_startup(screen_windows.start)
+    app.on_shutdown(screen_windows.close)
+
     def channel_info() -> dict[str, str]:
         """The streamer's Twitch login name and id, for widgets (their code checks "is this the streamer?")."""
         token = twitch_tokens.load()
@@ -450,6 +505,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                            channel_info)
     widget_fallback = StreamElementsFallback(config.tables.get("widgets", {}), ConfigTableWriter(args.config))
     events.subscribe(widget_hub.handle)  # the session data only: what a widget shows comes from flows
+    WidgetItemActions(widget_store, widget_hub).add_to(actions)  # box Widget item (his 12-27)
 
     def named_variables() -> dict[str, Any]:
         """The variables with a name in texts, by that name: what widget texts show as [name]."""
@@ -493,7 +549,9 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
         SharedChatUpgrade(lambda: event_types.add_values("chat", (EventValue("channel"),
                                                                   EventValue("shared", "false", "yes_no"),
                                                                   EventValue("channel_icon"))), flows),
-        KeepEmotesUpgrade(flows), ButtonIdsUpgrade(deck_store.give_ids), AllSourcesUpgrade(flows)],
+        KeepEmotesUpgrade(flows), ButtonIdsUpgrade(deck_store.give_ids), AllSourcesUpgrade(flows),
+        DonationUpgrade(flows, alert_store, widget_store, lambda: event_types.replace_default("cheer", "donation"),
+                        lambda: event_types.add_other_names("sub", ("sponsor-latest",)))],
         back_up=upgrade_backup)
     for line in upgrades.run() + conversion.leftovers():
         log.info("settings upgrade %s", line)
@@ -594,8 +652,12 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     ui.page("/login", title=f"Sign in · {APP_NAME}")(LoginPage(access, LoginThrottle(), devices).build)
     app.include_router(build_action_router(actions, CallerAuth(list(config.callers)), activity.add))
     app.include_router(build_overlay_router(alert_queue))
-    app.include_router(build_inbound_router(  # programs that send to the toolbox (Warudo's plugin)
+    app.include_router(build_youtube_router(built_in.youtube_plays))  # OBS · Play YouTube video's page (his 12-23)
+    app.include_router(build_inbound_router(  # programs that send to the toolbox (Warudo, a gen 1 Shelly)
         lambda connection_id: next((c.inbox() for c in connections.all() if c.id == connection_id), None)))
+    stream_avatars = next((c for c in connections.all() if c.id == "streamavatars"), None)
+    if stream_avatars is not None:  # its Lua script asks about points (his 12-22)
+        app.include_router(build_stream_avatars_router(stream_avatars))
     app.include_router(build_media_router(media_buffer))
     # files served as they are, at /toolbox/static/ (his 11-30: "a folder for static resources")
     app.include_router(build_static_router(static_folder))
@@ -631,7 +693,8 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
     shell.no_overview.add("/")
     shell.bare("Live buttons", BUTTONS_ONLY, live_page.build_bare)
     shell.bare("Debug", "/debug", lambda: DebugList(messages, debug_filter).build(title=True))  # the info bar's pop-out window
-    flows_page = FlowsPage(flows, actions, activity, runner, exporter, importer)
+    uses_window = FlowUsesWindow(FlowUses(flows, deck_store))
+    flows_page = FlowsPage(flows, actions, activity, runner, exporter, importer, uses_window)
     shell.page("Flows", "/flows", flows_page.build)
     shell.sub_items["/flows"] = flows_page.side_items
     shell.side_tools["/flows"] = flows_page.side_tool
@@ -663,7 +726,7 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                                                              **inbox_type_choices(connections.all()),
                                                              STATUS: connection_choices},
                                                             box_filters, switched_off, last_events,
-                                                            test_view, trigger_accounts, practices).build)
+                                                            test_view, trigger_accounts, practices, uses_window).build)
     variables_page = VariablesPage(variables, flows)
     shell.page("Variables", "/variables", variables_page.build)
     shell.sub_items["/variables"] = variables_page.side_items  # his 12-07: "the side tab (left) like in flows"
@@ -671,6 +734,11 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                                  "later)", lambda: TwitchTool(twitch.redeems, flows).build()))
     ui_registry.tools.insert(1, ("toolbox", "Points", "toll", "Your own currency: how viewers earn it, and who has "
                                  "how much", lambda: PointsTool(points, earner, mixitup_points).build()))
+    ui_registry.tools.insert(2, ("toolbox", "Network devices", "wifi_find", "Find the IP and MAC address of lamps, boards "
+                                 "and other devices, without the router", lambda: NetworkTool(network).build()))
+    ui_registry.tools.insert(3, ("toolbox", "On my screen", "picture_in_picture", "A widget see-through over your "
+                                 "whole monitor, e.g. your chat over the game", lambda: ScreenWindowTool(
+                                     screen_windows).build()))
 
     overlay_source = OverlaySource(actions)
     ui_registry.importers.insert(0, ("toolbox", StreamElementsImporter(
@@ -707,10 +775,13 @@ def assemble(args: argparse.Namespace, config: ToolboxConfig) -> tuple[TestGate,
                                    settings=args.config.parent, channel=str(update_settings.get("channel", "release")))
     # Plugins → Get plugins (next release plan, part 4): several listing files, the toolbox installs from them;
     # test versions of plugins follow the same "Which versions" as the update
+    plugin_installer = PluginInstaller(args.plugins, args.config.parent / "cache" / "plugins")
     listing = PluginListingPanel(PluginListings(ListingAddresses(args.config.parent / LISTINGS_FILE),
                                                 channel=lambda: toolbox_update.channel),
-                                 PluginInstaller(args.plugins, args.config.parent / "cache" / "plugins"), restart,
-                                 shell.notices, lambda: update_panel.checking)  # "Plugin updates (n)" at the start
+                                 plugin_installer, restart,
+                                 shell.notices, lambda: update_panel.checking,  # "Plugin updates (n)" at the start
+                                 LocalPluginInstaller(plugin_installer, args.plugins,  # his 12-26: from a folder
+                                                      args.config.parent / "cache" / "plugins"))
     plugins_page = PluginsPage(lambda: (loader.loaded, loader.failed, loader.disabled, loader.manifests),
                                ui_registry, plugin_switches, PluginTemplate(args.plugins), power, listing)
     shell.page("Plugins", "/plugins", plugins_page.build)

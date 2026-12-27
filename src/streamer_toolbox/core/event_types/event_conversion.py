@@ -14,15 +14,16 @@ from streamer_toolbox.core.widgets.widget_store import WidgetStore
 WIDGET_SEND, ALERT_PLAY = "widget.send.", "alert.play."  # the boxes flows used before round 78
 ALERTS_BEFORE = "alerts.before_round_79.json"
 # inputs the usual alerts called otherwise before round 78 → the event's value
-RENAMED = {"cheer": {"amount": "bits"}, "raid": {"amount": "viewers"}}
+RENAMED = {"raid": {"amount": "viewers"}}
+USUAL = {"cheer": "donation"}  # an alert's name → its event, where the event was renamed later (12-27)
 
 
 class EventConversion:
     """Once, when a toolbox from before round 78 starts (his answer 2 a: "converted once, old file kept"):
     - a widget's inputs (inputs.json, round 74) become the event types it gets: a chat / follow / ... input the
       event of that name (its own listener one more name of it), a custom input an event type of its own;
-    - an alert without an event gets the usual one of its name when its inputs fit (cheer's amount is called
-      bits there), else an event type of its own from its inputs; alerts.json is kept as it was first;
+    - an alert without an event gets the usual one of its name when its inputs fit (raid's amount is called
+      viewers there), else an event type of its own from its inputs; alerts.json is kept as it was first;
     - a flow's box for a widget's input or an alert becomes that event's Send box with "Only to" that widget or
       alert, so it reaches exactly what it reached before (and the event's own flow isn't made on top). The
       alerts' own boxes are gone (his answer 2 b): one found in a flow later is changed the same way
@@ -101,7 +102,8 @@ class EventConversion:
         if rules:
             self._alerts.keep_copy(ALERTS_BEFORE)
         for rule in rules:
-            usual = self._events.get(re.sub(r"_\d+$", "", rule.id))
+            base = re.sub(r"_\d+$", "", rule.id)
+            usual = self._events.get(USUAL.get(base, base))
             renamed = RENAMED.get(usual.name, {}) if usual else {}
             names = [renamed.get(i.name, i.name) for i in rule.inputs]
             if usual is not None and usual.default and all(usual.value(n) is not None for n in names):

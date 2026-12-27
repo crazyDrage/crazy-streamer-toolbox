@@ -87,6 +87,48 @@ class TestWebviewWindow(unittest.TestCase):
         self.window.run(launcher)
         self.assertEqual(["destroy"], self.webview.extra[0].done)
 
+    def extra(self):
+        self.window.open("http://127.0.0.1:8850")
+        self.fake.done.clear()
+        self.window.new_window("http://127.0.0.1:8850/live")
+        time.sleep(0.05)
+        return self.webview.extra[-1]
+
+    def test_the_main_window_with_another_open_hides_without_asking(self) -> None:
+        """His 12-23: "only ask about closing if the last window is closing"."""
+        self.extra()
+        self.assertFalse(self.x())  # no answer to pop: it didn't ask
+        self.assertEqual((["hide"], []), (self.fake.done, self.stopped))
+
+    def test_an_extra_window_closes_without_asking_while_the_main_one_is_open(self) -> None:
+        self.assertTrue(self.extra().close())
+        self.answers.append((BACKGROUND, False))
+        self.assertFalse(self.x())  # now the main window is the last one: it asks
+        self.assertEqual([], self.answers)
+
+    def test_the_last_window_asks_stop_stops(self) -> None:
+        other = self.extra()
+        self.x()  # main hidden, no question
+        self.answers.append((STOP, False))
+        self.assertTrue(other.close())
+        self.assertEqual([True], self.stopped)
+
+    def test_the_last_window_asks_cancel_keeps_it(self) -> None:
+        other = self.extra()
+        self.x()
+        self.answers.append(("cancel", False))
+        self.assertFalse(other.close())
+        self.answers.append((BACKGROUND, False))
+        self.assertTrue(other.close())  # in the background: it closes, the tray brings the main window back
+        self.assertEqual([], self.stopped)
+
+    def test_without_a_tray_the_main_window_minimizes_and_stays_counted(self) -> None:
+        self.hideable = False
+        other = self.extra()
+        self.x()
+        self.assertEqual(["minimize"], self.fake.done)
+        self.assertTrue(other.close())  # the minimized main window is still open: no question
+
     def test_run_opens_the_page_and_the_window_goes_when_the_launcher_ends(self) -> None:
         def launcher() -> int:
             self.window.open("http://127.0.0.1:8850")

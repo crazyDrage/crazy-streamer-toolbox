@@ -152,12 +152,12 @@ class TestEventFlows(unittest.TestCase):
         self.assertEqual("", self.event_flows.add_default("not_a_default"))
 
     def test_an_update_makes_his_flow_the_default_again(self) -> None:
-        name = self.event_flows.add_default("cheer")
+        name = self.event_flows.add_default("donation")
         his = self.flows.get(name)
         self.flows.save(replace(his, description="mine", enabled=False, nodes=()), name)
-        self.assertEqual(name, self.event_flows.update_default("cheer"))
+        self.assertEqual(name, self.event_flows.update_default("donation"))
         flow = self.flows.get(name)
-        self.assertEqual((False, action_name("cheer")), (flow.enabled, flow.nodes[-1].action))
+        self.assertEqual((False, action_name("donation")), (flow.enabled, flow.nodes[-1].action))
         self.assertNotEqual("mine", flow.description)
 
     def test_twitchs_event_types_all_have_a_default_flow(self) -> None:

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from streamer_toolbox.core.actions.action_registry import ActionRegistry
-from streamer_toolbox.plugins.plugin_loader import PluginLoader
+from streamer_toolbox.plugins.plugin_loader import API_VERSION, PluginLoader
 from tests.fakes.fake_entry_point import FakeEntryPoint
 from tests.fakes.fake_installed_plugin import FakeInstalledPlugin
 from tests.fakes.fake_plugin_context import FakePluginContext
@@ -80,11 +80,11 @@ class TestPluginLoader(unittest.TestCase):
 
     def test_wrong_api_version_is_not_imported(self) -> None:
         pid = unique_id()
-        write_plugin(self.root, pid, {"main.py": "raise SystemExit('must not be imported')"}, api_version=9)
+        write_plugin(self.root, pid, {"main.py": "raise SystemExit('must not be imported')"}, api_version=API_VERSION + 1)
         loader = self._loader()
         loader.load_all()
         self.assertEqual(loader.loaded, [])
-        self.assertIn("api_version 9", loader.failed[pid])
+        self.assertIn(f"api_version {API_VERSION + 1}", loader.failed[pid])
 
     def test_class_must_implement_toolbox_plugin(self) -> None:
         found, named = unique_id(), unique_id()

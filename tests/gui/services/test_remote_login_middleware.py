@@ -33,7 +33,8 @@ class TestRemoteLoginMiddleware(unittest.TestCase):
         self.devices = SignedInDevices(Path(self.tmp.name) / "devices.json")
         self.browser = "browser-1"
         paths = ("/", "/settings", "/login", "/action/x", LIBRARY, "/_nicegui/client/c1/upload/u1",
-                 "/_nicegui/auto/static/t/secret.png", "/_nicegui_ws/socket.io/")
+                 "/_nicegui/auto/static/t/secret.png", "/_nicegui_ws/socket.io/", "/connections/shelly/in/a1-btn_on",
+                 "/connections/shelly/in/a1/more", "/connections/shelly/settings")
         app = Starlette(routes=[Route(p, lambda r: PlainTextResponse("page"), methods=["GET", "POST"]) for p in paths]
                         + [WebSocketRoute("/_nicegui_ws/socket.io/", socket)])
         app.add_middleware(RemoteLoginMiddleware, access=self.access, devices=self.devices,
@@ -73,6 +74,12 @@ class TestRemoteLoginMiddleware(unittest.TestCase):
         self.assertEqual(self.get("192.168.1.20", "/settings").text, "page")
         self.access.set_password("a new one!")
         self.assertEqual(self.get("192.168.1.20", "/").status_code, 307)
+
+    def test_a_device_may_call_a_connections_inbox_and_nothing_else_there(self) -> None:
+        """A gen 1 Shelly can't sign in (his 12-26): the inbox's key is the lock, the router checks it."""
+        self.assertEqual(self.get("192.168.1.20", "/connections/shelly/in/a1-btn_on?key=k").text, "page")
+        for path in ("/connections/shelly/in/a1/more", "/connections/shelly/settings"):
+            self.assertEqual(self.get("192.168.1.20", path).status_code, 307)
 
     def test_uploads_and_files_under_nicegui_stay_closed(self) -> None:
         for path in ("/_nicegui/client/c1/upload/u1", "/_nicegui/auto/static/t/secret.png"):

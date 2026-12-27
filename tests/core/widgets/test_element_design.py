@@ -187,7 +187,7 @@ class ElementDesignTest(unittest.TestCase):
         name = self.design.add(self.always, "image")
         self.design.piece(self.always, name)["toolbox"] = {"react": {"events": ["follower", "cheer"],
                                                                      "animation": "shake"}}
-        self.assertEqual(["follow", "cheer"], [entry["type"] for entry in self.design.reactions(self.always, name)])
+        self.assertEqual(["follow", "donation"], [entry["type"] for entry in self.design.reactions(self.always, name)])
 
     def test_a_copy_is_its_own(self) -> None:
         copy = self.design.copy()

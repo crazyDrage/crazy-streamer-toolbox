@@ -19,7 +19,7 @@ class TestToolboxConfig(unittest.TestCase):
 
     def test_example_file_parses(self) -> None:
         config = ToolboxConfig.read(EXAMPLE)
-        self.assertEqual(config.plugins_enabled, frozenset({"hello"}))
+        self.assertIsNone(config.plugins_enabled)  # the line is there as a comment: every plugin is loaded
         self.assertEqual([c.name for c in config.callers], ["sammi", "kit"])
         self.assertFalse(config.obs.enabled)  # every connection is off until switched on
         self.assertEqual(config.tables["mixitup"]["url"], "http://localhost:8911/api/v2")

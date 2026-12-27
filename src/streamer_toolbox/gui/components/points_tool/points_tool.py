@@ -5,8 +5,7 @@ from streamer_toolbox.core.points.point_earner import PointEarner
 from streamer_toolbox.core.points.point_rules import PointRules
 from streamer_toolbox.core.points.point_store import PointStore
 
-NUMBERS = (("per_time", "Points for chatting"), ("minutes", "…every (minutes)"), ("on_follow", "For a follow"),
-           ("on_sub", "For a sub"), ("on_raid", "For a raid"), ("per_100_bits", "Per 100 bits"))
+BONUSES = (("on_follow", "A follow"), ("on_sub", "A sub"), ("on_raid", "A raid"), ("per_100_bits", "Per 100 bits"))
 
 
 class PointsTool:
@@ -20,12 +19,21 @@ class PointsTool:
 
     def build(self) -> None:
         rules = self._earner.rules
+        numbers: dict[str, ui.number] = {}
+
+        def number(key: str, width: str = "w-20") -> ui.number:
+            numbers[key] = ui.number(value=getattr(rules, key), min=0, precision=0).props("dense").classes(width)
+            return numbers[key]
+
+        def part(title: str) -> None:
+            ui.label(title).classes("text-base font-semibold mt-2")
+
         with ui.card().classes("w-full gap-2"):
             ui.label("How viewers earn").classes("text-lg font-semibold")
-            ui.label("Viewers get points every few minutes: those who write in chat, and on Twitch also those "
-                     "who only watch (lurkers). Follows, subs, raids and cheers give a bonus. Flows use the "
-                     "Points boxes (Add, Spend, Get, Top).").classes("text-sm opacity-80")
-            on = ui.switch("Give out points", value=rules.enabled)
+            ui.label("Flows use the Points boxes (Add, Spend, Get, Top).").classes("text-sm opacity-80")
+            with ui.row().classes("gap-3 items-end w-full"):
+                on = ui.switch("Give out points", value=rules.enabled)
+                name = ui.input("What they are called", value=rules.name).props("dense").classes("w-40")
             with ui.row().classes("gap-3 items-end w-full"):
                 source = ui.select({"toolbox": "The points live in the toolbox",
                                     "mixitup": "Use Mix It Up's points"}, value=rules.source,
@@ -38,28 +46,58 @@ class PointsTool:
                               on_click=lambda: self._move_over(currency.value or "", rows)).props("no-caps outline") \
                         .tooltip("Copies every viewer's amount of the Mix It Up currency into the toolbox's own "
                                  "points. Mix It Up's numbers stay as they are")
-            ui.label("With Mix It Up's points, Mix It Up keeps giving them out by its own rules: the numbers "
-                     "below (points for chatting, bonuses) are not used, and the Points boxes and the chat command "
-                     "read and change Mix It Up's numbers.").classes("text-xs opacity-60") \
+            ui.label("With Mix It Up's points, Mix It Up keeps giving them out by its own rules, and the Points "
+                     "boxes and the chat command read and change Mix It Up's numbers.").classes("text-xs opacity-60") \
                 .bind_visibility_from(source, "value", lambda value: value == "mixitup")
-            with ui.row().classes("gap-3 items-end"):
-                name = ui.input("What they are called", value=rules.name).props("dense").classes("w-40")
-                numbers = {key: ui.number(label, value=getattr(rules, key), min=0, precision=0)
-                           .props("dense").classes("w-36") for key, label in NUMBERS}
-            only_live = ui.switch("Only while the stream is live", value=rules.only_live).props("dense")
-            lurkers = ui.switch("Lurkers earn too (everyone in the Twitch chat, also who never writes)",
-                                value=rules.lurkers).props("dense")
-            never = ui.input("Never earn (bots; names separated by commas)", value=rules.never) \
-                .props("dense").classes("w-full")
-            streamer = ui.switch("I earn points too", value=rules.streamer_earns).props("dense")
-            note = ui.label().classes("text-xs text-warning")
-            note.bind_text_from(self._earner, "lurkers_note",
-                                lambda text: f"Lurkers weren't paid last time: {text}" if text else "")
+
+            earning = ui.column().classes("w-full gap-2")
+            earning.bind_visibility_from(source, "value", lambda value: value == "toolbox")
+            with earning:
+                part("For watching")
+                with ui.row().classes("gap-2 items-center"):
+                    ui.label("Every")
+                    number("minutes")
+                    ui.label("minutes, each viewer gets")
+                    number("per_time")
+                    ui.label().bind_text_from(name, "value", lambda value: value or "points")
+                lurkers = ui.switch("Lurkers too: everyone in the Twitch chat, also who never writes",
+                                    value=rules.lurkers).props("dense")
+                ui.label("Off: only who wrote in chat since the last time. 0 = no points for watching.") \
+                    .classes("text-xs opacity-60")
+                note = ui.label().classes("text-xs text-warning")
+                note.bind_text_from(self._earner, "lurkers_note",
+                                    lambda text: f"Lurkers weren't paid last time: {text}" if text else "")
+
+                part("For chatting")
+                with ui.row().classes("gap-2 items-center"):
+                    ui.label("Each chat message gives")
+                    number("per_message")
+                    ui.label().bind_text_from(name, "value", lambda value: value or "points")
+                    ui.label("at most once every")
+                    number("message_seconds")
+                    ui.label("seconds per viewer")
+                ui.label("0 = no points for messages. The wait stops spamming for points.") \
+                    .classes("text-xs opacity-60")
+
+                part("Bonuses")
+                with ui.row().classes("gap-x-6 gap-y-2 items-center"):
+                    for key, label in BONUSES:
+                        with ui.row().classes("gap-2 items-center no-wrap"):
+                            ui.label(label)
+                            number(key)
+
+                part("Who earns")
+                only_live = ui.switch("Only while the stream is live", value=rules.only_live).props("dense")
+                streamer = ui.switch("I earn points too", value=rules.streamer_earns).props("dense")
+                never = ui.input("Never earn (bots; names separated by commas)", value=rules.never) \
+                    .props("dense").classes("w-full")
+
+            part("Chat command")
             with ui.row().classes("gap-3 items-end w-full"):
-                command = ui.input("Chat command that tells a viewer their points (empty = none)",
+                command = ui.input("Tells a viewer their points (empty = none)",
                                    value=rules.command).props("dense").classes("w-72")
                 answer = ui.input("The answer ({user}, {points}, {name})", value=rules.answer) \
-                    .props("dense").classes("flex-1")
+                    .props("dense").classes("flex-1 min-w-[16rem]")
 
             def save() -> None:
                 self._earner.set_rules(PointRules.from_dict({

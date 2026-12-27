@@ -1,30 +1,35 @@
 // The alerts overlay: listens to the toolbox and shows each alert it sends (the toolbox keeps the line, so
 // this page only ever has one). Reconnects by itself when the toolbox restarts.
+// An alert is a list of items (his round 104): text, picture / gif, video, sound. Items stack like a list where
+// the alert sits (top, middle, bottom or where it was dragged); an item in free position sits on the canvas at
+// its own spot (percent of the canvas).
 //   ?at=center|bottom  where alerts sit (an alert's own look wins)
 //   ?preview=1         the toolbox's preview frame: shrunk to fit, not counted as a Browser source
-//   ?edit=1            the look editor's frame: no socket; the editor posts the alert, it stays, and the text
-//                      can be dragged over the picture (the new spot is posted back)
+//   ?alert=<id>        only that alert of the Alerts tool, shrunk to fit (a widget's Alert piece, his round 105)
+//   ?edit=1            the alert editor's frame: no socket; the editor posts the alert, it stays, and the list,
+//                      the free items and the size of pictures can be dragged (the new spots are posted back)
 (() => {
   const stage = document.getElementById("stage");
   const query = new URLSearchParams(location.search);
   const EDIT = query.has("edit");
   const at = query.get("at");
   const DEFAULT_PLACE = at === "center" || at === "bottom" ? at : "top";
-  if (EDIT || query.has("preview")) {
+  const ONLY = query.get("alert");
+  const CANVAS_WIDE = 1920, CANVAS_HIGH = 1080;  // sizes and steps are in pixels of this canvas
+  if (EDIT || query.has("preview") || ONLY) {
     // shown as if the canvas were 1920 wide, shrunk to the frame
     const fit = () => {
       const root = document.documentElement;
-      root.style.zoom = innerWidth / 1920;
+      root.style.zoom = innerWidth / CANVAS_WIDE;
       root.style.setProperty("--vw", "19.2px");  // zoom doesn't scale vw / vh: say what 1 % of the canvas is
       root.style.setProperty("--vh", (19.2 * innerHeight / innerWidth) + "px");
     };
     addEventListener("resize", fit);
     fit();
   }
-  const PICTURE_HEIGHT = 150;  // a picture piece without a size of its own (AlertPart.PICTURE_HEIGHT)
-  const READY_MS = 1500;  // the longest an alert waits for its picture before it starts anyway
+  const READY_MS = 1500;  // the longest an alert waits for its pictures before it starts anyway
   let timer = null;
-  let sound = null;
+  let sounds = [];
   let held = null;  // edit mode: the alert that stays on screen
   // the toolbox already keeps the alerts apart; only alerts sent again to a page that came back can arrive
   // while one is showing: they wait here for their turn
@@ -56,7 +61,8 @@
 
   function clear() {
     clearTimeout(timer);
-    if (sound) { sound.pause(); sound = null; }
+    for (const sound of sounds) sound.pause();
+    sounds = [];
     stage.replaceChildren();
   }
 
@@ -64,88 +70,91 @@
   function applyLook(box, look) {
     const set = (name, value) => { if (value !== undefined && value !== "" && value !== false) box.style.setProperty(name, value); };
     set("--alert-size", look.text_size !== undefined && look.text_size + "px");
-    set("--alert-media-height", look.picture_height !== undefined && `calc(var(--vh) * ${look.picture_height})`);
     set("--alert-color", look.text_color);
     set("--alert-accent", look.accent_color);
     set("--alert-font", look.font !== undefined && `"${look.font}", "Segoe UI", system-ui, sans-serif`);
     set("--alert-fade", look.animation_seconds !== undefined && look.animation_seconds * 1000 + "ms");
-    box.classList.toggle("sized", look.picture_height !== undefined);
-    stage.className = look.place || DEFAULT_PLACE;
   }
 
   function fadeMs(look) {
     return (look.animation_seconds !== undefined ? look.animation_seconds : 0.4) * 1000;
   }
 
-  // edit mode: a piece of the words on the picture can be dragged; where its anchor ends up (the left end,
-  // middle or right end of its top edge, by its alignment) goes to the editor with the piece's place in the
-  // alert's list
-  function makeDraggable(piece, media, index, align, widens) {
-    piece.classList.add("draggable");
-    const nudge = (dx, dy) => {  // the arrow keys: its spot in percent of the picture, one canvas pixel a step
-      const keep = value => Math.round(Math.max(0, Math.min(value, 100)) * 100) / 100;
-      const x = keep(parseFloat(piece.style.left) + dx / media.offsetWidth * 100);
-      const y = keep(parseFloat(piece.style.top) + dy / media.offsetHeight * 100);
-      piece.style.left = x + "%";
-      piece.style.top = y + "%";
-      tellLater({type: "toolbox_alert_text", index, x, y});
+  // one canvas pixel in pixels of this page (the frame of the editor is shrunk with zoom, which keeps 1920)
+  const unit = () => stage.offsetWidth / CANVAS_WIDE;
+
+  // edit mode: a free item can be dragged on the canvas; where its anchor ends up (the left end, middle or right
+  // end of its top edge, by its alignment) goes to the editor with the item's place in the alert's list
+  function makeDraggable(element, canvas, index, align, widens) {
+    element.classList.add("draggable");
+    const nudge = (dx, dy) => {  // the arrow keys: its spot in percent of the canvas, one canvas pixel a step
+      const keep = value => Math.round(value * 100) / 100;
+      const x = keep(parseFloat(element.style.left) + dx / CANVAS_WIDE * 100);
+      const y = keep(parseFloat(element.style.top) + dy / CANVAS_HIGH * 100);
+      element.style.left = x + "%";
+      element.style.top = y + "%";
+      tellLater({type: "toolbox_alert_item", index, x, y});
     };
-    if (markedKey === index) mark(piece, index, nudge, false);
-    piece.addEventListener("pointerdown", down => {
+    if (markedKey === index) mark(element, index, nudge, false);
+    element.addEventListener("pointerdown", down => {
       down.preventDefault();
-      down.stopPropagation();  // this piece moves, not the whole alert
-      piece.setPointerCapture(down.pointerId);
-      const now = piece.getBoundingClientRect();
+      down.stopPropagation();  // this item moves, not the list
+      element.setPointerCapture(down.pointerId);
+      const now = element.getBoundingClientRect();
       const anchorX = align === "left" ? now.left : align === "right" ? now.right : now.left + now.width / 2;
       const grabX = down.clientX - anchorX;
-      const grabY = down.clientY - now.top;  // a piece hangs from its top edge
-      const clamp = value => Math.round(Math.max(0, Math.min(value, 100)) * 10) / 10;
+      const grabY = down.clientY - now.top;  // an item hangs from its top edge
+      const clamp = value => Math.round(Math.max(-100, Math.min(value, 200)) * 10) / 10;
       const spot = event => {
-        const box = media.getBoundingClientRect();
+        const box = canvas.getBoundingClientRect();
         return [clamp((event.clientX - grabX - box.left) / box.width * 100),
                 clamp((event.clientY - grabY - box.top) / box.height * 100)];
       };
+      let moved = false;
       const move = event => {
+        if (!moved && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 4) return;
+        moved = true;
         const [x, y] = spot(event);
-        piece.style.left = x + "%";
-        piece.style.top = y + "%";
+        element.style.left = x + "%";
+        element.style.top = y + "%";
       };
       const up = event => {
-        piece.removeEventListener("pointermove", move);
-        piece.removeEventListener("pointerup", up);
-        mark(piece, index, nudge);
+        element.removeEventListener("pointermove", move);
+        element.removeEventListener("pointerup", up);
+        mark(element, index, nudge);
+        if (!moved) return;
         const [x, y] = spot(event);
-        parent.postMessage({type: "toolbox_alert_text", index, x, y}, "*");
+        parent.postMessage({type: "toolbox_alert_item", index, x, y}, "*");
       };
-      piece.addEventListener("pointermove", move);
-      piece.addEventListener("pointerup", up);
+      element.addEventListener("pointermove", move);
+      element.addEventListener("pointerup", up);
     });
-    if (widens) makeWidenable(piece, media, index, align, nudge);  // a picture piece keeps its own shape
+    if (widens) makeWidenable(element, canvas, index, align, nudge);
   }
 
-  // edit mode: a handle on a piece's side sets how wide it may be (percent of the picture) before its words wrap,
-  // so it fits a box on a card (his round 76). It sits on the side away from where the piece is anchored; a piece
-  // anchored at its middle grows on both sides.
-  function makeWidenable(piece, media, index, align, nudge) {
+  // edit mode: a handle on a free text's side sets how wide it may be (percent of the canvas) before its words
+  // wrap, so it fits a box on a card (his round 76). It sits on the side away from where the item is anchored;
+  // an item anchored at its middle grows on both sides.
+  function makeWidenable(element, canvas, index, align, nudge) {
     const handle = document.createElement("div");
     handle.className = "widen" + (align === "right" ? " left" : "");
-    piece.appendChild(handle);
+    element.appendChild(handle);
     handle.addEventListener("pointerdown", down => {
       down.preventDefault();
-      down.stopPropagation();  // the piece gets wider, it doesn't move
+      down.stopPropagation();  // the item gets wider, it doesn't move
       handle.setPointerCapture(down.pointerId);
-      const start = piece.getBoundingClientRect().width;
+      const start = element.getBoundingClientRect().width;
       const grows = align === "center" ? 2 : align === "right" ? -1 : 1;
       const width = event => {
-        const wide = (start + (event.clientX - down.clientX) * grows) / media.getBoundingClientRect().width * 100;
-        return Math.round(Math.max(2, Math.min(wide, 100)) * 10) / 10;
+        const wide = (start + (event.clientX - down.clientX) * grows) / canvas.getBoundingClientRect().width * 100;
+        return Math.round(Math.max(1, Math.min(wide, 100)) * 10) / 10;
       };
-      const move = event => { piece.style.width = width(event) + "%"; };
+      const move = event => { element.style.width = width(event) + "%"; };
       const up = event => {
         handle.removeEventListener("pointermove", move);
         handle.removeEventListener("pointerup", up);
         move(event);
-        mark(piece, index, nudge);
+        mark(element, index, nudge);
         parent.postMessage({type: "toolbox_alert_width", index, width: width(event)}, "*");
       };
       handle.addEventListener("pointermove", move);
@@ -153,50 +162,37 @@
     });
   }
 
-  // edit mode: a handle on the picture's corner makes it bigger or smaller; its new height (percent of the
-  // screen) goes to the editor. The words that are on the picture grow and shrink with it: their new sizes go
-  // along (words below or above the picture keep theirs). An alert that hangs from the top grows downwards, one that stands on the bottom
-  // grows upwards (its handle is on the top corner), the others grow around their middle.
-  function makeResizable(box, media) {
-    const fromBottom = stage.className === "bottom";
-    const grows = stage.className === "top" || fromBottom ? 1 : 2;
+  // edit mode: a handle on a picture's or video's corner makes it higher or lower (its width follows); the new
+  // height (pixels of the canvas) goes to the editor
+  function makeResizable(element, index) {
     const handle = document.createElement("div");
-    handle.className = "resize" + (fromBottom ? " upper" : "");
-    media.appendChild(handle);
+    handle.className = "resize";
+    element.appendChild(handle);
     handle.addEventListener("pointerdown", down => {
       down.preventDefault();
-      down.stopPropagation();  // the picture changes size, the alert doesn't move
+      down.stopPropagation();  // the picture changes size, nothing moves
       handle.setPointerCapture(down.pointerId);
       const screen = stage.getBoundingClientRect().height;
-      const start = media.getBoundingClientRect().height;
-      // a words piece grows by its font size, a picture piece by its height
-      const sizeOf = part => part.classList.contains("part-picture") ? "height" : "fontSize";
-      const words = [...media.querySelectorAll(".part.over")].map(part => [part, parseFloat(getComputedStyle(part)[sizeOf(part)])]);
-      const grown = () => media.getBoundingClientRect().height / start;  // the picture may be held by the screen's width
-      const height = event => {
-        const pulled = (event.clientY - down.clientY) * (fromBottom ? -1 : 1) * grows;
-        return Math.round(Math.max(5, Math.min((start + pulled) / screen * 100, 100)) * 10) / 10;
-      };
+      const start = element.getBoundingClientRect().height;
+      const height = event => Math.round(Math.max(10, (start + event.clientY - down.clientY) / screen * CANVAS_HIGH));
       const move = event => {
-        box.style.setProperty("--alert-media-height", `calc(var(--vh) * ${height(event)})`);
-        box.classList.add("sized");
-        for (const [part, size] of words) part.style[sizeOf(part)] = size * grown() + "px";
+        element.style.height = height(event) + "px";
+        element.classList.add("sized");
       };
       const up = event => {
         handle.removeEventListener("pointermove", move);
         handle.removeEventListener("pointerup", up);
         move(event);
-        const sizes = words.map(([part, size]) => [Number(part.dataset.index), Math.round(size * grown() * 10) / 10]);
-        parent.postMessage({type: "toolbox_alert_size", height: height(event), sizes}, "*");
+        parent.postMessage({type: "toolbox_alert_item_size", index, size: height(event)}, "*");
       };
       handle.addEventListener("pointermove", move);
       handle.addEventListener("pointerup", up);
     });
   }
 
-  // edit mode: a click marks the alert or a piece on its picture (his round 72); the arrow keys then move it one
-  // pixel of the 1920 wide canvas, with Shift ten. What is marked stays marked when the editor sends the alert
-  // again (markedKey: "alert" or the piece's place in the list).
+  // edit mode: a click marks the list or a free item (his round 72); the arrow keys then move it one pixel of
+  // the 1920 wide canvas, with Shift ten. What is marked stays marked when the editor sends the alert again
+  // (markedKey: "alert" or the item's place in the list).
   let marked = null;
   let markedKey = null;
   let nudged = null;
@@ -226,21 +222,21 @@
     nudged = setTimeout(() => parent.postMessage(message, "*"), 400);
   };
 
-  // where the alert's middle is, in percent of the screen (also for an alert at top / middle / bottom)
+  // where the list's middle is, in percent of the screen (also for a list at top / middle / bottom)
   function middle(spot) {
     const screen = stage.getBoundingClientRect(), now = spot.getBoundingClientRect();
     return [(now.left + now.width / 2 - screen.left) / screen.width * 100,
             (now.top + now.height / 2 - screen.top) / screen.height * 100];
   }
 
-  // the alert's middle may go this far: far enough for the whole alert to be outside the frame (his round 72);
+  // the list's middle may go this far: far enough for the whole list to be outside the frame (his round 72);
   // "Set to center" in the editor brings it back
   const OUTSIDE = 100;
   const roundSpot = value => Math.round(Math.max(-OUTSIDE, Math.min(value, 100 + OUTSIDE)) * 10) / 10;
 
-  // edit mode: the whole alert can be dragged anywhere on the screen, also out of it; where its middle ends up
-  // goes to the editor. A click without moving marks it for the arrow keys.
-  function makeMovable(box, spot) {
+  // edit mode: the list can be dragged anywhere on the screen, also out of it; where its middle ends up goes to
+  // the editor. A click without moving marks it for the arrow keys.
+  function makeMovable(list, spot) {
     const place = (x, y) => {
       spot.classList.add("free");
       spot.style.left = x + "%";
@@ -252,21 +248,20 @@
       const [x, y] = spot.classList.contains("free")
         ? [parseFloat(spot.style.left), parseFloat(spot.style.top)] : middle(spot);
       const fine = value => Math.round(Math.max(-OUTSIDE, Math.min(value, 100 + OUTSIDE)) * 100) / 100;
-      const spotX = fine(x + dx / stage.offsetWidth * 100), spotY = fine(y + dy / stage.offsetHeight * 100);
+      const spotX = fine(x + dx / CANVAS_WIDE * 100), spotY = fine(y + dy / CANVAS_HIGH * 100);
       place(spotX, spotY);
       tellLater({type: "toolbox_alert_spot", x: spotX, y: spotY});
     };
-    if (markedKey === "alert") mark(box, "alert", nudge, false);
-    box.addEventListener("pointerdown", down => {
+    if (markedKey === "alert") mark(list, "alert", nudge, false);
+    list.addEventListener("pointerdown", down => {
       down.preventDefault();
-      box.setPointerCapture(down.pointerId);
+      list.setPointerCapture(down.pointerId);
       const screen = stage.getBoundingClientRect();
       const now = spot.getBoundingClientRect();
       const grabX = down.clientX - (now.left + now.width / 2);
       const grabY = down.clientY - (now.top + now.height / 2);
-      const clamp = roundSpot;
-      const where = event => [clamp((event.clientX - grabX - screen.left) / screen.width * 100),
-                              clamp((event.clientY - grabY - screen.top) / screen.height * 100)];
+      const where = event => [roundSpot((event.clientX - grabX - screen.left) / screen.width * 100),
+                              roundSpot((event.clientY - grabY - screen.top) / screen.height * 100)];
       let moved = false;
       const move = event => {
         if (!moved && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 4) return;
@@ -275,118 +270,158 @@
         place(...where(event));
       };
       const up = event => {
-        box.removeEventListener("pointermove", move);
-        box.removeEventListener("pointerup", up);
+        list.removeEventListener("pointermove", move);
+        list.removeEventListener("pointerup", up);
         spot.classList.remove("moving");
-        mark(box, "alert", nudge);
+        mark(list, "alert", nudge);
         if (!moved) return;
         const [x, y] = where(event);
         parent.postMessage({type: "toolbox_alert_spot", x, y}, "*");
       };
-      box.addEventListener("pointermove", move);
-      box.addEventListener("pointerup", up);
+      list.addEventListener("pointermove", move);
+      list.addEventListener("pointerup", up);
     });
+  }
+
+  // one item that is seen: a text, or a picture / gif / video
+  function itemElement(item, alert, still) {
+    const element = document.createElement("div");
+    element.className = "item item-" + item.kind;
+    element.dataset.index = item.index;
+    if (item.kind === "text") {
+      element.innerHTML = textHtml(item.text, alert.highlights || []);
+      if (item.lines) {  // at most that many lines, the rest cut with "…" (inside, so the editor's outline isn't cut)
+        const clamp = document.createElement("div");
+        clamp.className = "clamp";
+        clamp.style.webkitLineClamp = item.lines;
+        clamp.append(...element.childNodes);
+        element.appendChild(clamp);
+      }
+      if (item.size) element.style.fontSize = item.size + "px";
+      if (item.color) {  // the item's own colour also for the name and amount in its words (round 76)
+        element.style.color = item.color;
+        element.style.setProperty("--alert-accent", item.color);
+      }
+      if (item.font) element.style.fontFamily = `"${item.font}", "Segoe UI", system-ui, sans-serif`;
+      if (item.outline_width) {  // an outline instead of the shadow (his round 104)
+        element.classList.add("outlined");
+        element.style.setProperty("--outline-width", item.outline_width * 2 + "px");
+        if (item.outline_color) element.style.setProperty("--outline-color", item.outline_color);
+      }
+      if (item.align) element.style.textAlign = item.align;
+      if (item.free && item.width) element.style.width = item.width + "%";  // its words wrap inside
+      return element;
+    }
+    const shown = document.createElement(item.video ? "video" : "img");
+    shown.src = item.file;
+    shown.draggable = false;
+    if (item.video) {
+      const volume = Math.max(0, Math.min((alert.volume ?? 1) * (item.volume ?? 1), 1));
+      Object.assign(shown, {autoplay: true, loop: Boolean(still), playsInline: true, volume});
+      shown.muted = Boolean(still) || volume === 0;
+    }
+    element.appendChild(shown);
+    if (item.size) {  // exactly that high, its width follows
+      element.style.height = item.size + "px";
+      element.classList.add("sized");
+    }
+    return element;
+  }
+
+  // the steps of the alert's own animation (his round 104) as keyframes: each moves the whole alert to x / y
+  // (canvas pixels from its place) and size in its seconds, then it stays there its wait
+  function stepFrames(steps) {
+    const total = steps.reduce((sum, step) => sum + (step.seconds || 0) + (step.wait || 0), 0);
+    const where = step => `translate(${(step.x || 0) * unit()}px, ${(step.y || 0) * unit()}px) scale(${(step.size ?? 100) / 100})`;
+    if (!total) return {frames: [{transform: where(steps[steps.length - 1])}, {transform: where(steps[steps.length - 1])}], ms: 1};
+    const frames = [{offset: 0, transform: "none", easing: "ease-in-out"}];
+    let time = 0;
+    for (const step of steps) {
+      time += step.seconds || 0;
+      frames.push({offset: time / total, transform: where(step), easing: "ease-in-out"});
+      if (step.wait) {
+        time += step.wait;
+        frames.push({offset: time / total, transform: where(step), easing: "ease-in-out"});
+      }
+    }
+    return {frames, ms: total * 1000};
   }
 
   function show(alert, still) {
     clear();
     const look = alert.look || {};
-    const box = document.createElement("div");
+    const box = document.createElement("div");  // the whole alert: comes in and goes out
     box.className = "alert";
     applyLook(box, look);
-    let media = null;
-    if (alert.image) {
-      media = document.createElement("div");
-      media.className = "media";
-      const picture = document.createElement(alert.video ? "video" : "img");
-      picture.src = alert.image;
-      picture.draggable = false;
-      if (alert.video) {
-        picture.autoplay = true;
-        picture.loop = Boolean(still);
-        picture.volume = alert.volume;
-        picture.muted = Boolean(alert.sound) || Boolean(still);  // its own sound only when the alert has no other
-      }
-      const measured = () => {
-        const [wide, high] = alert.video ? [picture.videoWidth, picture.videoHeight] : [picture.naturalWidth, picture.naturalHeight];
-        if (!wide || !high) return;
-        box.style.setProperty("--alert-aspect", wide / high);
-        box.classList.add("measured");
-      };
-      picture.addEventListener(alert.video ? "loadedmetadata" : "load", measured);
-      media.appendChild(picture);
-      measured();  // a picture the page already has is ready at once
-      box.appendChild(media);
-    }
-    // the words, piece by piece: a piece set "on the picture" sits there at its own spot, the others stack
-    // below (or above) the picture
-    const words = document.createElement("div");
-    words.className = "words";
-    for (const piece of alert.parts || []) {
-      const part = document.createElement("div");
-      part.className = "part part-" + piece.kind;
-      if (piece.kind === "picture") {  // a picture or video of its own (his round 85), as high as its size
-        const shown = document.createElement(piece.video ? "video" : "img");
-        shown.src = piece.file;
-        shown.draggable = false;
-        if (piece.video) Object.assign(shown, {autoplay: true, loop: true, muted: true, playsInline: true});
-        part.appendChild(shown);
-        part.style.height = (piece.size || PICTURE_HEIGHT) + "px";
-      } else if (piece.kind === "text") part.innerHTML = textHtml(piece.text, alert.highlights || []);
-      else part.textContent = piece.text;
-      if (piece.lines && piece.kind !== "picture") {  // at most that many lines, the rest cut with "…" (inside, so the editor's bar isn't cut)
-        const clamp = document.createElement("div");
-        clamp.className = "clamp";
-        clamp.style.webkitLineClamp = piece.lines;
-        clamp.append(...part.childNodes);
-        part.appendChild(clamp);
-      }
-      if (piece.size && piece.kind !== "picture") part.style.fontSize = piece.size + "px";
-      if (piece.color) {  // the piece's own colour also for the name and amount in its words (round 76)
-        part.style.color = piece.color;
-        part.style.setProperty("--alert-accent", piece.color);
-      }
-      if (piece.align) part.style.textAlign = piece.align;
-      if (piece.on_picture && media) {
-        const align = piece.align || "center";
-        part.classList.add("over", "align-" + align);
-        part.dataset.index = piece.index;
-        part.style.left = (piece.x !== undefined ? piece.x : 50) + "%";
-        part.style.top = (piece.y !== undefined ? piece.y : 50) + "%";
-        if (piece.width && piece.kind !== "picture") part.style.width = piece.width + "%";  // its words wrap inside
-        media.appendChild(part);
-        if (EDIT) makeDraggable(part, media, piece.index, align, piece.kind !== "picture");
-      } else {
-        words.appendChild(part);
-      }
-    }
-    box.classList.add(look.text_place === "above" ? "above" : "below");
-    if (words.children.length) box.appendChild(words);
+    const moves = document.createElement("div");  // the canvas the items are on: its own steps move it
+    moves.className = "moves " + (look.place || DEFAULT_PLACE);
+    box.appendChild(moves);
+    const list = document.createElement("div");
+    list.className = "list";
     const spot = document.createElement("div");
     spot.className = "spot";
+    spot.appendChild(list);
     if (look.place === "free") {
       spot.classList.add("free");
       spot.style.left = (look.screen_x !== undefined ? look.screen_x : 50) + "%";
       spot.style.top = (look.screen_y !== undefined ? look.screen_y : 50) + "%";
     }
-    spot.appendChild(box);
-    stage.appendChild(spot);
-    if (EDIT) makeMovable(box, spot);
-    if (EDIT && media) makeResizable(box, media);
+    moves.appendChild(spot);
+    const playLater = [];
+    for (const item of alert.items || []) {
+      if (item.kind === "sound") {
+        if (item.file) playLater.push(item);
+        continue;
+      }
+      const element = itemElement(item, alert, still);
+      if (item.free) {
+        const align = item.align || "center";
+        element.classList.add("free", "align-" + align);
+        element.style.left = (item.x ?? 50) + "%";
+        element.style.top = (item.y ?? 50) + "%";
+        moves.appendChild(element);
+        if (EDIT && !item.locked) makeDraggable(element, moves, item.index, align, item.kind === "text");
+      } else {
+        list.appendChild(element);
+      }
+      if (EDIT && item.kind !== "text" && !item.locked) makeResizable(element, item.index);
+      if (EDIT && item.locked) element.classList.add("locked");  // his round 106: it can't move by accident
+    }
+    if (!list.children.length) spot.remove();
+    stage.appendChild(box);
+    // it grows, shrinks and turns around the list's middle (the canvas's middle when everything is free)
+    // (both are as big as the canvas, so percent of them is percent of the canvas)
+    const setOrigin = () => {
+      const [x, y] = spot.isConnected ? middle(spot) : [50, 50];
+      box.style.transformOrigin = moves.style.transformOrigin = `${x}% ${y}%`;
+    };
+    setOrigin();
+    if (EDIT && spot.isConnected) makeMovable(list, spot);
     if (still) return;  // the editor's standing picture: no animation, no sound, no end
-    // the animation, sound and seconds start once the picture can be drawn (his round 74: a fade in that began
+    // the animation, sounds and seconds start once the pictures can be drawn (his round 74: a fade in that began
     // while a gif was still being read looked much shorter than the fade out); at most READY_MS later
     box.style.visibility = "hidden";
     let started = false;
     const start = () => {
       if (started || !box.isConnected) return;
       started = true;
+      setOrigin();  // the pictures have their size now
       box.style.visibility = "";
-      box.style.animationName = "alert-in-" + (look.animation_in || "fade");
-      if (alert.sound) {
-        sound = new Audio(alert.sound);
-        sound.volume = alert.volume;
+      const steps = look.animation_in === "custom" ? (look.steps || []) : [];
+      if (steps.length) {
+        const {frames, ms} = stepFrames(steps);
+        moves.animate(frames, {duration: ms, fill: "forwards"});
+      } else {
+        box.style.animationName = "alert-in-" + (look.animation_in || "fade");
+      }
+      for (const item of playLater) {
+        const sound = new Audio(item.file);
+        sound.volume = Math.max(0, Math.min((alert.volume ?? 1) * (item.volume ?? 1), 1));
         sound.play().catch(() => {});  // a normal browser blocks sound until a click; OBS doesn't
+        sounds.push(sound);
+      }
+      for (const video of box.querySelectorAll("video")) {
+        if (!video.muted) video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
       }
       const fade = fadeMs(look);
       timer = setTimeout(() => {
@@ -394,19 +429,14 @@
         timer = setTimeout(() => { clear(); if (held) show(held, true); played(); }, fade);
       }, Math.max(alert.seconds * 1000 - fade, 0));
     };
-    const picture = media && media.querySelector("img, video");
-    if (!picture) {
-      start();
-      return;
-    }
-    const ready = alert.video
+    const pictures = [...box.querySelectorAll("img, video")].map(picture => picture.tagName === "VIDEO"
       ? new Promise(done => {
           if (picture.readyState >= 2) done();
           picture.addEventListener("loadeddata", done, {once: true});
           picture.addEventListener("error", done, {once: true});
         })
-      : picture.decode().catch(() => {});  // a picture that can't be read: the words still show
-    ready.then(start);
+      : picture.decode().catch(() => {}));  // a picture that can't be read: the rest still shows
+    Promise.all(pictures).then(start);
     setTimeout(start, READY_MS);
   }
 
@@ -418,7 +448,8 @@
   let socket = null;
   let heard = Date.now();
   // kept in the browser too, so a page that loads again (OBS refreshed the source) goes on where it was
-  const KEPT = "toolbox-line:" + location.pathname + (new URLSearchParams(location.search).has("preview") ? ":preview" : "");
+  const KEPT = "toolbox-line:" + location.pathname + (new URLSearchParams(location.search).has("preview") ? ":preview" : "")
+    + (ONLY ? ":" + ONLY : "");
   let run = null;
   let lastId = 0;
   try {
@@ -453,7 +484,7 @@
       if (message.n !== undefined) mine.send(JSON.stringify({type: "got", n: message.n}));
       if (message.id !== undefined) { lastId = Math.max(lastId, message.id); keep(); }
       if (message.type === "hello") hello(message);
-      else if (message.type === "alert") play(message.alert);
+      else if (message.type === "alert" && (!ONLY || message.alert.rule === ONLY)) play(message.alert);
       else if (message.type === "clear") { line.length = 0; playing = false; clear(); }
     };
     mine.onclose = () => { if (socket === mine) { socket = null; setTimeout(connect, 2000); } };

@@ -91,7 +91,7 @@ class TestElementEventList(unittest.TestCase):
         table.set_style(0, color="{event.data.color}")
         self.design.set_list_entry(0, self.name, "cheer", table)
         table = self.design.list_entry(0, self.name, "cheer")
-        self.assertEqual("{user} cheered {bits} at ", table.cell(0)["text"])
+        self.assertEqual("{user} cheered {amount} at ", table.cell(0)["text"])  # donation's amount (12-27)
         self.assertEqual("{color}", table.cell(0)["style"]["color"])
 
     def test_each_event_keeps_its_values_for_the_widget_page(self):

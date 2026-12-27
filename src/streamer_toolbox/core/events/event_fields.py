@@ -13,7 +13,10 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     "sub": ("user", "user_login", "user_id", "tier", "gift", "role", "platform", "source"),
     "resub": ("user", "user_login", "user_id", "tier", "months", "message", "role", "platform", "source"),
     "gift": ("user", "user_login", "user_id", "amount", "tier", "anonymous", "role", "platform", "source"),
-    "cheer": ("user", "user_login", "user_id", "bits", "message", "anonymous", "role", "platform", "source"),
+    "donation": ("user", "user_login", "user_id", "amount", "currency", "message", "anonymous", "role", "platform",
+                 "source"),
+    "paid_redeem": ("user", "user_login", "user_id", "reward", "input", "cost", "currency", "role", "platform",
+                    "source"),
     "raid": ("user", "user_login", "user_id", "viewers", "role", "platform", "source"),
     "redeem": ("user", "user_login", "user_id", "reward", "input", "cost", "reward_id", "redemption_id", "role",
                "platform", "source"),
@@ -133,7 +136,8 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
 # getting an account name output"): the main account, or another one that listens to its own channel
 ACCOUNT_FIELD = "account"
 ACCOUNT_PLATFORMS = ("twitch.", "youtube.", "rumble.")  # several accounts (2026-11-06: every streaming platform)
-COMMON_KINDS = ("chat", "follow", "sub", "resub", "gift", "cheer", "raid", "redeem", "online", "offline")  # CommonEvents
+COMMON_KINDS = ("chat", "follow", "sub", "resub", "gift", "donation", "raid", "redeem", "paid_redeem", "online",
+                "offline")  # CommonEvents
 MAIN_ACCOUNT_FIELD = "main_account"  # in every Twitch event too: the main account when it came (no dot of its own)
 EVENT_FIELDS.update({kind: (*fields, ACCOUNT_FIELD) for kind, fields in EVENT_FIELDS.items()
                      if kind.startswith(ACCOUNT_PLATFORMS) or kind in COMMON_KINDS})
