@@ -1,4 +1,7 @@
 import asyncio
+import logging
+import sys
+import time
 from typing import Any
 
 from nicegui import ui
@@ -14,6 +17,14 @@ from streamer_toolbox.core.connections.setting_field import SettingField
 from streamer_toolbox.core.interfaces.heart_rate_strap import HeartRateStrap
 
 SCAN = 20.0  # seconds it looks for the strap each time
+log = logging.getLogger(__name__)
+POWER_SAVING = {  # his 12-27: the strap kept getting lost; the PC's Bluetooth adapter was allowed to sleep
+    "win32": "Keeps getting lost? Windows may switch the Bluetooth adapter off to save power: Device Manager → "
+             "Bluetooth → your adapter → Power Management → untick \"Allow the computer to turn off this device to "
+             "save power\".",
+    "linux": "Keeps getting lost? USB power saving may switch a USB Bluetooth adapter off: turn off USB autosuspend "
+             "for it (e.g. the kernel option usbcore.autosuspend=-1, or TLP's USB_DENYLIST).",
+}
 
 
 class BluetoothHeartRateConnection(ConnectionBase):
@@ -41,6 +52,8 @@ class BluetoothHeartRateConnection(ConnectionBase):
         self._loop: asyncio.AbstractEventLoop | None = None
         self._device = ""
         self._last = ""
+        self._since = 0.0  # monotonic time it connected, 0 while not connected
+        self._logged = ""  # the last "not found" / error reason written to the log (no repeat every 25 s)
 
     def fields(self) -> list[SettingField]:
         return [SettingField("name", "Its name contains", hint="e.g. 808 for a Coospo H808S; empty: the first "
@@ -52,6 +65,9 @@ class BluetoothHeartRateConnection(ConnectionBase):
                  "PC.").classes("text-sm opacity-80")
         ui.label("Taken off, the toolbox looks for it again by itself. What comes in: the heart rate. Flows: the "
                  "trigger \"Heart rate changed\" and the box Get heart rate.").classes("text-xs opacity-60")
+        hint = POWER_SAVING.get(sys.platform)
+        if hint:
+            ui.label(hint).classes("text-xs opacity-60")
 
     async def start(self) -> None:
         await self.stop()
@@ -83,16 +99,33 @@ class BluetoothHeartRateConnection(ConnectionBase):
             self._set_status(ConnectionStatus(ConnectionState.CONNECTING, "looking for the strap"))
             try:
                 await self._strap.listen(str(self._settings["name"]), self._scan, self._found, self._from_strap)
-                why = "the strap went away (taken off?)"
+                why = "the strap went away (taken off? keeps happening: see the power saving tip on this tab)"
+                cause = "disconnected"
             except Exception as e:
                 why = self._why(e)
+                cause = f"{type(e).__name__}: {e}"
+            self._log_loss(cause)
             self._set_status(ConnectionStatus(ConnectionState.ERROR,
                                               f"{why}; looking again in {self._retry_delay:.0f} s"))
             await asyncio.sleep(self._retry_delay)
 
     def _found(self, name: str) -> None:
         self._device = name
+        self._since = time.monotonic()
+        self._logged = ""
+        log.info("connected to %s", name)
         self._show("waiting for the first beat")
+
+    def _log_loss(self, cause: str) -> None:
+        """Into the log when a connected strap is lost (how long it was connected, the last thing it told) or
+        why it can't be reached (once, not again every round until it changes), so a drop can be looked into."""
+        if self._since:
+            log.warning("%s lost after %.0f s connected (last: %s): %s", self._device, time.monotonic() - self._since,
+                        self._last or "nothing", cause)
+            self._since = 0.0
+        elif cause != self._logged:
+            log.info("strap not reached: %s", cause)
+        self._logged = cause
 
     def _from_strap(self, data: bytes) -> None:
         if self._loop is not None:
