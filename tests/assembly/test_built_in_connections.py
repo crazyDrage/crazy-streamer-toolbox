@@ -54,7 +54,8 @@ class TestBuiltInConnections(unittest.TestCase):
         """His 11-14: "Add default flows" brings the connection's events and their flows (Twitch, YouTube)."""
         defaults = {kind.name for kind in DEFAULTS}
         offered = {connection.id: connection.event_types() for connection in self.connections}
-        self.assertEqual(offered["youtube"], ("chat", "follow", "sub", "resub", "gift", "superchat", "member"))
+        self.assertEqual(offered["youtube"], ("chat", "follow", "sub", "resub", "gift", "donation", "superchat",
+                                              "member"))
         for connection_id, events in offered.items():
             self.assertEqual([e for e in events if e not in defaults or e not in TRIGGERS], [], connection_id)
 

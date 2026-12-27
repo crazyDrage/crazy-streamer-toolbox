@@ -2,7 +2,7 @@ import re
 from dataclasses import replace
 
 from streamer_toolbox.core.alerts.alert_input import AlertInput
-from streamer_toolbox.core.alerts.alert_rule import AlertRule, default_parts
+from streamer_toolbox.core.alerts.alert_rule import AlertRule, default_items
 from streamer_toolbox.core.alerts.alert_store import AlertStore
 from streamer_toolbox.core.event_types.event_flows import EventFlows
 from streamer_toolbox.core.event_types.event_type import EventType
@@ -45,6 +45,10 @@ class EventUsers:
         """The event types that widget's code listens for (from_code)."""
         found = self._widgets.get(widget)
         return self.from_code(found.js) if found else ()
+
+    def alerts(self) -> list[AlertRule]:
+        """Every alert of the Alerts tool, in his order (a widget's Alert piece picks one, his round 105)."""
+        return self._alerts.all()
 
     def alerts_of(self, event: str) -> list[AlertRule]:
         return [rule for rule in self._alerts.all() if rule.event == event]
@@ -110,8 +114,8 @@ class EventUsers:
         number = next((i.name for i in rule.inputs if i.kind == "number"), "")
         if number:  # its first number is the amount ("only from" and the bigger alerts go by it)
             rule = rule.with_inputs(tuple(replace(i, amount=i.name == number) for i in rule.inputs))
-        text = "{user}" if rule.input("user") else ""
-        rule = replace(rule, text=rule.text or text, parts=default_parts(rule.inputs))
+        text = text or ("{user}" if rule.input("user") else "")
+        rule = replace(rule, items=default_items(rule.inputs, text))
         self._alerts.save(rule)
         return rule, made
 

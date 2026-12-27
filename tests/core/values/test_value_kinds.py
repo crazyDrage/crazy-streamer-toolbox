@@ -11,7 +11,7 @@ class TestValueKinds(unittest.TestCase):
 
     def test_the_global_kinds_are_always_there(self) -> None:
         self.assertEqual(self.kinds.names(), ["color", "file", "folder", "image", "list", "media", "number",
-                                              "object", "sound", "text", "video", "whole_number", "yes_no"])
+                                              "object", "sound", "text", "time", "video", "whole_number", "yes_no"])
         self.assertEqual((self.kinds.get("color").extra, self.kinds.get("image").extra), ("colors", "files"))
         self.assertEqual(self.kinds.get("image").setting, IMAGE_TYPES)
         self.assertEqual((self.kinds.get("yes_no").annotation, self.kinds.get("yes_no").default), (bool, False))

@@ -401,12 +401,14 @@ class TestFlowRunner(unittest.IsolatedAsyncioTestCase):
         nodes = (FlowNode("n1", "a.record", {"file": "${input.sound}"}),)
         self.runner.register(Flow("meme", "Meme", nodes, chain(*nodes), inputs=(
             FlowInput("sound", kind="sound"), FlowInput("picture", kind="image"), FlowInput("tint", kind="color"),
-            FlowInput("loud", "1", kind="number"), FlowInput("note"), FlowInput("odd", kind="no_such_kind"))))
+            FlowInput("loud", "1", kind="number"), FlowInput("note"), FlowInput("odd", kind="no_such_kind"),
+            FlowInput("start_at", kind="time"))))
         action = self.actions.get("flow.meme")
         self.assertEqual(set(action.files), {"sound", "picture"})
         self.assertIn(".ogg", action.files["sound"])
         self.assertIn(".png", action.files["picture"])
         self.assertEqual(action.colors, ("tint",))
+        self.assertEqual(action.times, ("start_at",))  # his 12-24: a clock on its Live button
         parameters = inspect.signature(action.handler).parameters
         self.assertIs(parameters["loud"].annotation, float)
         for plain in ("note", "odd"):  # no kind, or one the toolbox doesn't know: text as before

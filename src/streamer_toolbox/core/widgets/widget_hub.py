@@ -38,6 +38,8 @@ class WidgetHub:
         # changes when the variable does
         self.variables: Callable[[], dict[str, Any]] = lambda: {}
         self._sent_variables: dict[str, Any] | None = None
+        # items a flow showed or hid (box Widget item), {widget: {item: shown}}; until the toolbox ends
+        self._items: dict[str, dict[str, bool]] = {}
 
     def listen(self, widget: str, preview: bool = False) -> asyncio.Queue:
         inbox: asyncio.Queue = asyncio.Queue()
@@ -48,7 +50,21 @@ class WidgetHub:
         """What a widget page gets first on its line: {"type": "hello"} (the run, the newest id), and for a page
         that comes back (after: the last id it got) what it missed."""
         missed = self.sent.since(run, after, widget) if after is not None else []
-        return [self.sent.hello(), *missed, {"type": "variables", "values": self.variables()}]
+        items = [{"type": "items", "shown": dict(self._items[widget])}] if self._items.get(widget) else []
+        return [self.sent.hello(), *missed, {"type": "variables", "values": self.variables()}, *items]
+
+    def item_shown(self, widget: str, item: str) -> bool | None:
+        """Whether a flow showed (True) or hid (False) that item; None: no flow did yet."""
+        return self._items.get(widget, {}).get(item)
+
+    def show_item(self, widget: str, item: str, shown: bool) -> int:
+        """Shows or hides every piece of that name in the widget's open pages, and in the pages opened later
+        while the toolbox runs. Gives how many pages got it."""
+        self._items.setdefault(widget, {})[item] = bool(shown)
+        inboxes = [inbox for inbox, (name, _) in self._inboxes.items() if name == widget]
+        for inbox in inboxes:  # not kept for resending: the greeting carries the whole state
+            inbox.put_nowait({"type": "items", "shown": dict(self._items[widget])})
+        return len(inboxes)
 
     def variables_changed(self) -> None:
         """A variable changed (VariableStore.on_change): every widget page gets the named ones again, when one of

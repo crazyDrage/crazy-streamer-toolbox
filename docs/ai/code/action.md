@@ -57,6 +57,8 @@ class ThingActions:
 | `hints`, `labels` | one help line / another name per field |
 | `files={"file": MEDIA_TYPES}` | the field picks a file on the PC |
 | `colors=("color",)` | the field gets a colour picker with alpha next to it (writes hex like `#FF8800`, or `#FF880080` when not solid; typing still works) |
+| `time_formats=("format",)` | the field holds a date / time format (`%H:%M`): a button next to it opens a builder with buttons for hour, minute, day, ... and what each gives right now; OK puts the format into the field (Get date and time) |
+| `times=("time",)` | the field holds a time of day (`20:00`): a clock button next to it picks one; a flow input of kind Time gets it too, also on Live (Wait until a time) |
 | `lights={"picked": self.light_part}` | with `many`: the window gets a switch and a colour; while on, `await light(choice, colour)` is called for the row under the mouse and `light("", colour)` when none is (the program shows which one it is) |
 | `many={"picked": self.part_names}` | the field takes several of a list: a button opens a window to tick them (click, or hold the mouse and move over rows); the field holds them as text, separated by commas |
 | `shown={"address": ("way", ("mail",))}` | the field is only in the form while the field `way` (a dropdown through `options`) holds one of those values: a box with two ways shows only the chosen way's fields. An empty chooser counts as its default. The handler must ignore the other way's values |
@@ -149,7 +151,7 @@ group), loaded in `ObsConnection.add_actions`.
   `optional`, `default`, `send_as` (the program's name for it), `choices`.
 - An optional field that is empty is not sent; a field that is not optional must be filled in.
 - **Value kinds** (core/values: `ValueKind`, `ValueKinds`) say how a field is typed and what is sent. Always
-  there: `text`, `number`, `whole_number`, `yes_no`, `color`, `list`, `object` (the last two as JSON text, or
+  there: `text`, `number`, `whole_number`, `yes_no`, `color`, `time` (20:00, a clock), `list`, `object` (the last two as JSON text, or
   from a variable), `file`, `folder`, `image`, `sound`, `video`, `media`. `"kind": "choice"` with `"choices":
   [...]` is a short fixed list.
 - **Special kinds** are added by the connection or plugin under a name and then used from JSON:

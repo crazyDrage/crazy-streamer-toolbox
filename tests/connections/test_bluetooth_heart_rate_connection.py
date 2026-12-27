@@ -55,6 +55,24 @@ class TestBluetoothHeartRateConnection(unittest.IsolatedAsyncioTestCase):
         self.assertIn("went away", self.connection.status.detail)
         await until(lambda: self.strap.listens == 2 and self.connection.status.ok)
 
+    async def test_a_lost_strap_goes_into_the_log(self) -> None:
+        await self.connection.start()
+        await until(lambda: self.connection.status.ok)
+        self.strap.send(bytes([0x06, 72]))
+        await until(lambda: len(self.seen) == 1)
+        with self.assertLogs("streamer_toolbox.connections.bluetooth_heart_rate_connection", "WARNING") as logs:
+            self.strap.take_off()
+            await until(lambda: self.connection.status.state is ConnectionState.ERROR)
+        self.assertIn("Coospo H808S (AA:BB) lost after", logs.output[0])
+        self.assertIn("(last: 72 bpm): disconnected", logs.output[0])
+
+    async def test_not_found_is_logged_once(self) -> None:
+        self.strap.name = None
+        with self.assertLogs("streamer_toolbox.connections.bluetooth_heart_rate_connection", "INFO") as logs:
+            await self.connection.start()
+            await until(lambda: self.strap.listens >= 3)
+        self.assertEqual(1, sum("strap not reached" in line for line in logs.output))
+
     async def test_none_found_says_why_and_keeps_looking(self) -> None:
         self.strap.name = None
         await self.connection.start()

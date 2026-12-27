@@ -1,8 +1,9 @@
 # Plugins: is it one, does it load, does it work
 
-How to write one is in `docs/PLUGINS.md`. If the example plugins are there (they are kept apart from the
-toolbox's repository), copy `plugins/example/` as a start: it has one of everything and its `README.md`
-walks through it (`plugins/hello/` is a small one, `plugins/jokes/` one without code that calls a web API).
+How to write one is in `docs/PLUGINS.md`. If the example plugin is there (it is kept apart from the
+toolbox's repository), copy `plugins/examples/example/` to `plugins/<id>/` as a start: it has one of everything and
+its `README.md` walks through it. Where it lies it isn't loaded. A small one, or one without code that calls a web
+API: Plugins → New plugin.
 
 ## Plugin, or a change to the toolbox?
 

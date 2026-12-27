@@ -68,6 +68,21 @@ class EventTypeStore:
             self._write()
         return gone
 
+    def replace_default(self, old: str, new: str) -> bool:
+        """A default type the toolbox renamed (settings version 15: cheer → donation): the old one, if it is
+        still the toolbox's, becomes the new default in its place, shown or hidden as it was (the new one this
+        start added hidden goes). False when there was nothing to do (no old one, or one he made himself)."""
+        kind = self._types.get(old)
+        default = next((t for t in DEFAULTS if t.name == new), None)
+        if kind is None or not kind.default or default is None:
+            return False
+        self._types.pop(new, None)
+        self._types = {(new if n == old else n): (replace(default, hidden=kind.hidden) if n == old else t)
+                       for n, t in self._types.items()}
+        self._flows_made = [new if n == old else n for n in self._flows_made]
+        self._write()
+        return True
+
     def all(self) -> list[EventType]:
         return list(self._types.values())
 

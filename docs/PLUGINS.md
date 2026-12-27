@@ -21,9 +21,10 @@ plugins/my_thing/
   boxes/             (a plugin without code: only this and plugin.json)
 ```
 
-Plugins are kept apart from the toolbox's own repository. The example plugins are planned as a repository of
-their own: `example` (a guided tour: one of every kind, with a README that walks through it; start there),
-`hello` (small), `jokes` (no code, a web API), `sammi_decks` (a real tool: SAMMI decks as buttons).
+Plugins are kept apart from the toolbox's own repository. Two are planned as a repository of their own: `example`
+(a guided tour: one of every kind, with a README that walks through it; start there) and `sammi_decks` (a real
+tool: SAMMI decks as buttons). The example lies in `plugins/examples/example/`, where the toolbox doesn't load it
+(only folders directly in `plugins/` are loaded). To try it, copy it to `plugins/example/` and restart.
 
 ## plugin.json
 
@@ -32,7 +33,7 @@ their own: `example` (a guided tour: one of every kind, with a README that walks
   "id": "my_thing",
   "name": "My thing",
   "version": "0.1.0",
-  "api_version": 8,
+  "api_version": 10,
   "description": "What it does, one sentence",
   "author": "you"
 }
@@ -40,11 +41,15 @@ their own: `example` (a guided tour: one of every kind, with a README that walks
 
 - `id`: lowercase letters, digits and `_`. It's the folder's package name and the start of its boxes'
   names (`my_thing.do_it`).
-- `api_version`: 8 (5 added importers, 6 Learn pages, 7 the box option `output_names`, 8 the box option `lines_from`). Plugins made for 1 to 7 still load (they use the older `ctx.add_*` calls, see the end).
+- `api_version`: 10 (5 added importers, 6 Learn pages, 7 the box option `output_names`, 8 the box option `lines_from`, 9 `ctx.ask_to_pick`, 10 `ctx.network_address`). Plugins made for 1 to 9 still load (they use the older `ctx.add_*` calls, see the end).
   A plugin made for a newer version than the toolbox knows isn't loaded (the Plugins page says why).
 - Optional: `"main": "start.py"` if the entry file isn't `main.py`; `"class": "MyPlugin"` if main has more
   than one plugin class; `"types": ["bot", "game"]` (the same words as in a listing, see
   [Plugin listings](#plugin-listings-plugins--get-plugins)): the Plugins page can then show one kind only.
+- Optional: `"requires"`: other plugins this one needs, `["smart_home_base"]`, or with the lowest version each
+  `{"smart_home_base": "0.2.0"}`. The toolbox loads it after them, and not at all when one of them isn't
+  installed, is switched off, didn't load or is older (the Plugins page says which). Versions compare number by
+  number (0.10.0 is newer than 0.9.0). No api_version change: an older toolbox ignores the key.
 
 ## A plugin with code
 
@@ -143,7 +148,7 @@ class LampBlinked(Trigger):
 
 ### A connection
 
-How to write one: `docs/ai/code/connection.md` and `plugins/example/lib/lamp_connection.py`. Its `id` must be
+How to write one: `docs/ai/code/connection.md` and `plugins/examples/example/lib/lamp_connection.py`. Its `id` must be
 the plugin's id (it names its settings table in toolbox.toml and its boxes); one per plugin. Its `boxes()`
 gives its Box classes: their names get the id in front by themselves, and they are hidden while it is off.
 Its `default_flows()` (optional) gives a `.flows.toml` file of ready-made flows: its tab then has "Add default
@@ -156,12 +161,14 @@ flows", which puts them, switched off, into the folder the file names (make the 
 | `run_action(name, **params)` | run any toolbox action: `await ctx.run_action("obs.switch_scene", scene="Desktop")` |
 | `has_action(name)` | whether an action exists right now (e.g. SAMMI's only while its connection is loaded) |
 | `ask_yes_no(question, timeout)` | a yes/no popup on every open toolbox screen; None if nobody answers |
+| `ask_to_pick(question, items, timeout)` | a list with a search on every open toolbox screen; the answer has `picked` (yes / no), `item` and `way` (`picked`, `cancelled`, `no_answer`) |
 | `secret(name, label, hint)` | a key, token or password: a field on the plugin's card under Plugins where the streamer types it (never shown again, kept in `config/secrets/<id>_<name>.txt`, encrypted while a login is set). `.read()` gives it or says where to type it; `.hide(text)` takes it out of a text before it is shown or logged |
 | `settings()` / `save_settings(values)` | the plugin's settings: `resources/settings.json` are the defaults, what the streamer changes is kept in `config/plugins/<id>.json` (so replacing the plugin folder keeps them) |
 | `resources` / `resource_url(name)` | the `resources/` folder, and a file's URL for the GUI: `ui.image(ctx.resource_url("logo.svg"))` |
 | `add_static(folder)` | serve another folder; the URL is `/plugin-static/<id>` |
 | `add_json_boxes(folder, send, kinds)` | boxes for your own program written as JSON: each is one request with fields, and running it calls your `async send(request, data)` ("Boxes written as JSON" in `docs/ai/code/action.md`) |
 | `add_web_boxes(folder)` | web boxes (see below) from a folder of your choice |
+| `network_address()` | the toolbox's address for devices in the home network, e.g. `http://192.168.1.20:8850`; `""` when only this PC may connect (Settings → Remote access off). With `inbox_http_address(base, connection_id, kind, key)` from `core/connections/inbox_address.py` it gives the web address a device calls (GET or POST, no sign-in, the key is the lock) so a message reaches your connection's `inbox()` (a gen 1 Shelly's actions) |
 | `plugin_id` | the plugin's id |
 
 Plugins load before the connections add their boxes: call `run_action` / `has_action` when the plugin is used
@@ -192,7 +199,7 @@ API:
 - **target**: where it goes. `url` (http:// or https://), `method` (GET, POST, PUT, PATCH, DELETE; default
   GET), maybe `headers` (`{"Authorization": "Bearer {secret.key}"}`).
 - **input**: the box's fields. Each has a `name`, and maybe `kind` (`text` (default), `number`,
-  `whole_number`, `yes_no`, `color`, `list`, `object`, `file`, or `choice` with `choices`), `label`, `hint`,
+  `whole_number`, `yes_no`, `color`, `time` (20:00, with a clock), `list`, `object`, `file`, or `choice` with `choices`), `label`, `hint`,
   `optional`, `default`, `send_as` (the API's own name for it).
   - `{name}` in the url or a header is that field's value.
   - The other fields are sent: after the `?` for GET and DELETE, as a JSON body for the rest.
@@ -208,7 +215,7 @@ API:
   with the status and the start of the answer.
 - A wrong file stops the plugin with the file, the box and what's wrong on the Plugins page.
 
-`plugins/jokes/` is a whole one. A plugin with code can have web boxes too: `ctx.add_web_boxes(folder)`.
+Plugins → New plugin makes a whole one (without code). A plugin with code can have web boxes too: `ctx.add_web_boxes(folder)`.
 
 ## Plugin listings (Plugins → Get plugins)
 

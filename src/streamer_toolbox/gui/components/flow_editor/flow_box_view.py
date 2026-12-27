@@ -6,7 +6,9 @@ from nicegui import app, ui
 
 from streamer_toolbox.core.flows.box_wire import box_source
 from streamer_toolbox.core.flows.flow_group import COLORS, FlowGroup
+from streamer_toolbox.core.flows.flow_trigger import FlowTrigger
 from streamer_toolbox.core.flows.flow_wire import INPUT, START
+from streamer_toolbox.gui.components.flow_editor.box_width import BoxWidth
 from streamer_toolbox.gui.components.flow_editor.box_clipboard import CLIPBOARD
 from streamer_toolbox.gui.components.flow_editor.drawflow_graph import DrawflowGraph
 from streamer_toolbox.gui.components.flow_editor.flow_draft import FlowDraft
@@ -15,6 +17,7 @@ from streamer_toolbox.gui.components.flow_editor.node_editor import NodeEditor
 from streamer_toolbox.gui.components.flow_editor.result_view import ResultView
 
 ELEMENT_ID = "tb-drawflow"
+BOX_WIDTH_KEY = "flow_box_width"  # app.storage.general: BoxWidth's setting (his 12-23)
 AREA_ID = "tb-flow-area"
 PANEL_ID = "tb-flow-panel"
 HEAD = ('<link rel="stylesheet" href="/static/drawflow/drawflow.min.css">'
@@ -69,6 +72,30 @@ class FlowBoxView:
         ui.add_head_html(HEAD)
 
     def build(self) -> None:
+        # the help line, Debug, Box width ... sit over the canvas, where they are seen (his 12-23)
+        with ui.row().classes("items-center no-wrap w-full gap-3 mb-1"):
+            ui.label("Drag the background to scroll · wire: drag from a right dot to a left dot · several wires "
+                     "from one dot = at the same time · orange dots carry a value into a field (Wire from a box) · "
+                     "click a box or wire, then Delete to remove it · Shift + click or Shift + drag picks several · "
+                     "right click for a menu") \
+                .classes("text-xs opacity-60 flex-1")
+            ui.switch("Debug", value=self._debug(), on_change=lambda e: self._set_debug(e.value)) \
+                .props("dense").classes("text-xs shrink-0") \
+                .tooltip("Each box shows the full value it gave last time (Test run, Test box or a real run, "
+                         "e.g. from SAMMI or a redeem), kept up to date while this is open")
+            ui.button("Clear debug", icon="layers_clear", on_click=self._clear_debug) \
+                .props("flat dense no-caps size=sm").classes("text-xs shrink-0") \
+                .tooltip("Forget what each box gave last time, so the next run shows only its own values (the "
+                         "Start boxes keep what they got: Test box still uses it)")
+            ui.button("Box width", icon="width_normal", on_click=self._pick_box_width) \
+                .props("flat dense no-caps size=sm").classes("text-xs shrink-0") \
+                .tooltip("Fixed, or as wide as the text from ... to ... px (now: "
+                         f"{self._box_width_text()})")
+            ui.switch("Long orange wires as short ends", value=self._short_wires(),
+                      on_change=lambda e: self._set_short_wires(e.value)) \
+                .props("dense").classes("text-xs shrink-0") \
+                .tooltip("A long orange wire fades and its ends get a tag naming the other end. It still works; "
+                         "hover it to see it")
         # the box form is a panel docked on the left, next to the canvas (never over a box); it slides in when a
         # box is clicked and folds to a thin strip with its buttons. Full screen: panel and canvas fill the screen
         with ui.element("div").props(f"id={AREA_ID}").classes("tb-flow-area relative flex no-wrap w-full") \
@@ -91,25 +118,6 @@ class FlowBoxView:
                     self.side_panel()
             ui.element("div").props(f"id={ELEMENT_ID}").classes("tb-drawflow flex-1 min-w-0")
         ui.run_javascript(f"tbFlowPanelRestore('{PANEL_ID}')")
-        with ui.row().classes("items-start no-wrap w-full gap-3 -mt-3"):
-            ui.label("Drag the background to scroll · wire: drag from a right dot to a left dot · several wires "
-                     "from one dot = at the same time · orange dots carry a value into a field (Wire from a box) · "
-                     "click a box or wire, then Delete to remove it · Shift + click or Shift + drag picks several · "
-                     "right click for a menu") \
-                .classes("text-xs opacity-60 flex-1")
-            ui.switch("Debug", value=self._debug(), on_change=lambda e: self._set_debug(e.value)) \
-                .props("dense").classes("text-xs shrink-0") \
-                .tooltip("Each box shows the full value it gave last time (Test run, Test box or a real run, "
-                         "e.g. from SAMMI or a redeem), kept up to date while this is open")
-            ui.button("Clear debug", icon="layers_clear", on_click=self._clear_debug) \
-                .props("flat dense no-caps size=sm").classes("text-xs shrink-0") \
-                .tooltip("Forget what each box gave last time, so the next run shows only its own values (the "
-                         "Start boxes keep what they got: Test box still uses it)")
-            ui.switch("Long orange wires as short ends", value=self._short_wires(),
-                      on_change=lambda e: self._set_short_wires(e.value)) \
-                .props("dense").classes("text-xs shrink-0") \
-                .tooltip("A long orange wire fades and its ends get a tag naming the other end. It still works; "
-                         "hover it to see it")
         ui.timer(2.0, self._tick)  # values of a run started elsewhere (SAMMI, a redeem, Test box) show up
         if not self._listening:  # the page may build this view several times (view switch)
             ui.on("tb_flow_node", self._node_selected)
@@ -155,6 +163,11 @@ class FlowBoxView:
                 ui.button(icon="close", on_click=self._close).props("flat round dense").tooltip("Close the panel")
             elif self._start is not None:
                 if self._draft.trigger(self._start) is not None:
+                    ui.button(icon="library_add", on_click=lambda: self._duplicate(self._start)) \
+                        .props("flat round dense") \
+                        .tooltip("Duplicate: one more trigger like it, starting the same boxes (Ctrl+D)")
+                    ui.button(icon="content_copy", on_click=lambda: self._copy(self._start)) \
+                        .props("flat round dense").tooltip("Copy, to paste here or in another flow (Ctrl+C)")
                     ui.button("Delete trigger", icon="delete", on_click=lambda: self._delete(self._start)) \
                         .props("no-caps flat dense color=negative") \
                         .tooltip("Takes this trigger and its Start box away")
@@ -304,26 +317,32 @@ class FlowBoxView:
 
     def _boxes(self, node_id: str | None = None) -> list[str]:
         """The boxes an action is for: all picked ones when there are several (and node_id, if given, is one of
-        them), else node_id or the selected box. Start boxes and Input aren't copied or duplicated."""
-        picked = [n for n in self._picked if self._draft.node(n) is not None]
+        them), else node_id or the selected box. A trigger's Start box counts (his 12-21: "start triggers can't be
+        copied"); Manual Start and Input don't, every flow has its one."""
+        picked = [n for n in self._picked if self._box(n) is not None]
         if len(picked) > 1 and (node_id is None or node_id in picked):
             return picked
-        one = node_id or self._selected
-        return [one] if one and self._draft.node(one) is not None else []
+        one = node_id or self._selected or self._start
+        return [one] if one and self._box(one) is not None else []
+
+    def _box(self, box_id: str) -> NodeDraft | FlowTrigger | None:
+        return self._draft.node(box_id) or self._draft.trigger(box_id)
 
     async def _copy(self, node_id: str | None = None) -> None:
         await self.sync()  # their spots as they are on the canvas now
-        nodes = [self._draft.node(n) for n in self._boxes(node_id)]
+        nodes = [self._box(n) for n in self._boxes(node_id)]
         if nodes:
             CLIPBOARD.copy(nodes, self._draft.name, self._draft.wires)
-            what = self._editor.dots.title(nodes[0].action) if len(nodes) == 1 else f"{len(nodes)} boxes"
+            first = nodes[0]
+            what = f"{len(nodes)} boxes" if len(nodes) > 1 else "the trigger" if isinstance(first, FlowTrigger) \
+                else self._editor.dots.title(first.action)
             ui.notify(f"Copied {what}", type="positive", timeout=1500)
             self.side_panel.refresh()
 
     async def _duplicate(self, node_id: str | None = None) -> None:
         await self.sync()
-        nodes = [self._draft.node(n) for n in self._boxes(node_id)]
-        if nodes and not any(self._refused(n.action) for n in nodes):
+        nodes = [self._box(n) for n in self._boxes(node_id)]
+        if nodes and not self._any_refused(nodes):
             self._show_new(self._draft.add_copies(nodes, self._draft.wires, same_flow=True))
 
     def _refused(self, action: str) -> bool:
@@ -333,6 +352,9 @@ class FlowBoxView:
             ui.notify(why, type="warning")
         return bool(why)
 
+    def _any_refused(self, boxes: list[NodeDraft | FlowTrigger]) -> bool:
+        return any(isinstance(b, NodeDraft) and self._refused(b.action) for b in boxes)
+
     async def _paste(self, spot: tuple[float, float] | None = None) -> None:
         taken = CLIPBOARD.take(self._draft.name)
         if taken is None:
@@ -340,13 +362,13 @@ class FlowBoxView:
                 ui.notify("Nothing copied yet: right click a box, then Copy", type="info")
             return
         originals, wires, same_flow = taken
-        if any(self._refused(o.action) for o in originals):
+        if self._any_refused(originals):
             return
         await self.sync()
         self._show_new(self._draft.add_copies(originals, wires, same_flow, spot))
         inside = {o.id for o in originals}
         if not same_flow and any(box_source(v) and box_source(v)[0] not in inside
-                                 for o in originals for v in o.params.values()):
+                                 for o in originals if isinstance(o, NodeDraft) for v in o.params.values()):
             ui.notify("Pasted from another flow: its orange wires wait for new ones here", type="info")
 
     def _start_panel(self, box: str) -> None:
@@ -379,13 +401,16 @@ class FlowBoxView:
             ui.label("Not started yet (since the toolbox started). Test run with values, or start it for real "
                      "(redeem, chat, ...): then you see here exactly what it gives.").classes("text-xs opacity-70")
 
-    def _show_new(self, nodes: list[NodeDraft]) -> None:
+    def _show_new(self, nodes: list[NodeDraft | FlowTrigger]) -> None:
         """New boxes (pasted, duplicated): one opens in the panel, several stay picked to drag them at once."""
-        self._selected = nodes[0].id if len(nodes) == 1 else None
+        one = nodes[0] if len(nodes) == 1 else None
+        self._selected = one.id if isinstance(one, NodeDraft) else None
+        self._start = one.id if isinstance(one, FlowTrigger) else None
+        self._group = None
         self._picked = [n.id for n in nodes] if len(nodes) > 1 else []
         self._draw()
         self.side_panel.refresh()
-        if self._selected:
+        if one is not None:
             ui.run_javascript(f"tbFlowPanel('{PANEL_ID}', true)")
 
     async def _key(self, e) -> None:
@@ -421,8 +446,10 @@ class FlowBoxView:
                 self._selected, self._start = None, node_id
                 self.side_panel.refresh()
                 ui.run_javascript(f"tbFlowPanel('{PANEL_ID}', true)")
+            elif what in ("copy", "duplicate"):
+                await (self._copy if what == "copy" else self._duplicate)(node_id)
             elif what == "delete":
-                await self._delete(node_id)
+                await self._delete_many(self._boxes(node_id))
             return
         if node_id is None or self._draft.node(node_id) is None:
             return
@@ -470,6 +497,8 @@ class FlowBoxView:
             node = self._draft.node(node_id)
             if node is not None:
                 self._draft.remove(node_id, self._editor.dots.ports(node.action, node.params))
+            else:
+                self._draft.remove_trigger(node_id)
         self._selected = self._start = None
         self._picked = []
         self._draw()
@@ -520,8 +549,23 @@ class FlowBoxView:
         groups = [_group_data(g) for g in self._draft.groups]
         ui.run_javascript(f"tbFlowInit({json.dumps(ELEMENT_ID)}, {json.dumps(data)}, "
                           f"{json.dumps(self._short_wires())}, {json.dumps(picked)}, {json.dumps(groups)})")
+        ui.run_javascript(f"tbFlowBoxWidth({json.dumps(BoxWidth.css(app.storage.general.get(BOX_WIDTH_KEY)))})")
         self._shown = None  # a new canvas: debug marks go on again
         self._show_last()
+
+    @staticmethod
+    def _box_width_text() -> str:
+        width = BoxWidth.clean(app.storage.general.get(BOX_WIDTH_KEY))
+        return f"fixed {width['fixed']}" if width["mode"] == "fixed" else f"{width['min']} to {width['max']}"
+
+    async def _pick_box_width(self) -> None:
+        """His 12-23: "the size changes of the boxes can get annoying. add a setting to change the behavior"."""
+        picked = await BoxWidth.pick(app.storage.general.get(BOX_WIDTH_KEY))
+        if picked is None:
+            return
+        app.storage.general[BOX_WIDTH_KEY] = picked
+        ui.run_javascript(f"tbFlowBoxWidth({json.dumps(BoxWidth.css(picked))})")
+        ui.notify(f"Box width: {self._box_width_text()} px", type="positive")
 
     @staticmethod
     def _debug() -> bool:

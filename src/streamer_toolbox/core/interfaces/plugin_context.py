@@ -20,6 +20,7 @@ from streamer_toolbox.core.interfaces.page import Page
 from streamer_toolbox.core.interfaces.panel import Panel
 from streamer_toolbox.core.interfaces.tool import Tool
 from streamer_toolbox.core.interfaces.trigger import Trigger
+from streamer_toolbox.core.popups.pick_answer import PickAnswer
 from streamer_toolbox.core.values.value_kind import ValueKind
 
 
@@ -197,6 +198,11 @@ class PluginContext(ABC):
         """Ask the streamer in the GUI. None if nobody answered in time."""
 
     @abstractmethod
+    async def ask_to_pick(self, question: str, items: list[Any], timeout: float = 60.0) -> PickAnswer:
+        """Let the streamer pick one of the items in the GUI, with a search (api_version 9). The answer has
+        `picked` (yes / no), `item` and `way` ("picked", "cancelled", "no_answer")."""
+
+    @abstractmethod
     def add_tool(self, title: str, builder: Callable[[], None], icon: str = "build", description: str = "") -> None:
         """Add a tool to the Tools page (e.g. a deck of buttons): a card on its overview, an item under Tools in
         the side menu and a page of its own; builder draws it with NiceGUI each time it opens."""
@@ -225,3 +231,10 @@ class PluginContext(ABC):
     @abstractmethod
     def save_settings(self, values: dict[str, Any]) -> None:
         """Keep changed settings (in config/plugins/<id>.json, so a plugin update doesn't lose them)."""
+
+    def network_address(self) -> str:
+        """The toolbox's address for devices in the home network (api_version 10), e.g. http://192.168.1.20:8850:
+        what a device that calls a web address (a gen 1 Shelly's actions) needs. "" when the toolbox lets only
+        this PC in (Settings → Remote access off). An address for a connection's inbox:
+        core/connections/inbox_address.inbox_http_address."""
+        return ""

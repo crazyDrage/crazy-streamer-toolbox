@@ -126,7 +126,8 @@ class NodeEditor:
                            lambda value, rebuild, n=name: self._set_param(node, n, value, rebuild or n in choosers),
                            warnings.get(name, ""), action.labels.get(name, ""), _hint(action, name, node),
                            action.files.get(name), name in action.colors, action.many.get(name),
-                           action.lights.get(name)).build()
+                           action.lights.get(name), name in action.time_formats,
+                           name in action.times).build()
             for prefix in (action.port_fields, action.entry_fields):
                 if prefix:
                     self._numbered(node, action, prefix, live, sources, warnings)

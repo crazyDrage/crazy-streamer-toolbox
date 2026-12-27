@@ -13,5 +13,3 @@
 | A counter in chat | `/learn?show=chat_counter` | 2026-10-29 | - | - | - | - |  |
 | A sound on a redeem | `/learn?show=sound_on_redeem` | - | - | - | - | - |  |
 | Build a chat message | `/learn?show=build_a_message` | 2026-10-29 | - | - | - | - |  |
-| Example lamp | `/learn?show=Example%20lamp` | - | - | - | - | - |  |
-| Blink the lamp on a follow | `/learn?show=example_lamp_blink` | - | - | - | - | - |  |

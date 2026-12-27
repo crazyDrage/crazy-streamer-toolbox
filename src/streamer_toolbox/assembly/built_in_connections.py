@@ -12,7 +12,9 @@ from streamer_toolbox.connections.fansly.direct_session_claim import DirectSessi
 from streamer_toolbox.connections.fansly_connection import FanslyConnection
 from streamer_toolbox.connections.hyperate_connection import HypeRateConnection
 from streamer_toolbox.connections.bluetooth_heart_rate_connection import BluetoothHeartRateConnection
+from streamer_toolbox.connections.keyboard.key_listeners import KeyListeners
 from streamer_toolbox.connections.keyboard.pynput_key_listener import PynputKeyListener
+from streamer_toolbox.connections.keyboard.windows_mouse_buttons import WindowsMouseButtons
 from streamer_toolbox.connections.keyboard_connection import KeyboardConnection
 from streamer_toolbox.connections.lumia_connection import LumiaConnection
 from streamer_toolbox.connections.mixitup_connection import MixItUpConnection
@@ -34,6 +36,7 @@ from streamer_toolbox.connections.vnyan_connection import VNyanConnection
 from streamer_toolbox.connections.voicemod_connection import VoicemodConnection
 from streamer_toolbox.connections.vts_connection import VtsConnection
 from streamer_toolbox.connections.vtube_studio.vts_position_store import VtsPositionStore
+from streamer_toolbox.connections.streamavatars_connection import StreamAvatarsConnection
 from streamer_toolbox.connections.warudo_connection import WarudoConnection
 from streamer_toolbox.connections.youtube_connection import YouTubeConnection
 from streamer_toolbox.core.config.config_table_writer import ConfigTableWriter
@@ -45,6 +48,7 @@ from streamer_toolbox.core.config.obs_config import ObsConfig
 from streamer_toolbox.core.events.event_bus import EventBus
 from streamer_toolbox.core.files.move_once import move_once
 from streamer_toolbox.core.media.mp4_header_probe import Mp4HeaderProbe
+from streamer_toolbox.core.youtube.youtube_plays import YoutubePlays
 
 
 class BuiltInConnections:
@@ -69,23 +73,28 @@ class BuiltInConnections:
         self._folder = folder
         self._events = events
         self._raw = raw  # a platform's own message, for the event recording
+        self.youtube_plays = YoutubePlays()  # OBS · Play YouTube video and the page it shows (his 12-23)
 
     def build(self, probe: Mp4HeaderProbe, twitch: TwitchConnection, twitch_tokens: TokenKeeper,
               mixitup: MixItUpConnection, heart: HeartRate, wants_key: Callable[[str], bool],
-              deck: Callable[[], Any]) -> list[Any]:
+              deck: Callable[[], Any], points: Callable[[], Any] | None = None,
+              program_path: Callable[[str], str] = lambda connection_id: "") -> list[Any]:
         """probe reads a video's size for OBS; twitch, mixitup and heart are made by assemble() because other
-        parts use them too; wants_key says which keys a flow listens to; deck gives SAMMI the toolbox's deck."""
+        parts use them too; wants_key says which keys a flow listens to; deck gives SAMMI the toolbox's deck;
+        points gives where the points live now (the Points page's choice), for Stream Avatars; program_path a
+        connection's program path as set on its tab."""
         tables, obs, folder, events = self._tables, self._obs, self._folder, self._events
         secret = self._secrets.path  # tokens, keys and logins: config/secrets/
         return [
-            ObsConnection(obs, probe),
+            ObsConnection(obs, probe, youtube=self.youtube_plays, port=self._port),
             SammiConnection(tables.get("sammi", {}), deck),
             mixitup,
             VtsConnection(tables.get("vtube_studio", {}), secret("vts_token.txt"),
                           VtsPositionStore(move_once(folder / "vts_positions.toml", folder / "boxes" / "vts"
                                                      / "position" / "positions.toml")), events=events),
             twitch,
-            KeyboardConnection(tables.get("keyboard", {}), PynputKeyListener(), events, wants_key),
+            KeyboardConnection(tables.get("keyboard", {}), KeyListeners(PynputKeyListener(), WindowsMouseButtons()), events,
+                               wants_key),
             StreamElementsConnection(tables.get("streamelements", {}),
                                      secret("streamelements_token.txt"), events),
             StreamlabsConnection(tables.get("streamlabs", {}), secret("streamlabs_token.txt"),
@@ -106,6 +115,9 @@ class BuiltInConnections:
             WarudoConnection(tables.get("warudo", {}), events=events, port=self._port,
                              in_key=SecretFile(secret("warudo_in_key.txt"), "key"),
                              in_types=InboxTypes(folder / "inbox_types.json")),
+            StreamAvatarsConnection(tables.get("streamavatars", {}), SecretFile(secret("streamavatars_key.txt"), "key"),
+                                    points or _no_points, port=self._port,
+                                    program_path=lambda: program_path("streamavatars")),
             VeadotubeConnection(tables.get("veadotube", {}), events),
             TitsConnection(tables.get("tits", {}), events),
             StreamerbotConnection(tables.get("streamerbot", {}),
@@ -154,3 +166,7 @@ class BuiltInConnections:
     def _keep(self, platform: str, connection: Any) -> Any:
         self._made[platform] = connection
         return connection
+
+
+def _no_points() -> Any:
+    raise RuntimeError("this toolbox has no points")

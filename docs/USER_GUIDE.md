@@ -92,7 +92,7 @@ all** at the bottom of the menu gives every item an eye: click it to hide what y
 | **Flows** | What the toolbox does: boxes connected by wires, started by a trigger (a redeem, a follow, a key, a timer, a button). |
 | **Variables** | Values the flows remember (counters, texts, lists). |
 | **Overlay** | What shows on stream through a Browser source in OBS: **Alerts** and **Widgets**. |
-| **Tools** | Extra tools: your Twitch channel point rewards, **Points** (your own currency), and one per plugin (SAMMI decks as buttons). |
+| **Tools** | Extra tools: your Twitch channel point rewards, **Points** (your own currency), **Network devices** (find a lamp's or board's IP and MAC address), and one per plugin (SAMMI decks as buttons). |
 | **Connections** | One entry per program or service. Fill it in, press **Connect**. |
 | **Plugins** | Which plugins are loaded. |
 | **Learn** | How the toolbox works, step by step, and examples: **Add to my flows** copies one into the folder Examples (switched off). |
@@ -189,6 +189,9 @@ way to start (a channel point reward, a follow, a key, a timer, ...): each trigg
 wired like Start, and its orange dots are what happened (who redeemed, what they typed). A box reading those dots
 gets nothing when another Start box started the run. The **Input** box holds the values a button or another
 flow gives the flow. **Test run** tries it at once, from the Start box you pick.
+
+Before you change a flow: **Used in ... places** in its editor (or **Where it is used** in its ⋮ menu) lists the
+flows, Live buttons and templates that use it. A click on one opens it in a new window.
 
 Many flows? A flow's ⋮ menu (or its switch in the editor) and a folder's buttons have **Hide in list**: it is
 left out of the Flows page and its side list, and still runs. **Hidden (n)** at the top lists them again; a
@@ -351,8 +354,12 @@ something from its code, keep the `NOTICE` file with it, so people can see where
 ## One trigger for every platform
 
 Next to each platform's own triggers ("Follow" = Twitch, "Rumble follow", ...) there are the ones marked
-**(any platform)**: chat message, follow, sub, resub, gift subs, cheer, raid, redeem, stream online / offline.
-They start for every platform you connected; the Start box's `platform` says which one it was. Alerts and
+**(any platform)**: chat message, follow, sub, resub, gift subs, donation, raid, redeem, paid redeem, stream
+online / offline. They start for every platform you connected; the Start box's `platform` says which one it was
+(the ⓘ next to a Start box's name lists the connections and their event). **Donation** is one-time money:
+Twitch Bits (currency "bits"), a YouTube Super Chat or Super Sticker, a Rumble rant, a Fansly tip. **Paid
+redeem** is something paid for that happens: a Twitch Power-up or Bits combo, a StreamSocket extension event.
+Tips from StreamElements, Streamlabs or Ko-fi are **Tip**. Alerts and
 widgets work this way too: a Rumble follow plays your Follow alert (its flow starts on "Follow (any
 platform)").
 
@@ -373,6 +380,21 @@ checks `gift` with an If box; the "Alert: Sub" flow's trigger already leaves gif
 
 Hard to make happen for a test? The last real one of every trigger is kept as a file in
 `cache\last_triggers\` in your settings folder, and a flow's **Test run** starts with its values.
+
+## Network devices (find an IP address without the router)
+
+**Tools → Network devices → Search** lists what is in your home network: name, IP address and MAC address, each
+with a copy button. Don't know which one it is? Switch the device off, search, switch it on, wait a minute and search
+again: it is marked as new. A device that is off, asleep or in another network (guest Wi-Fi) isn't in the list.
+
+The router may give a device another IP address later; its MAC address stays. So in a flow, don't type the IP: use
+**Network · Find device**. **Choose device** opens the same search and keeps the device's IP and MAC in the box. Build
+the address with its `ip`, e.g. Build text `http://{ip}/relay/0?turn=on` into a Web request. *found* leads on to the
+request, *not_found* runs when the device isn't there.
+
+Each run asks only the address the device had last (mostly 0.1 to 1.2 seconds). Only when it isn't there any more, the
+whole network is searched, and at most once a minute while the device stays away. Switch **Save a new IP address** on
+and the box keeps the new address in the saved flow; nothing else in the flow changes.
 
 ## Points (your own currency)
 

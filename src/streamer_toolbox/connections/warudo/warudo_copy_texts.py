@@ -2,7 +2,7 @@ import json
 import uuid
 from typing import Any
 
-# Warudo's own type ids, from his export (11-21: temp/feedback/warudo/)
+# Warudo's own type ids, from his export (11-21: temp/feedback/archive/warudo/)
 ASSET_TYPE = "com.veasu.templatedwebsocketasset"  # the plugin's "Send Websocket Asset"
 ON_ACTION = "61445859-8471-4baa-88d6-b186773bd40d"  # On WebSocket Action
 SET_PROPERTY = "38f1c043-559d-478b-a465-feba333e6c90"  # Set Asset Property

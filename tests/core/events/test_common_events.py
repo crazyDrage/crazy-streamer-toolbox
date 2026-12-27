@@ -27,8 +27,18 @@ class TestCommonEvents(unittest.IsolatedAsyncioTestCase):
         redeemed = common("streamsocket.event", {"event": "Lizard", "event_id": "ev1", "bits": 100, "user": "Kit",
                                                  "user_id": "7", "categories": [], "test": False,
                                                  "platform": "twitch"})
-        self.assertEqual((redeemed["reward"], redeemed["cost"], redeemed["reward_id"], redeemed["source"]),
-                         ("Lizard", 100, "ev1", "streamsocket.event"))
+        self.assertEqual((redeemed["reward"], redeemed["cost"], redeemed["currency"], redeemed["source"]),
+                         ("Lizard", 100, "bits", "streamsocket.event"))
+        self.assertEqual(SAME["streamsocket.event"], "paid_redeem")
+        bits = common("twitch.cheer", {"user": "Kit", "bits": 300, "message": "hi", "platform": "twitch"})
+        self.assertEqual((bits["amount"], bits["currency"], bits["message"]), (300, "bits", "hi"))
+        rant = common("rumble.rant", {"user": "Kit", "amount": 5, "message": "go", "platform": "rumble"})
+        self.assertEqual((SAME["rumble.rant"], rant["amount"], rant["currency"]), ("donation", 5, "USD"))
+        chat_paid = common("youtube.superchat", {"user": "Kit", "amount": 2, "currency": "EUR", "platform": "youtube"})
+        self.assertEqual((chat_paid["amount"], chat_paid["currency"]), (2, "EUR"))
+        power = common("twitch.power_up", {"user": "Kit", "bits": 50, "kind": "celebration", "message": "",
+                                           "platform": "twitch"})
+        self.assertEqual((SAME["twitch.power_up"], power["reward"], power["cost"]), ("paid_redeem", "celebration", 50))
         twitch = common("twitch.redeem", {"user": "Kit", "user_login": "kit", "reward": "Hug", "input": "now",
                                           "cost": 50, "reward_id": "r1", "redemption_id": "x", "platform": "twitch"})
         self.assertEqual((twitch["reward"], twitch["input"], twitch["user_login"]), ("Hug", "now", "kit"))

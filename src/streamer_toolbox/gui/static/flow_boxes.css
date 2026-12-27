@@ -13,11 +13,12 @@
 .tb-flow-area .tb-drawflow { height: var(--tb-flow-height); }
 /* a box is rows of 24 px: the title's row, then one per dot. The dots sit in their own columns left and
    right of the rows (Drawflow); flow_boxes.js (tbFlowAlignDots) moves each dot level with its row.
-   His 12-15: as wide as its texts need, 200 to 300 px; a longer text takes a second line, then ends in "…" */
+   His 12-15: as wide as its texts need, 200 to 300 px; a longer text takes a second line, then ends in "…".
+   His 12-23: the Box width setting (BoxWidth) sets these three: fixed, or as wide as the text from ... to ... */
 .tb-drawflow .drawflow .drawflow-node {
-  width: max-content;
-  min-width: 200px;
-  max-width: 300px;
+  width: var(--tb-box-w, max-content);
+  min-width: var(--tb-box-min, 200px);
+  max-width: var(--tb-box-max, 300px);
   padding: 8px 12px;
   align-items: flex-start;
   border-radius: 3px;

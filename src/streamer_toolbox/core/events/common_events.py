@@ -9,9 +9,14 @@ SAME = {
     "twitch.sub": "sub", "rumble.sub": "sub", "youtube.member": "sub", "fansly.sub": "sub",
     "twitch.resub": "resub", "youtube.member_milestone": "resub",
     "twitch.gift": "gift", "rumble.gift": "gift", "youtube.gift_members": "gift",
-    "twitch.cheer": "cheer",
+    # one-time money (his 12-27: "for all platforms one common name"): Bits, Super Chat, Super Sticker, rant, Fansly tip
+    "twitch.cheer": "donation", "youtube.superchat": "donation", "youtube.supersticker": "donation",
+    "rumble.rant": "donation", "fansly.tip": "donation",
     "twitch.raid": "raid",
-    "twitch.redeem": "redeem", "streamsocket.event": "redeem",
+    "twitch.redeem": "redeem",
+    # paid for, but a thing that happens (his 12-27: "paid redeem ... paid TTS would count in the same category"):
+    # Twitch Power-ups and Bits combos, StreamSocket extension redeems
+    "twitch.power_up": "paid_redeem", "streamsocket.event": "paid_redeem",
     "twitch.online": "online", "youtube.online": "online", "rumble.online": "online",
     "twitch.offline": "offline", "youtube.offline": "offline", "rumble.offline": "offline",
 }
@@ -24,8 +29,10 @@ FIELDS: dict[str, dict[str, Any]] = {
     "sub": {"user": "", "user_login": "", "user_id": "", "tier": 1, "gift": False, "role": "viewer"},
     "resub": {"user": "", "user_login": "", "user_id": "", "tier": 1, "months": 0, "message": "", "role": "viewer"},
     "gift": {"user": "", "user_login": "", "user_id": "", "amount": 1, "tier": 1, "anonymous": False, "role": "viewer"},
-    "cheer": {"user": "", "user_login": "", "user_id": "", "bits": 0, "message": "", "anonymous": False,
-              "role": "viewer"},
+    "donation": {"user": "", "user_login": "", "user_id": "", "amount": 0, "currency": "", "message": "",
+                 "anonymous": False, "role": "viewer"},
+    "paid_redeem": {"user": "", "user_login": "", "user_id": "", "reward": "", "input": "", "cost": 0,
+                    "currency": "", "role": "viewer"},
     "raid": {"user": "", "user_login": "", "user_id": "", "viewers": 0, "role": "viewer"},
     "redeem": {"user": "", "user_login": "", "user_id": "", "reward": "", "input": "", "cost": 0, "reward_id": "",
                "redemption_id": "", "role": "viewer"},
@@ -40,9 +47,12 @@ class CommonEvents:
     saying where it came from. So a flow or an alert for "a follow" works for every platform he connects, now
     and later; one that should only run for Twitch keeps using the Twitch event, or checks `platform`.
 
-    chat, follow, sub, resub, gift, cheer, raid, redeem, online, offline. A redeem is a Twitch channel point
-    redeem or an event redeemed in the StreamSocket Events extension (reward = its name, cost = its bits).
-    A YouTube membership counts as a sub, a member milestone as a resub. `source` names the platform's event."""
+    chat, follow, sub, resub, gift, donation, raid, redeem, paid_redeem, online, offline. A redeem is a Twitch
+    channel point redeem. A donation is one-time money: Twitch Bits (currency "bits"), a YouTube Super Chat or
+    Super Sticker, a Rumble rant, a Fansly tip (USD). A paid redeem is something paid for that happens: a Twitch
+    Power-up or Bits combo (reward = its kind), an event redeemed in the StreamSocket Events extension (reward =
+    its name); cost = its bits. A YouTube membership counts as a sub, a member milestone as a resub. `source`
+    names the platform's event. Tips (StreamElements, Streamlabs, Ko-fi, ...) are the event "tip" of their own."""
 
     def __init__(self, events: EventBus) -> None:
         self._events = events
@@ -58,8 +68,14 @@ def common(kind: str, data: dict[str, Any]) -> dict[str, Any]:
     same = SAME[kind]
     given = dict(data)
     if kind == "streamsocket.event":
-        given = {**given, "reward": data.get("event", ""), "reward_id": data.get("event_id", ""),
-                 "cost": data.get("bits", 0)}
+        given = {**given, "reward": data.get("event", ""), "cost": data.get("bits", 0), "currency": "bits"}
+    if kind == "twitch.power_up":
+        given = {**given, "reward": data.get("kind", ""), "input": data.get("message", ""),
+                 "cost": data.get("bits", 0), "currency": "bits"}
+    if kind == "twitch.cheer":
+        given = {**given, "amount": data.get("bits", 0), "currency": "bits"}
+    if kind in ("rumble.rant", "fansly.tip"):  # both say dollars
+        given.setdefault("currency", "USD")
     if kind == "youtube.member_milestone":
         given["months"] = data.get("months", 0)
     found = {key: given.get(key, empty) for key, empty in FIELDS[same].items()}

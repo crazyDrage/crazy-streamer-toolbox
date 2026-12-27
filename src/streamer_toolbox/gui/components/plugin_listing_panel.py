@@ -6,9 +6,11 @@ from nicegui import background_tasks, ui
 from streamer_toolbox.core.app_version import is_newer, version_numbers
 from streamer_toolbox.core.system.toolbox_restart import ToolboxRestart
 from streamer_toolbox.gui.components.header_notice import HeaderNotice
+from streamer_toolbox.gui.components.local_install_dialog import LocalInstallDialog
 from streamer_toolbox.gui.components.type_chips import TypeChips
 from streamer_toolbox.plugins.listed_plugin import ListedPlugin
 from streamer_toolbox.plugins.listing_addresses import FILE_NAME, MAIN_LISTING
+from streamer_toolbox.plugins.local_plugin_installer import LocalPluginInstaller
 from streamer_toolbox.plugins.plugin_installer import PluginInstaller
 from streamer_toolbox.plugins.plugin_listings import PluginListings
 from streamer_toolbox.plugins.plugin_systems import runs_here, system_names
@@ -31,8 +33,10 @@ class PluginListingPanel:
     toolbox's name."""
 
     def __init__(self, listings: PluginListings, installer: PluginInstaller, restart: ToolboxRestart,
-                 notices: dict[str, HeaderNotice] | None = None, check: Callable[[], bool] = lambda: False) -> None:
+                 notices: dict[str, HeaderNotice] | None = None, check: Callable[[], bool] = lambda: False,
+                 local: LocalPluginInstaller | None = None) -> None:
         self._listings = listings
+        self.local = local  # Install from this PC (a folder or zip), also on the Plugins overview
         self._installer = installer
         self._restart = restart
         self._notices = notices if notices is not None else {}
@@ -54,6 +58,10 @@ class PluginListingPanel:
         ui.label("Plugins from the listing files below. A plugin is code from the internet: it can do everything "
                  "the toolbox can. Install only what you trust.").classes("text-sm opacity-80")
         self.restart_line()
+        if self.local is not None:
+            ui.button("Install from this PC", icon="folder_open", on_click=lambda: self.ask_local()) \
+                .props("outline no-caps dense").tooltip("A plugin folder or zip: your own for testing, or one "
+                                                        "downloaded for a PC without internet")
         with ui.input("Search", on_change=lambda e: self._searched(e.value)).props("outlined dense clearable") \
                 .classes("w-full sm:w-80").add_slot("prepend"):
             ui.icon("search")
@@ -223,6 +231,17 @@ class PluginListingPanel:
                 ui.button("Cancel", on_click=dialog.close).props("flat no-caps")
                 ui.button("Remove", icon="delete", on_click=remove).props("unelevated no-caps color=negative")
         dialog.open()
+
+    def ask_local(self, path: str = "", after: Callable[[], None] = lambda: None) -> None:
+        """Install from this PC: a folder or zip; a plugin with the same id is replaced only when he says so."""
+        if self.local is None:
+            return
+
+        def done(what: str) -> None:
+            self._done(what)
+            after()
+
+        LocalInstallDialog(self.local, done).open(path)
 
     def _done(self, what: str) -> None:
         self._done_now.append(what)

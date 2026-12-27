@@ -5,6 +5,8 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -51,13 +53,23 @@ class LinuxPython:
         archive = self._cache / name
         if not archive.is_file():
             archive.parent.mkdir(parents=True, exist_ok=True)
-            urllib.request.urlretrieve(f"{prefix}/{name.replace('+', '%2B')}", archive)
+            archive.write_bytes(_read(f"{prefix}/{name.replace('+', '%2B')}"))
         if hashlib.sha256(archive.read_bytes()).hexdigest() != checksum:
             archive.unlink()
             raise ValueError(f"{name} does not have the checksum its release lists; it was removed, try again")
         return archive
 
 
-def _read(url: str) -> bytes:
-    with urllib.request.urlopen(url, timeout=30) as answer:
-        return answer.read()
+def _read(url: str, tries: int = 3, wait: float = 5.0) -> bytes:
+    """GitHub's files, tried again after a short wait (v0.8.0-alpha.3: the Linux build stopped after 1 s, most
+    likely one failed answer from GitHub)."""
+    for left in range(tries - 1, -1, -1):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as answer:
+                return answer.read()
+        except (urllib.error.URLError, TimeoutError) as e:
+            if not left:
+                raise
+            print(f"{url}: {e}; again in {wait:.0f} s", flush=True)
+            time.sleep(wait)
+    raise AssertionError("not reached")

@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from streamer_toolbox.core.alerts.alert_item import AlertItem
 from streamer_toolbox.core.alerts.alert_rule import AlertRule
 from streamer_toolbox.core.deck.deck import Deck
 from streamer_toolbox.core.deck.deck_button import DeckButton
@@ -25,7 +26,8 @@ class TestExportFinder(unittest.TestCase):
         self.sound = folder / "ding.mp3"
         self.sound.write_bytes(b"mp3")
         self.box.events.add("cheer")
-        self.box.alerts.save(AlertRule("cheer", "Cheer", image=str(self.picture), event="cheer"))
+        self.box.alerts.save(AlertRule("cheer", "Cheer", items=(AlertItem("picture", file=str(self.picture)),),
+                                         event="cheer"))
         self.box.variables.set("cheers", 3)
         self.box.flows.save(Flow("thanks", "Thanks", (FlowNode("n1", "sound.play", {"file": str(self.sound)}),)))
         self.box.flows.save(Flow("event_cheer", "Event: cheer", (

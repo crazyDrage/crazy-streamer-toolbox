@@ -15,6 +15,7 @@ from streamer_toolbox.core.testing.test_view import TestView
 from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.gui.components.flow_editor.flow_draft import FlowDraft
 from streamer_toolbox.gui.components.flow_editor.flow_editor import FlowEditor
+from streamer_toolbox.gui.components.flow_uses_window import FlowUsesWindow
 
 
 class FlowEditorPage:
@@ -27,7 +28,8 @@ class FlowEditorPage:
                  box_filters: BoxFilterStore | None = None, switched_off: SwitchedOff | None = None,
                  last_events: LastEvents | None = None, test_view: TestView | None = None,
                  trigger_accounts: Callable[[str], list[str]] | None = None,
-                 practices: PracticeBook | None = None) -> None:
+                 practices: PracticeBook | None = None, uses: FlowUsesWindow | None = None) -> None:
+        self._uses = uses
         self._practices = practices
         self._last_events = last_events
         self._trigger_accounts = trigger_accounts
@@ -64,4 +66,4 @@ class FlowEditorPage:
         FlowEditor(draft, old_name, self._library, self._actions, self._runner, self._variables,
                    self._box_files, self._trigger_choices, self._box_filters,
                    self._switched_off, self._last_events, self._test_view, self._trigger_accounts,
-                   self._practices).build()
+                   self._practices, self._uses).build()

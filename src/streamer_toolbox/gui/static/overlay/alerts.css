@@ -1,12 +1,11 @@
 /* The alerts overlay: see-through page, one alert at a time. Change the look of every alert with OBS's "Custom
    CSS" on the Browser source, e.g.  :root { --alert-accent: #ffb347; --alert-size: 56px; }
-   An alert's own look (Overlay → Alerts → Look and animation) wins over these. */
+   An alert's own look (Overlay → Alerts → its page) and its items' own settings win over these. */
 :root {
   --alert-accent: #a78bfa;
   --alert-color: #ffffff;
   --alert-size: 44px;
   --alert-font: "Segoe UI", "Noto Sans", system-ui, sans-serif;
-  --alert-media-height: calc(var(--vh) * 45);
   --alert-fade: 400ms;
   /* one percent of the screen: plain vh / vw in OBS; the toolbox's shrunk preview frames set them so sizes
      stay what they are on the real canvas */
@@ -24,6 +23,23 @@ html, body {
 #stage {
   position: fixed;
   inset: 0;
+}
+
+/* the whole alert (it comes in and goes out) and the canvas its items are on (its own steps move it): both as
+   big as the screen */
+.alert, .moves {
+  position: absolute;
+  inset: 0;
+}
+
+.alert {
+  animation-duration: var(--alert-fade);
+  animation-timing-function: ease;
+  animation-fill-mode: both;
+}
+
+/* the list of items that aren't in free position sits at the top, middle or bottom */
+.moves {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -32,61 +48,37 @@ html, body {
   box-sizing: border-box;
 }
 
-#stage.center { justify-content: center; }
-#stage.bottom { justify-content: flex-end; }
+.moves.center { justify-content: center; }
+.moves.bottom { justify-content: flex-end; }
 
-/* an alert dragged to its own spot: its middle sits at left / top (percent of the screen) */
+/* a list dragged to its own spot: its middle sits at left / top (percent of the screen) */
 .spot.free {
   position: absolute;
   transform: translate(-50%, -50%);
 }
 
-.alert {
+.list {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  animation-duration: var(--alert-fade);
-  animation-timing-function: ease;
-  animation-fill-mode: both;
 }
 
-.alert.above { flex-direction: column-reverse; }
-
-.alert .media {
-  position: relative;
-  display: flex;
+/* an item in free position: left / top (percent of the canvas) is where its anchor sits: the middle of its top
+   edge, or with align-left / align-right its top left / top right corner (so a name starts at the left edge of
+   its box on a card, and a message that wraps grows downwards inside its box) */
+.item.free {
+  position: absolute;
+  transform: translate(-50%, 0);
+  width: max-content;
+  max-width: calc(var(--vw) * 90);  /* unless it has a width of its own */
 }
 
-.alert .media > img, .alert .media > video {
-  max-height: var(--alert-media-height);
-  max-width: calc(var(--vw) * 80);
-  user-select: none;
-}
+.item.free.align-left { transform: none; }
+.item.free.align-right { transform: translate(-100%, 0); }
 
-/* a picture height set in the alert's look: exactly that high (a small gif grows), not only "at most" */
-.alert.sized .media > img, .alert.sized .media > video {
-  height: var(--alert-media-height);
-  object-fit: contain;
-}
-
-/* once the picture's own shape is known (alerts.js sets --alert-aspect = width / height): as high as set, but not
-   wider than the screen allows, and the box is exactly the picture (pieces on it and the resize handle sit on
-   the picture, not on an empty margin around it) */
-.alert.sized.measured .media > img, .alert.sized.measured .media > video {
-  height: min(var(--alert-media-height), calc(var(--vw) * 80 / var(--alert-aspect)));
-  max-height: none;
-}
-
-.alert .words {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-/* a piece of the words: the text line, the name, the amount, their message */
-.alert .part {
+/* a text item */
+.item-text {
   font-family: var(--alert-font);
   font-size: var(--alert-size);
   font-weight: 800;
@@ -94,56 +86,56 @@ html, body {
   text-align: center;
   text-shadow: 0 0 6px #000, 0 2px 4px #000, 0 0 2px #000;
   overflow-wrap: anywhere;
+  max-width: calc(var(--vw) * 80);
 }
 
-.alert .part b, .alert .part-name, .alert .part-amount {
-  color: var(--alert-accent);
+.item-text b { color: var(--alert-accent); }
+
+/* an outline of its own instead of the shadow: the stroke is drawn under the letters, so only its outer half
+   shows (alerts.js sets twice the width) */
+.item-text.outlined {
+  text-shadow: none;
+  -webkit-text-stroke: var(--outline-width) var(--outline-color, #000);
+  paint-order: stroke fill;
 }
 
-/* a piece with a most number of lines: the rest is cut with "…" */
-.alert .part .clamp {
+/* a text with a most number of lines: the rest is cut with "…" */
+.item-text .clamp {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.alert .part-message {
-  font-size: calc(var(--alert-size) * 0.6);
-  font-weight: 600;
-  max-width: calc(var(--vw) * 70);
+/* a picture, gif or video: its own size, at most 45 % of the screen high and 80 % wide; with a size of its own
+   exactly that high (alerts.js), its width follows */
+.item-picture, .item-video {
+  position: relative;
+  display: flex;
 }
 
-/* a piece on the picture: left / top (percent of the picture) is where its anchor sits: the middle of its top
-   edge, or with align-left / align-right its top left / top right corner (so a name starts at the left edge of
-   its box on a card, and a message that wraps grows downwards inside its box) */
-.alert .part.over {
-  position: absolute;
-  transform: translate(-50%, 0);
-  width: max-content;
-  max-width: calc(var(--vw) * 80);  /* may be wider than a small picture, unless it has a width of its own */
-}
-
-/* a picture or video piece (his round 85): as high as the piece's size says (alerts.js), its own shape */
-.alert .part-picture img, .alert .part-picture video {
+.item-picture > img, .item-video > video {
   display: block;
-  height: 100%;
-  width: auto;
+  max-height: calc(var(--vh) * 45);
+  max-width: calc(var(--vw) * 80);
   user-select: none;
 }
 
-.alert .part.over.part-picture { width: auto; }
+.item.sized > img, .item.sized > video {
+  height: 100%;
+  width: auto;
+  max-height: none;
+  max-width: none;
+}
 
-.alert .part.over.align-left { transform: none; }
-.alert .part.over.align-right { transform: translate(-100%, 0); }
+.item.free.item-picture, .item.free.item-video { width: auto; max-width: none; }
 
-/* the look editor's frame */
-body.edit .alert { cursor: grab; touch-action: none; }
-body.edit .spot.moving .alert { cursor: grabbing; }
+/* the alert editor's frame */
+body.edit .list { cursor: grab; touch-action: none; }
+body.edit .spot.moving .list { cursor: grabbing; }
 /* clicked: the arrow keys move it */
-body.edit .alert.marked { outline: 3px solid var(--alert-accent); outline-offset: 6px; }
-body.edit .part.draggable.marked { outline-style: solid; }
+body.edit .marked { outline: 3px solid var(--alert-accent); outline-offset: 6px; }
 
-body.edit .part.draggable {
+body.edit .item.draggable {
   cursor: move;
   outline: 3px dashed var(--alert-accent);
   outline-offset: 8px;
@@ -151,8 +143,10 @@ body.edit .part.draggable {
   user-select: none;
 }
 
-/* the corner of the picture that is dragged to make it bigger or smaller */
-body.edit .media .resize {
+body.edit .item.draggable.marked { outline-style: solid; }
+
+/* the corner of a picture or video that is dragged to make it higher or lower */
+body.edit .item .resize {
   position: absolute;
   right: -14px;
   bottom: -14px;
@@ -164,16 +158,11 @@ body.edit .media .resize {
   box-shadow: 0 0 6px #000;
   cursor: nwse-resize;
   touch-action: none;
+  z-index: 1;
 }
 
-body.edit .media .resize.upper {
-  top: -14px;
-  bottom: auto;
-  cursor: nesw-resize;
-}
-
-/* the side of a piece on the picture that is dragged to set how wide it may be: on its dashed outline */
-body.edit .part.draggable .widen {
+/* the side of a free text that is dragged to set how wide it may be: on its dashed outline */
+body.edit .item.draggable .widen {
   position: absolute;
   right: -20px;
   top: 50%;
@@ -188,7 +177,7 @@ body.edit .part.draggable .widen {
   touch-action: none;
 }
 
-body.edit .part.draggable .widen.left { right: auto; left: -20px; }
+body.edit .item.draggable .widen.left { right: auto; left: -20px; }
 
 /* the fade in is the fade out played backwards (ease turned around): with plain ease it was at 77 % after a
    third of its time and looked much shorter than the fade out, which lingers near nothing (his round 74) */
@@ -208,3 +197,6 @@ body.edit .part.draggable .widen.left { right: auto; left: -20px; }
 @keyframes alert-out-slide_up { to { transform: translateY(calc(var(--vh) * -100)); } }
 @keyframes alert-out-slide_down { to { transform: translateY(calc(var(--vh) * 100)); } }
 @keyframes alert-out-zoom { to { opacity: 0; transform: scale(0.5); } }
+
+/* a locked item (his round 106): a thin grey outline, no handles, the mouse goes through to what is under it */
+body.edit .item.free.locked { outline: 1px dotted rgba(160, 160, 160, 0.8); outline-offset: 4px; }

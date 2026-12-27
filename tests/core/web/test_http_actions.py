@@ -56,6 +56,14 @@ class TestHttpActions(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ConnectionError, "can't reach"):
             await WebRequest(httpx.MockTransport(down)).run("http://board/status")
 
+    async def test_go_on_without_an_answer(self) -> None:
+        for error in (httpx.ConnectError, httpx.ReadTimeout):
+            def down(request: httpx.Request, error=error) -> httpx.Response:
+                raise error("nobody", request=request)
+
+            answer = await WebRequest(httpx.MockTransport(down)).run("http://board/status", no_answer_ok=True)
+            self.assertEqual(answer, {"status": 0, "ok": False, "body": ""})
+
 
 if __name__ == "__main__":
     unittest.main()

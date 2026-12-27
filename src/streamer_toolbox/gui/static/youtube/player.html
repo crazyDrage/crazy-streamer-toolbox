@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>toolbox youtube</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  #player { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<script>
+// The toolbox's YouTube page for an OBS Browser source (his 12-23: "a box which is taking a youtube link and
+// plays in OBS ... No downloading"). YouTube's own player plays it; this page only sends its address along (YouTube
+// refuses a player without one: Error 153) and tells the toolbox when it plays, ends or fails.
+(() => {
+  const q = new URLSearchParams(location.search);
+  const video = q.get("v") || "";
+  const play = q.get("play") || "";
+  const start = Math.max(0, parseInt(q.get("start") || "0", 10) || 0);
+  const tell = (state, more) => fetch("/youtube/state", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(Object.assign({play, state}, more || {})),
+  }).catch(() => {});
+  if (!/^[A-Za-z0-9_-]{11}$/.test(video)) { tell("error", {error: "2"}); return; }
+  let player = null;
+  // captions off: some videos turn them on by themselves, and the module loads only once it plays
+  const noCaptions = (p) => {
+    try { p.setOption("captions", "track", {}); } catch (error) {}
+    try { p.unloadModule("captions"); } catch (error) {}
+    try { p.unloadModule("cc"); } catch (error) {}
+  };
+  let told = false;
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player("player", {
+      videoId: video,
+      playerVars: {autoplay: 1, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1,
+                   cc_load_policy: 0,
+                   fs: 0, start, origin: location.origin},
+      events: {
+        onReady: (e) => {
+          e.target.unMute();  // an autoplaying player starts muted; OBS's own volume decides
+          e.target.setVolume(100);
+          noCaptions(e.target);
+          e.target.playVideo();
+        },
+        onStateChange: (e) => {
+          if (e.data === YT.PlayerState.PLAYING && !told) {
+            told = true;
+            e.target.unMute();
+            noCaptions(e.target);
+            tell("playing", {seconds: e.target.getDuration() || 0});
+          } else if (e.data === YT.PlayerState.ENDED) {
+            tell("ended", {seconds: e.target.getDuration() || 0});
+          }
+        },
+        onError: (e) => tell("error", {error: String(e.data)}),
+      },
+    });
+  };
+  const api = document.createElement("script");
+  api.src = "https://www.youtube.com/iframe_api";
+  api.onerror = () => tell("error", {error: "no internet: YouTube's player didn't load"});
+  document.head.appendChild(api);
+})();
+</script>
+</body>
+</html>

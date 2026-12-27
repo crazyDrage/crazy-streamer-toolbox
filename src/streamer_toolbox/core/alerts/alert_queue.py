@@ -176,17 +176,15 @@ class AlertQueue:
                 self._showing = False
 
     def payload(self, alert: Alert) -> dict[str, Any]:
-        """What an overlay page gets for one alert (also the look editor's frame, without the line): its files
-        under their random names, never a path of this PC."""
+        """What an overlay page gets for one alert (also the look editor's frame, without the line): its items,
+        their files under random names, never a path of this PC. An alert without items (a Show alert box) gets
+        them from its picture, text, message and sound."""
         _check_files(alert)
-        parts = [{**part, "file": self._url(part["file"]), "video": _is_video(part["file"])} if part.get("file")
-                 else part for part in alert.parts] \
-            or [{"kind": kind, "text": text} for kind, text in (("text", alert.text), ("message", alert.message))
-                if text]
-        return {"id": uuid.uuid4().hex[:8], "text": alert.text, "message": alert.message, "parts": parts,
-                "highlights": [h for h in alert.highlights if h],
-                "image": self._url(alert.image), "video": _is_video(alert.image),
-                "sound": self._url(alert.sound), "seconds": alert.shown_seconds,
+        items = list(alert.items) or _plain_items(alert)
+        return {"id": uuid.uuid4().hex[:8], "text": alert.text, "rule": alert.rule,
+                "items": [{**item, "file": self._url(item["file"]), "video": _is_video(item["file"])}
+                          if item.get("file") else item for item in items],
+                "highlights": [h for h in alert.highlights if h], "seconds": alert.shown_seconds,
                 "volume": max(0.0, min(float(alert.volume), 1.0)), "look": alert.look.to_dict()}
 
     def _url(self, file: str) -> str:
@@ -206,16 +204,28 @@ class AlertQueue:
 
 
 def _check_files(alert: Alert) -> None:
-    pieces = [("picture piece", str(part.get("file") or "")) for part in alert.parts]
-    for what, file in (("picture", alert.image), ("sound", alert.sound), *pieces):
+    items = [(f"{item.get('kind', 'picture')} item", str(item.get("file") or "")) for item in alert.items]
+    for what, file in (("picture", alert.image), ("sound", alert.sound), *items):
         if file and not Path(file).is_file():
             raise FileNotFoundError(f"the alert's {what} isn't there: {file}")
 
 
+def _plain_items(alert: Alert) -> list[dict[str, Any]]:
+    """A Show alert box's picture, text, message (smaller) and sound as items."""
+    items = [{"kind": "sound", "file": alert.sound}] if alert.sound else []
+    if alert.image:
+        items.append({"kind": "picture", "file": alert.image})
+    items += [{"kind": "text", "text": text, **size} for text, size in ((alert.text, {}),
+                                                                        (alert.message, {"size": 26}))
+              if text]
+    return [{**item, "index": n} for n, item in enumerate(items)]
+
+
 def _urls(payload: dict[str, Any]) -> list[str]:
-    """The file names a sent alert uses: its picture, sound and picture pieces."""
-    return [payload.get("image", ""), payload.get("sound", ""),
-            *(str(part.get("file") or "") for part in payload.get("parts", []) if isinstance(part, dict))]
+    """The file names a sent alert uses: its items' files (one sent before round 104: picture, sound, pieces)."""
+    items = [*payload.get("items", []), *payload.get("parts", [])]
+    return [str(payload.get("image") or ""), str(payload.get("sound") or ""),
+            *(str(item.get("file") or "") for item in items if isinstance(item, dict))]
 
 
 def _is_video(file: str) -> bool:

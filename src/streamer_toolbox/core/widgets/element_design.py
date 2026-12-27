@@ -14,7 +14,7 @@ from streamer_toolbox.core.widgets.widget import Widget
 HTML = '<div id="toolbox-element"></div>\n<script src="/static/overlay/element.js"></script>'
 CANVAS = (1920, 1080)
 KINDS = {"text": "Text", "image": "Picture or GIF", "video": "Video", "audio": "Sound", "shape": "Shape",
-         "goal": "Goal bar", "latestTicker": "Recent names", "eventList": "Event list"}
+         "goal": "Goal bar", "latestTicker": "Recent names", "eventList": "Event list", "alert": "Alert"}
 # what a goal bar can count (a key of the session data, "<kind>-<what>.<count or amount>")
 GOALS = {"follower-session.count": "Followers this stream", "subscriber-session.count": "Subs this stream",
          "cheer-session.amount": "Bits this stream", "tip-session.amount": "Tips this stream",
@@ -34,7 +34,7 @@ NEWEST = {"top": "At the top (the others move down)", "bottom": "At the bottom (
 LIST_ANIMATIONS = {"": "Just there", "fade": "Fade in", "slide": "Slide in", "pop": "Pop"}
 # a new entry's first look: what happened
 ENTRY_TEXTS = {"follower": "{user} followed", "subscriber": "{user} subscribed",
-               "communityGiftPurchase": "{user} gifted {amount} subs", "cheer": "{user} cheered {bits} bits",
+               "communityGiftPurchase": "{user} gifted {amount} subs", "cheer": "{user} cheered {amount} bits",
                "raid": "{user} raided with {viewers}", "tip": "{user} tipped {currency}{amount}",
                "message": "{user}: {message}"}
 # what an alert's amount is, per event (a variation: "only from 100 bits")
@@ -64,7 +64,7 @@ ANIMATIONS_OUT = {"": "Just gone", "fade": "Fade out", "slide_up": "Slide out up
 REACTIONS = {"pop": "Pop", "shake": "Shake", "jump": "Jump", "pulse": "Pulse", "spin": "Spin", "flash": "Flash",
              "none": "No move (only Update text)"}
 # a reaction of before (the alerts' events) → the event type (Overlay → Events) it is now (his 12-11: any of them)
-OLD_REACT = {"follower": "follow", "subscriber": "sub", "communityGiftPurchase": "community_gift", "cheer": "cheer",
+OLD_REACT = {"follower": "follow", "subscriber": "sub", "communityGiftPurchase": "community_gift", "cheer": "donation",
              "raid": "raid", "tip": "tip"}
 ENDINGS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
            ".webp": "image/webp", ".svg": "image/svg+xml", ".apng": "image/apng",
@@ -318,8 +318,9 @@ class ElementDesign:
         if kind not in KINDS:
             raise ValueError(f"not a kind of piece: {kind!r}")
         alert = bool(self.event_of(layer))
-        if alert and kind == "eventList":
-            raise ValueError("an event list goes in a layer that is always there")
+        if alert and kind in ("eventList", "alert"):
+            raise ValueError(f"{'an event list' if kind == 'eventList' else 'an Alert piece'} goes in a layer that "
+                             "is always there")
         width, height = self.canvas()
         piece: dict[str, Any] = {"type": kind, "media": [], "mimeType": f"{kind}/*"}
         if kind == "text":
@@ -358,6 +359,10 @@ class ElementDesign:
             piece.update(mimeType="", toolbox={"list": _list_settings({})},
                          style={"left": _px(40), "top": _px(max(height / 2 - 300, 0)), "width": "600px",
                                 "height": _px(min(600, height))})
+        elif kind == "alert":  # one of the Alerts tool's alerts, shrunk into a 16:9 box (his round 105)
+            piece.update(mimeType="", toolbox={"alert": {"id": ""}},
+                         style={"left": _px(width / 2 - 320), "top": _px(height / 2 - 180), "width": "640px",
+                                "height": "360px"})
         if kind == "video" or kind == "audio":
             piece["volume"] = 1
         if kind == "audio":
@@ -438,28 +443,65 @@ class ElementDesign:
         self.piece(layer, name).setdefault("fillStyle", {})["backgroundColor"] = color
 
     def goal(self, layer: int, name: str) -> dict[str, Any]:
-        """A goal bar's {value: what it counts (GOALS), target, label: its words, {value} {target} {percent}
-        filled in}."""
+        """A goal bar's {variable: the variable it counts, by its name in texts (his round 105: "the goal should
+        use variables"; "" = `value`), value: what it counts of the stream data (GOALS), target, label: its
+        words, {value} {target} {percent} filled in}."""
         found = (self.piece(layer, name).get("toolbox") or {}).get("goal") or {}
-        return {"value": found.get("value") if found.get("value") in GOALS else "follower-session.count",
+        return {"variable": str(found.get("variable") or ""),
+                "value": found.get("value") if found.get("value") in GOALS else "follower-session.count",
                 "target": _plain_number(found.get("target") or 10),
                 "label": str(found.get("label") if found.get("label") is not None else "{value} / {target}")}
 
     def set_goal(self, layer: int, name: str, **changes: Any) -> None:
         now = {**self.goal(layer, name), **changes}
+        now["variable"] = str(now["variable"] or "").strip()
         if now["value"] not in GOALS:
             raise ValueError(f"a goal bar can't count {now['value']!r}")
         now["target"] = _plain_number(max(float(now["target"] or 1), 1))
         self.piece(layer, name).setdefault("toolbox", {})["goal"] = now
 
+    def alert(self, layer: int, name: str) -> str:
+        """The id of the Alerts tool's alert an Alert piece shows ("" = none picked yet)."""
+        return str(((self.piece(layer, name).get("toolbox") or {}).get("alert") or {}).get("id") or "")
+
+    def set_alert(self, layer: int, name: str, alert_id: str) -> None:
+        self.piece(layer, name).setdefault("toolbox", {})["alert"] = {"id": str(alert_id or "").strip()}
+
+    def hidden(self, layer: int, name: str) -> bool:
+        """The piece is hidden until a flow shows it (box Widget item; his 12-27: the heart rate "disabled by
+        default, and enable at connecting the heart rate monitor")."""
+        return bool((self.piece(layer, name).get("toolbox") or {}).get("hidden"))
+
+    def set_hidden(self, layer: int, name: str, hidden: bool) -> None:
+        toolbox = self.piece(layer, name).setdefault("toolbox", {})
+        if hidden:
+            toolbox["hidden"] = True
+        else:
+            toolbox.pop("hidden", None)
+
+    def item_names(self) -> list[str]:
+        """Every piece's name, once, layer by layer: what the box Widget item switches (a name in several layers
+        switches all of them)."""
+        names: dict[str, None] = {}
+        for layer, _title in self.layers():
+            names.update(dict.fromkeys(self.pieces(layer)))
+        return list(names)
+
+    def starts_hidden(self, item: str) -> bool:
+        """A piece of that name is hidden until a flow shows it."""
+        return any(item in self.pieces(layer) and self.hidden(layer, item) for layer, _title in self.layers())
+
     def ticker(self, layer: int, name: str) -> dict[str, Any] | None:
-        """A ticker of the editor's: {kind (TICKERS), count, amount: theirs after the name, between, look
-        (TICKER_LOOKS), seconds: one round}; None for a StreamElements one (its text says what it shows)."""
+        """A ticker of the editor's: {variable: a list variable whose entries it names, by its name in texts (his
+        round 105; "" = `kind`), kind (TICKERS: the stream data's recent ones), count, amount: theirs after the
+        name, between, look (TICKER_LOOKS), seconds: one round}; None for a StreamElements one (its text says what
+        it shows)."""
         piece = self.piece(layer, name)
         found = (piece.get("toolbox") or {}).get("ticker")
         if not isinstance(found, dict):
             return None
-        return {"kind": found.get("kind") if found.get("kind") in TICKERS else "follower",
+        return {"variable": str(found.get("variable") or ""),
+                "kind": found.get("kind") if found.get("kind") in TICKERS else "follower",
                 "count": max(1, min(int(found.get("count") or 10), 25)), "amount": bool(found.get("amount")),
                 "between": str(found.get("between") if found.get("between") is not None else " "),
                 "look": found.get("look") if found.get("look") in TICKER_LOOKS else "run",
@@ -473,9 +515,11 @@ class ElementDesign:
         piece = self.piece(layer, name)
         seconds = max(float(now.pop("seconds", 10) or 10), 1)
         now["count"] = max(1, min(int(now["count"]), 25))
+        now["variable"] = str(now.get("variable") or "").strip()
         piece.setdefault("toolbox", {})["ticker"] = now
         piece.setdefault("animation", {}).setdefault("static", {})["animationDuration"] = _seconds(seconds)
-        piece["text"] = [{"content": f"{{session.twitch.{now['kind']}-latest.name}}"}]  # what it names
+        # what it names (a variable's ticker: nothing of the stream data)
+        piece["text"] = [{"content": "" if now["variable"] else f"{{session.twitch.{now['kind']}-latest.name}}"}]
         piece.setdefault("style", {})["whiteSpace"] = "pre" if now["look"] == "lines" else "nowrap"
 
     def event_list(self, layer: int, name: str) -> dict[str, Any]:
@@ -714,10 +758,11 @@ class ElementDesign:
                 found.add(state["categoryId"])
             for name, piece in self.pieces(number).items():
                 found.update(KIND_OF.findall(self.text(number, name)))
-                if piece.get("type") == "goal":
-                    found.add(self.goal(number, name)["value"].split("-")[0])
+                goal = self.goal(number, name) if piece.get("type") == "goal" else None
+                if goal and not goal["variable"]:  # a variable reaches the widget by itself
+                    found.add(goal["value"].split("-")[0])
                 ticker = self.ticker(number, name) if piece.get("type") == "latestTicker" else None
-                if ticker:
+                if ticker and not ticker["variable"]:
                     found.add(ticker["kind"])
                 if piece.get("type") == "eventList":
                     found.update(entry["event"] for entry in self.event_list(number, name)["entries"]

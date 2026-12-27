@@ -11,6 +11,7 @@ from streamer_toolbox.core.deck.deck_images import KINDS, DeckImages
 from streamer_toolbox.core.flows.flow_library import FlowLibrary
 from streamer_toolbox.gui.components.file_dialog import FileDialog
 from streamer_toolbox.gui.components.flow_editor.action_picker import ActionPicker
+from streamer_toolbox.gui.components.time_of_day_button import TimeOfDayButton
 
 ICONS = ("play_arrow", "stop", "bolt", "star", "favorite", "celebration", "music_note", "volume_up", "videocam",
          "movie", "photo_camera", "mic", "face", "pets", "emoji_nature", "local_fire_department", "water_drop",
@@ -172,6 +173,8 @@ class DeckButtonDialog:
                 if files is not None:
                     ui.button(icon="folder_open", on_click=lambda f=field, k=files: self._pick_file(f, k)) \
                         .props("flat round dense").tooltip("Pick a file on this PC")
+                if name in self._actions.get(action).times:  # an input of kind Time (his 12-24)
+                    TimeOfDayButton.add(field)
             if asks:  # his 11-28: per field, "don't ask" next to what an empty one does
                 with ui.row().classes("items-center gap-2 -mt-3"):
                     ui.label(hint).classes("text-xs opacity-60")

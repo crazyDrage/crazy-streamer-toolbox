@@ -16,6 +16,7 @@ from streamer_toolbox.core.connections.not_connected_error import NotConnectedEr
 from streamer_toolbox.core.connections.setting_field import SettingField
 from streamer_toolbox.core.layout.box import Box
 from streamer_toolbox.core.interfaces.video_probe import VideoProbe
+from streamer_toolbox.core.youtube.youtube_plays import YoutubePlays
 from streamer_toolbox.connections.obs.lazy_obs_client import LazyObsClient
 from streamer_toolbox.connections.obs.obs_connection_error import ObsConnectionError
 from streamer_toolbox.connections.obs.obs_request_error import ObsRequestError
@@ -33,6 +34,7 @@ from streamer_toolbox.core.actions.json_boxes import JsonBoxes
 from streamer_toolbox.core.values.value_kind import ValueKind
 from streamer_toolbox.core.values.value_kinds import ValueKinds
 from streamer_toolbox.connections.obs.obs_read_actions import ObsReadActions
+from streamer_toolbox.connections.obs.obs_animation_actions import ObsAnimationActions
 from streamer_toolbox.connections.obs.obs_scene_actions import ObsSceneActions
 from streamer_toolbox.connections.obs.obs_source_actions import ObsSourceActions
 from streamer_toolbox.connections.obs.obs_status import ObsStatus
@@ -53,7 +55,11 @@ class ObsConnection(ConnectionBase):
     retry_when_down = True
 
     def __init__(self, config: ObsConfig, probe: VideoProbe,
-                 client_factory: Callable[[str, str], Any] = simpleobsws.WebSocketClient) -> None:
+                 client_factory: Callable[[str, str], Any] = simpleobsws.WebSocketClient,
+                 youtube: YoutubePlays | None = None, port: int = 8850) -> None:
+        """youtube and port: the toolbox's YouTube page, for Play YouTube video (his 12-23)."""
+        self._youtube = youtube
+        self._port = port
         super().__init__({"url": "ws://127.0.0.1:4455", "password": ""},
                          {"enabled": config.enabled, "url": config.url, "password": config.password})
         self._fit_targets = config.fit_targets
@@ -140,9 +146,9 @@ class ObsConnection(ConnectionBase):
                       setting=requests.source_names)])
         ObsRequestActions(self.call).add_to(actions)
         ObsInputActions(self.call).add_to(actions)
-        for boxes in (ObsMediaPlayback(requests), ObsAudioActions(requests), ObsOutputActions(requests),
+        for boxes in (ObsMediaPlayback(requests, youtube=self._youtube, port=self._port), ObsAudioActions(requests), ObsOutputActions(requests),
                       ObsFilterActions(requests), ObsNewSourceActions(requests), ObsPlacementActions(requests),
-                      ObsSceneActions(requests), ObsReadActions(requests)):
+                      ObsSceneActions(requests), ObsReadActions(requests), ObsAnimationActions(requests)):
             boxes.add_to(actions)
         JsonBoxes(JSON_BOXES, kinds).add_to(actions, "obs", requests)
         for box in (SwitchScene(self), GetCurrentScene(self)):

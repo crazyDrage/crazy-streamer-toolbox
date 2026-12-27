@@ -16,7 +16,9 @@ class PluginManifest:
         plugins/<id>/
           plugin.json   {"id", "name", "version", "api_version"; optional "description", "author",
                          "main" (default "main.py"), "class" (default: the one ToolboxPlugin in main),
-                         "types" (plugin_types ids, like a listing's: ["bot", "game"])}
+                         "types" (plugin_types ids, like a listing's: ["bot", "game"]),
+                         "requires" (other plugins it needs: ["smart_home_base"], or with the lowest
+                         version {"smart_home_base": "0.2.0"}; his 12-27)}
           main.py       the entry point: its ToolboxPlugin's register(ctx) adds everything the plugin has
           lib/          the plugin's other Python classes (main.py: from .lib.thing import Thing)
           resources/    pictures, default settings, JS, ... (ctx.resources, ctx.resource_url)
@@ -32,6 +34,7 @@ class PluginManifest:
     description: str = ""
     author: str = ""
     types: tuple[str, ...] = ()
+    requires: tuple[tuple[str, str], ...] = ()  # (plugin id, lowest version or "")
 
     @property
     def resources(self) -> Path:
@@ -62,4 +65,23 @@ class PluginManifest:
             raise ValueError(f'{path}: types must be a list of words, like ["bot", "game"] (got {types!r})')
         return cls(data["id"], str(data["name"]), str(data["version"]), int(data["api_version"]), path.parent,
                    main, class_name, str(data.get("description", "")), str(data.get("author", "")),
-                   tuple(dict.fromkeys(t.strip().lower() for t in types if t.strip())))
+                   tuple(dict.fromkeys(t.strip().lower() for t in types if t.strip())),
+                   _requires(path, data.get("requires", [])))
+
+
+def _requires(path: Path, given) -> tuple[tuple[str, str], ...]:
+    """["a", "b"] or {"a": "0.2.0", "b": ""} → (("a", ""), ("b", "")) / (("a", "0.2.0"), ("b", ""))."""
+    pairs = list(given.items()) if isinstance(given, dict) else \
+        [(name, "") for name in given] if isinstance(given, list) else None
+    if pairs is None or not all(isinstance(n, str) and ID_PATTERN.match(n) and isinstance(v, str) for n, v in pairs):
+        raise ValueError(f'{path}: requires must name plugin ids, like ["other"] or {{"other": "0.2.0"}} '
+                         f"(got {given!r})")
+    return tuple((name, version.strip()) for name, version in pairs)
+
+
+def version_tuple(version: str) -> tuple[int, ...]:
+    """"0.10.2" → (0, 10, 2); what isn't a number counts as 0 ("1.2.0-dev.1" → (1, 2, 0))."""
+    parts = []
+    for part in version.split("-")[0].split("."):
+        parts.append(int(part) if part.isdigit() else 0)
+    return tuple(parts)

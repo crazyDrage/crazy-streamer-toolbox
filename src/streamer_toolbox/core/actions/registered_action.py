@@ -15,7 +15,7 @@ LightProvider = Callable[[str, str], Awaitable[None]]  # (choice, colour): show 
 CATEGORY_TITLES = {"obs": "OBS", "vts": "VTube Studio", "sammi": "SAMMI", "mixitup": "Mix It Up",
                    "twitch": "Twitch", "flow": "Flows", "logic": "Logic", "var": "Variables", "sound": "Sound",
                    "file": "Files", "list": "Lists", "json": "JSON", "popup": "Popups", "data": "Data",
-                   "video": "Video", "object": "Objects", "text": "Text", "web": "Web",
+                   "video": "Video", "object": "Objects", "text": "Text", "web": "Web", "network": "Network",
                    "system": "Programs", "time": "Time", "viewer": "Viewers",
                    "alert": "Alerts", "tip": "Tips", "widget": "Widgets",
                    "vnyan": "VNyan", "warudo": "Warudo", "veadotube": "veadotube mini",
@@ -154,6 +154,10 @@ class RegisteredAction:
     # {field: the field its list follows}: the field's options provider is called with that field's value (Get
     # variable's Name lists the variables of its Group, his 12-08)
     follows: dict[str, str] = field(default_factory=dict)
+    # fields that hold a date / time format (%H:%M): the form gets a button that opens a builder (his 12-22)
+    time_formats: tuple[str, ...] = ()
+    # fields that hold a time of day (20:00): the form gets a clock to pick it (his 12-24)
+    times: tuple[str, ...] = ()
     # set by the registry for a connection with several accounts (ActionRegistry.accounts_for): is its Multiple
     # accounts switch on; the box then has an Account field (AccountHandler)
     accounts: Callable[[], bool] | None = None

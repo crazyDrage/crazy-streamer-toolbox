@@ -6,7 +6,7 @@ from typing import Any
 
 from streamer_toolbox.core.alerts import alert_starters
 from streamer_toolbox.core.alerts.alert_input import AlertInput
-from streamer_toolbox.core.alerts.alert_rule import AlertRule, default_parts
+from streamer_toolbox.core.alerts.alert_rule import AlertRule, default_items
 from streamer_toolbox.core.files.write_whole import write_whole
 
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
@@ -33,6 +33,8 @@ class AlertStore:
         self.unstarted: list[tuple[AlertRule, str]] = []
         self._before = ""  # the file from before round 65, as it was
         if isinstance(saved, list):
+            if any(isinstance(d, dict) and "items" not in d for d in saved):
+                self.keep_copy("alerts.before_round_104.json")  # before alerts were made of items
             self._rules = {r.id: r for r in (AlertRule.from_dict(d) for d in saved if isinstance(d, dict) and d.get("id"))}
         else:  # no file yet, or the one from before round 65 (kept as it was, next to it: see started)
             self._before = path.read_text(encoding="utf-8") if path.is_file() else ""
@@ -58,8 +60,8 @@ class AlertStore:
         event type (its inputs follow the event's values: EventUsers)."""
         if not text and any(i.name == "user" for i in inputs):
             text = "{user}"
-        rule = AlertRule(self.free_id(name), name.strip() or "New alert", inputs, text=text,
-                         parts=default_parts(inputs), event=event)
+        rule = AlertRule(self.free_id(name), name.strip() or "New alert", inputs,
+                         items=default_items(inputs, text), event=event)
         self.save(rule)
         return rule
 

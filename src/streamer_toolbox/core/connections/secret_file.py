@@ -14,6 +14,10 @@ class SecretFile:
         self._where = where  # where the streamer finds it, for the message when the file is empty
         self._field = field  # where he types it in the toolbox
 
+    def typed_in(self, field: str) -> None:
+        """Where he types it, when that is decided later (a plugin's key goes to its connection's tab)."""
+        self._field = field
+
     def read(self) -> str:
         """The secret; ValueError with words the streamer can act on while the file is missing or empty."""
         secret = self.read_or_empty()

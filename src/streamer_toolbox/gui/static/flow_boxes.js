@@ -557,15 +557,17 @@ function tbFlowRightClick(el, editor) {
     if (node) {
       const id = Number(node.id.replace("node-", ""));
       const special = editor.drawflow.drawflow.Home.data[id].data.special;
-      if (special) {  // Manual Start and Input can't be copied or deleted; a trigger's Start box can be deleted
+      const many = window.tbFlowPicked.has(id) && window.tbFlowPicked.size > 1 ? window.tbFlowPicked.size : 0;
+      if (special && !(many && special === "trigger")) {  // Manual Start and Input can't be copied or deleted
         const test = { label: "Test run…", icon: "play_circle", run: ask({ do: "test", node: id }) };
         const change = { label: "Change", icon: "edit", run: ask({ do: "change", node: id }) };
+        const copy = { label: "Copy", icon: "content_copy", run: ask({ do: "copy", node: id }) };
+        const twice = { label: "Duplicate", icon: "library_add", run: ask({ do: "duplicate", node: id }) };
         const remove = { label: "Delete", icon: "delete", danger: true, run: ask({ do: "delete", node: id }) };
         tbMenu(e.clientX, e.clientY, special === "input" ? [change] : special === "start" ? [test]
-          : [change, test, remove]);
+          : [change, copy, twice, test, remove]);
         return;
       }
-      const many = window.tbFlowPicked.has(id) && window.tbFlowPicked.size > 1 ? window.tbFlowPicked.size : 0;
       if (many) {  // several picked (his round 83): the menu is for all of them
         tbMenu(e.clientX, e.clientY, [
           { label: `Copy ${many} boxes`, icon: "content_copy", run: ask({ do: "copy", node: id }) },
@@ -713,3 +715,20 @@ window.tbFlowPanelClosed = function (panelId) {
 };
 
 window.tbFlowPhone = () => window.matchMedia("(max-width: 700px)").matches;  // same width as flow_boxes.css
+
+// his 12-23: the Box width setting (BoxWidth.css): the boxes take the new width, then their dots and wires follow
+window.tbFlowBoxWidth = function (vars) {
+  window.tbFlowWidthVars = vars;
+  const editor = window.tbFlow;
+  const el = editor && editor.container;
+  if (!el) return;
+  Object.entries(vars).forEach(([name, value]) => el.style.setProperty(name, value));
+  requestAnimationFrame(() => {
+    Object.keys(editor.drawflow.drawflow.Home.data).forEach((id) => {
+      const node = document.getElementById("node-" + id);
+      if (node) tbFlowAlignDots(editor, node);
+      editor.updateConnectionNodes("node-" + id);
+    });
+    tbFlowStubs(el, editor);
+  });
+};

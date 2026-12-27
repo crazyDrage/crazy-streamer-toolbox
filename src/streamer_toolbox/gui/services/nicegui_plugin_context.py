@@ -16,6 +16,7 @@ from streamer_toolbox.core.flows.box_signals import BoxSignals
 from streamer_toolbox.core.flows.current_box import started_at
 from streamer_toolbox.core.flows.retrigger import Retrigger, current_retrigger
 from streamer_toolbox.core.interfaces.confirm_service import ConfirmService
+from streamer_toolbox.core.popups.pick_answer import PickAnswer
 from streamer_toolbox.core.interfaces.connection import Connection
 from streamer_toolbox.core.interfaces.field_editor import FieldEditor
 from streamer_toolbox.gui.components.flow_editor.trigger_kinds import (TRIGGER_CHOICES, TRIGGER_INFO,
@@ -39,8 +40,10 @@ class NiceGuiPluginContext(PluginContext):
     def __init__(self, plugin_id: str, actions: ActionRegistry, ui_registry: UiRegistry,
                  confirm: ConfirmService, page_frame: PageFrame, folder: Optional[Path] = None,
                  config_folder: Optional[Path] = None, events: Optional[EventBus] = None,
-                 secrets: Optional[SecretsFolder] = None, is_on: Callable[[], bool] = lambda: True) -> None:
+                 secrets: Optional[SecretsFolder] = None, is_on: Callable[[], bool] = lambda: True,
+                 network_address: Callable[[], str] = lambda: "") -> None:
         self._id = plugin_id
+        self._network_address = network_address
         self._is_on = is_on  # switched off on the Plugins page: its triggers, listeners and page are quiet
         self._secrets = secrets or SecretsFolder(config_folder or Path("config"))
         self._events = events or EventBus()
@@ -59,6 +62,9 @@ class NiceGuiPluginContext(PluginContext):
     @property
     def plugin_id(self) -> str:
         return self._id
+
+    def network_address(self) -> str:
+        return self._network_address()
 
     def add_action(self, name: str, handler: ActionHandler, description: str = "", label: str = "",
                    **box: Any) -> None:
@@ -84,8 +90,10 @@ class NiceGuiPluginContext(PluginContext):
         for plugin_id, _, _, known in self._ui.secrets:
             if plugin_id == self._id and known.path.name == f"{self._id}_{name}.txt":
                 return known
-        file = SecretFile(self._secrets.path(f"{self._id}_{name}.txt"), label,
-                          field=f"its field on the plugin's card (Plugins → {self._id})")
+        connection = next((c for c in self._ui.connections if c.id == self._id), None)
+        field = f"its field under Connections → {connection.title}" if connection else \
+            f"its field on the plugin's card (Plugins → {self._id})"
+        file = SecretFile(self._secrets.path(f"{self._id}_{name}.txt"), label, field=field)
         self._ui.secrets.append((self._id, label, hint, file))
         return file
 
@@ -99,6 +107,9 @@ class NiceGuiPluginContext(PluginContext):
         if any(known.id == connection.id for known in self._ui.connections):
             raise ValueError("a plugin can add one connection")
         self._ui.connections.append(connection)
+        for plugin_id, _, _, file in self._ui.secrets:  # its keys are typed on its tab now (his 12-26)
+            if plugin_id == self._id:
+                file.typed_in(f"its field under Connections → {connection.title}")
 
     def add_trigger(self, event: str, title: str, fields: tuple[str, ...], icon: str = "bolt", pick: str = "",
                     example: str = "*", description: str = "",
@@ -157,6 +168,9 @@ class NiceGuiPluginContext(PluginContext):
 
     async def ask_yes_no(self, question: str, timeout: float = 20.0) -> Optional[bool]:
         return await self._confirm.ask(question, timeout)
+
+    async def ask_to_pick(self, question: str, items: list[Any], timeout: float = 60.0) -> PickAnswer:
+        return await self._confirm.pick(question, items, timeout)
 
     def add_tool(self, title: str, builder: Callable[[], None], icon: str = "build", description: str = "") -> None:
         self._ui.tools.append((self._id, title, icon, description, builder))

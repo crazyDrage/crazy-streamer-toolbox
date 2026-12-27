@@ -1,5 +1,6 @@
 import asyncio
 import re
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,8 @@ PULSOID_URL = "wss://dev.pulsoid.net/api/v1/data/real_time?access_token="
 WIDGET_CALL = "https://pulsoid.net/v1/api/public/rpc"  # what Pulsoid's own widget page asks; not in their API docs
 WIDGET_LINK = re.compile(r"pulsoid\.net/widget/view/([0-9a-fA-F-]{36})")
 DOCS = "https://docs.pulsoid.net/read-heart-rate/read-heart-rate-via-websocket"
+QUIET_AFTER = 15.0  # seconds without a heart rate: no longer connected (Pulsoid keeps sending about one a second)
+WAITING = "Pulsoid is reached, but no heart rate comes in (is the watch or strap measuring?)"
 
 
 class PulsoidConnection(LineConnection):
@@ -37,7 +40,11 @@ class PulsoidConnection(LineConnection):
       what the widget page itself asks (WIDGET_CALL, `getWidget`) and listens where that says (`ramielUrl`,
       the same feed with the widget's own token). Tried on the real service (2026-10-10): the heart rate comes
       as {"data": {"heartRate": 51}}. It is Pulsoid's own widget call, not a documented one: it can change.
-    Whoever has the link can read the heart rate, so it is kept like a token. Off until switched on."""
+    Whoever has the link can read the heart rate, so it is kept like a token. Off until switched on.
+
+    Connected means a heart rate comes in (his 12-23: the trigger Status change fired once at the start, as
+    Pulsoid keeps its line open with no watch measuring): with the line open and no number for QUIET_AFTER
+    seconds it shows connecting (WAITING), so "on connect" / "on disconnect" follow the watch."""
 
     id = "pulsoid"
     title = "Pulsoid"
@@ -46,7 +53,8 @@ class PulsoidConnection(LineConnection):
 
     def __init__(self, settings: dict[str, Any], token_path: Path, heart: HeartRate, url: str = PULSOID_URL,
                  connect: Callable[..., Any] = websockets.connect, retry_delay: float = 5.0,
-                 transport: httpx.AsyncBaseTransport | None = None, widget_call: str = WIDGET_CALL) -> None:
+                 transport: httpx.AsyncBaseTransport | None = None, widget_call: str = WIDGET_CALL,
+                 quiet_after: float = QUIET_AFTER) -> None:
         self._token = SecretFile(token_path, "token or widget link", "from your Pulsoid account")
         self._heart = heart
         self._address = url
@@ -54,6 +62,10 @@ class PulsoidConnection(LineConnection):
         self._widget_call = widget_call
         self._feed = ""  # the widget's feed address, once Pulsoid told it
         self._finder: asyncio.Task | None = None
+        self._quiet_after = quiet_after
+        self._last_beat = 0.0  # time.monotonic() of the last heart rate
+        self._line_up = False
+        self._quiet: asyncio.Task | None = None
         super().__init__({}, settings, connect, retry_delay)
 
     def fields(self) -> list[SettingField]:
@@ -74,13 +86,29 @@ class PulsoidConnection(LineConnection):
         await self.stop()
         self._set_status(ConnectionStatus(ConnectionState.CONNECTING, "connecting"))
         self._finder = asyncio.create_task(self._find_then_listen())
+        self._quiet = asyncio.create_task(self._watch_quiet())
 
     async def stop(self) -> None:
-        if self._finder is not None:
-            self._finder.cancel()
-            await asyncio.gather(self._finder, return_exceptions=True)
-            self._finder = None
+        for task in (self._finder, self._quiet):
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        self._finder = self._quiet = None
+        self._line_up = False
         await super().stop()
+
+    def _state(self, text: str) -> None:
+        self._line_up = text == "connected"
+        if self._line_up:  # connected only once a heart rate comes
+            self._set_status(ConnectionStatus(ConnectionState.CONNECTING, WAITING, self._facts()))
+        else:
+            super()._state(text)
+
+    async def _watch_quiet(self) -> None:
+        while True:
+            await asyncio.sleep(min(1.0, self._quiet_after / 2))
+            if self._status.ok and time.monotonic() - self._last_beat > self._quiet_after:
+                self._set_status(ConnectionStatus(ConnectionState.CONNECTING, WAITING, self._facts()))
 
     async def test(self, settings: dict[str, Any]) -> ConnectionStatus:
         try:
@@ -133,5 +161,15 @@ class PulsoidConnection(LineConnection):
 
     async def _message(self, message: dict[str, Any]) -> None:
         data = message.get("data")
-        if isinstance(data, dict):  # a token's feed says heart_rate, a widget's (the older form) heartRate
-            self._heart.beat(data.get("heart_rate", data.get("heartRate")), self.id)
+        if not isinstance(data, dict):
+            return
+        bpm = data.get("heart_rate", data.get("heartRate"))  # a token's feed says heart_rate, a widget's heartRate
+        try:
+            measured = int(bpm) > 0
+        except (TypeError, ValueError):
+            measured = False
+        if measured:
+            self._last_beat = time.monotonic()
+            if self._line_up and not self._status.ok:
+                self._set_status(ConnectionStatus(ConnectionState.CONNECTED, "", self._facts()))
+        self._heart.beat(bpm, self.id)

@@ -13,6 +13,7 @@ from contextvars import ContextVar
 from streamer_toolbox.core.flows.box_signals import ALONGSIDE, ALWAYS, NEXT, BoxSignals
 from streamer_toolbox.core.flows.box_wire import SETTINGS, WIRE_IN, field_of
 from streamer_toolbox.core.flows.flow import Flow
+from streamer_toolbox.core.flows.flow_input import FlowInput
 from streamer_toolbox.core.flows.flow_gate import FlowGate
 from streamer_toolbox.core.flows.flow_node import FlowNode
 from streamer_toolbox.core.flows.flow_run import FlowRun
@@ -111,7 +112,7 @@ class FlowRunner:
 
     async def _run(self, flow: Flow, event: dict[str, Any] | None, inputs: dict[str, Any] | None,
                    ended: asyncio.Future | None = None, start_at: str | None = None, start: str = START) -> FlowRun:
-        defaults = {i.name: i.default for i in flow.inputs if i.default is not None}
+        defaults = _defaults(flow)
         if start == START:
             event = {**_came_from(), **(event or {})}
         run = FlowRun(flow, event or {}, {**defaults, **(inputs or {})}, test=start_at is not None, ended=ended,
@@ -162,7 +163,7 @@ class FlowRunner:
     async def run_node(self, flow: Flow, node: FlowNode) -> Any:
         """Runs one box on its own (the editor's Test button); input placeholders get their defaults, data wires
         from boxes that run earlier in the flow use what those gave last time."""
-        run = FlowRun(flow, {}, {i.name: i.default for i in flow.inputs if i.default is not None}, test=True)
+        run = FlowRun(flow, {}, _defaults(flow), test=True)
         result = await self._call(run, node)
         if inspect.isasyncgen(result):  # For each / Loop on its own: just the (first) ports it would fire
             ports = []
@@ -223,13 +224,13 @@ class FlowRunner:
         kinds = {i.name: KINDS.get(i.kind) for i in flow.inputs if i.kind in KINDS}
         run_flow.__signature__ = inspect.Signature([
             inspect.Parameter(i.name, inspect.Parameter.KEYWORD_ONLY,
-                              default=inspect.Parameter.empty if i.default is None else i.default,
+                              default=inspect.Parameter.empty if i.default is None else _default(i),
                               annotation=kinds[i.name].annotation if i.name in kinds else inspect.Parameter.empty)
             for i in flow.inputs])
         extras: dict[str, Any] = {}  # an input's kind gives its field the kind's picker (a sound file, a colour)
         for name, kind in kinds.items():
-            if kind.extra == "colors":
-                extras["colors"] = (*extras.get("colors", ()), name)
+            if kind.extra in ("colors", "times"):  # a tuple of field names
+                extras[kind.extra] = (*extras.get(kind.extra, ()), name)
             elif kind.extra:
                 extras.setdefault(kind.extra, {})[name] = kind.setting
         self._actions.add(flow.action_name, run_flow, flow.description or f"Runs the flow {flow.label}", flow.label,
@@ -680,3 +681,20 @@ def _came_from() -> dict[str, str]:
     started that one stays), else what the caller set (a Live button, the API, MCP; the toolbox by default)."""
     came, came_id = started_by.get()
     return {FROM: FROM_FLOW if current_box.get() is not None else came, ID: came_id}
+
+
+def _defaults(flow: Flow) -> dict[str, Any]:
+    """The flow's inputs that have a default, each as its kind (an input left out of a run gets it)."""
+    return {i.name: _default(i) for i in flow.inputs if i.default is not None}
+
+
+def _default(flow_input: FlowInput) -> Any:
+    """An input's default as its kind: it is kept as text, so a Yes / no input's "true" would reach a box as
+    the text "true" (his 12-21: the plug strip got "on": "true" until the switch was flipped by hand). A default
+    that doesn't fit its kind stays as typed."""
+    if flow_input.kind in KINDS and flow_input.kind != "text":
+        try:
+            return KINDS.get(flow_input.kind).sent(flow_input.default)
+        except ValueError:
+            return flow_input.default
+    return flow_input.default

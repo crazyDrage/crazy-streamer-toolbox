@@ -10,7 +10,7 @@ port = 8850          # and the pages ask other devices for the [access] password
 
 [plugins]
 # Only these plugin ids are loaded; leave the line out to load every plugin found in plugins/.
-enabled = ["hello"]
+# enabled = ["my_plugin"]
 
 # Who may call the HTTP API. A caller is recognised by its token (sent as "Authorization: Bearer <token>"
 # or "X-Toolbox-Token: <token>"), or with local = true by calling from this PC without a token.

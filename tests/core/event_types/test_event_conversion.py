@@ -28,6 +28,7 @@ from streamer_toolbox.core.upgrades.chat_emotes_upgrade import ChatEmotesUpgrade
 from streamer_toolbox.core.upgrades.emoji_dict_upgrade import EmojiDictUpgrade
 from streamer_toolbox.core.upgrades.profile_picture_upgrade import ProfilePictureUpgrade
 from streamer_toolbox.core.upgrades.rumble_accounts_upgrade import RumbleAccountsUpgrade
+from streamer_toolbox.core.upgrades.donation_upgrade import DonationUpgrade
 from streamer_toolbox.core.upgrades.settings_upgrades import SettingsUpgrades
 from streamer_toolbox.core.upgrades.settings_version import SETTINGS_VERSION
 from streamer_toolbox.core.variables.variable_store import VariableStore
@@ -79,10 +80,10 @@ class TestEventConversion(unittest.TestCase):
         alerts = self._round_65_alerts()
         before = (self.folder / "alerts.json").read_text(encoding="utf-8")
         EventConversion(self.events, self.widgets, alerts, self.flows).run()
-        cheer = alerts.get("cheer")
+        cheer = alerts.get("cheer")  # the event cheer is donation since 12-27: its amount is amount there
         self.assertEqual((cheer.event, [i.name for i in cheer.inputs], cheer.amount_input),
-                         ("cheer", ["user", "bits"], "bits"))
-        self.assertEqual(cheer.alert_for({"user": "Kit", "bits": 5}).text, "Kit cheered 5!")
+                         ("donation", ["user", "amount"], "amount"))
+        self.assertEqual(cheer.alert_for({"user": "Kit", "amount": 5}).text, "Kit cheered 5!")
         lizard = alerts.get("lizard")
         self.assertEqual((lizard.event, self.events.get("lizard").values[0].default), ("lizard", "3"))
         self.assertEqual((self.folder / ALERTS_BEFORE).read_text(encoding="utf-8"), before)
@@ -94,10 +95,10 @@ class TestEventConversion(unittest.TestCase):
                                             FlowNode("n2", "widget.send.goal.progress", {"done": "1"}))))
         EventConversion(self.events, self.widgets, alerts, self.flows).run()
         cheer, goal = self.flows.get("old").nodes
-        self.assertEqual((cheer.action, cheer.params), ("event.send.cheer",
-                                                        {"user": "x", "bits": "5", "only_to": "alert cheer"}))
+        self.assertEqual((cheer.action, cheer.params), ("event.send.donation",
+                                                        {"user": "x", "amount": "5", "only_to": "alert cheer"}))
         self.assertEqual((goal.action, goal.params), ("event.send.progress", {"done": "1", "only_to": "widget goal"}))
-        self.assertTrue(self.events.flow_made("cheer"))  # sent already: no flow of its own on top
+        self.assertTrue(self.events.flow_made("donation"))  # sent already: no flow of its own on top
 
     def test_an_alerts_own_box_found_later_becomes_a_send_box(self) -> None:
         """His answer 2 b: the alerts' own boxes are gone; one in a flow brought in later still works."""
@@ -119,7 +120,8 @@ class TestEventConversion(unittest.TestCase):
             EmojiDictUpgrade(lambda: []), ChatEmotesUpgrade(self.flows, lambda: []),
             BuildObjectUpgrade(self.flows), EmoteBoxesUpgrade(self.flows), RoleIconUpgrade(lambda: []),
             SharedChatUpgrade(lambda: []), KeepEmotesUpgrade(self.flows), ButtonIdsUpgrade(lambda: 0),
-            AllSourcesUpgrade(self.flows)]).flow
+            AllSourcesUpgrade(self.flows),
+            DonationUpgrade(self.flows, alerts, self.widgets, lambda: False, lambda: [])]).flow
         old = 'label = "Old"\n[[nodes]]\nid = "n1"\naction = "alert.play.follow"\nparams = { user = "x" }\n'
         node = self.flows.import_file(old, "old.toml")[0].nodes[0]
         self.assertEqual((node.action, node.params), ("event.send.follow", {"user": "x", "only_to": "alert follow"}))

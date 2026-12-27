@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from streamer_toolbox.core.alerts.alert_input import AlertInput
+from streamer_toolbox.core.alerts.alert_item import AlertItem
 from streamer_toolbox.core.alerts.alert_rule import AlertRule
 from streamer_toolbox.core.event_types.event_value import EventValue
 from streamer_toolbox.core.exports.toolbox_export import ToolboxExport
@@ -22,11 +23,14 @@ class TestReplaceSettings(unittest.TestCase):
         picture = folder / "party.gif"
         picture.write_bytes(b"gif")
         self.theirs.events.add("cheer")
-        self.theirs.alerts.save(AlertRule("cheer", "Their cheer", text="{user} cheers!", image=str(picture),
+        self.theirs.alerts.save(AlertRule("cheer", "Their cheer",
+                                            items=(AlertItem("text", text="{user} cheers!"),
+                                                   AlertItem("picture", file=str(picture))),
                                           seconds=9, event="cheer", on=False,
                                           inputs=(AlertInput("viewer", "text", "Fox"),)))
         self.mine.events.add("bits")
-        self.mine.alerts.save(AlertRule("mine", "My bits", text="old", seconds=3, event="bits", on=True))
+        self.mine.alerts.save(AlertRule("mine", "My bits", items=(AlertItem("text", text="old"),), seconds=3,
+                                          event="bits", on=True))
         self.mine_inputs = self.mine.alerts.get("mine").inputs
         self.assertNotIn("viewer", [i.name for i in self.mine_inputs])
 
@@ -44,7 +48,7 @@ class TestReplaceSettings(unittest.TestCase):
         self.assertEqual(("My bits", "bits", True), (rule.name, rule.event, rule.on))
         self.assertEqual(self.mine_inputs, rule.inputs)  # its event's values, not those of the other event
         self.assertEqual(("{user} cheers!", 9), (rule.text, rule.seconds))
-        self.assertEqual(b"gif", Path(rule.image).read_bytes())  # its picture came along, into media/
+        self.assertEqual(b"gif", Path(rule.items[-1].file).read_bytes())  # its picture came along, into media/
         self.assertIn("Their cheer", said)
         self.assertEqual(before, sorted(r.id for r in self.mine.alerts.all()))  # nothing else came in
 

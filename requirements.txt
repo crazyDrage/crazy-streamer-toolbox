@@ -9,6 +9,7 @@ pillow==13.0.0        # the tray icon's picture, for pystray (7.3 MB download on
 bleak==3.1.0          # Bluetooth heart rate strap (connection Heart rate (Bluetooth), his Coospo H808S); 2026-12-02
 pywebview==6.2.1 ; sys_platform == "win32"  # the toolbox's own window whose X can ask first (brings pythonnet,
                       # bottle, proxy_tools, clr_loader, cffi; ~19 MB); 2026-12-13, his go ("ask before closing")
+ifaddr==0.2.0        # this PC's own networks, for Tools → Network devices (nicegui brings it already); 2026-12-21
 fonttools==4.68.0     # reads a font file's name, license and embedding flags (Settings → Fonts, MIT); 2026-11-18
 # Twitch: no library, own small client on httpx + websockets (twitchAPI was broken last time, his note)
 # dev only, not needed to run the toolbox (so not installed from here): py-spy==0.4.2, to see what a running

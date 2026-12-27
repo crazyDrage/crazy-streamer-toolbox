@@ -7,7 +7,7 @@ from streamer_toolbox.plugins.plugin_loader import API_VERSION, WEB_BOXES
 
 MAIN = '''"""{name}: the entry point. register(ctx) adds everything the plugin has, one class per thing.
 
-How: docs/PLUGINS.md. One of every kind (a trigger, a connection, a tool, ...): plugins/example/."""
+How: docs/PLUGINS.md. One of every kind (a trigger, a connection, a tool, ...): plugins/examples/example/."""
 from streamer_toolbox.core.interfaces.plugin_context import PluginContext
 from streamer_toolbox.core.interfaces.toolbox_plugin import ToolboxPlugin
 

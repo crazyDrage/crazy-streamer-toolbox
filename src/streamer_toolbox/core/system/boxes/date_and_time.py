@@ -11,6 +11,7 @@ class DateAndTime(TimeBox):
            "text in your format (e.g. %H:%M = 21:05, %d.%m.%Y = 01.10.2026; empty = 2026-10-01 21:05)"
     group = "Time"
     live = True
+    time_formats = ("format",)  # his 12-22: a builder with buttons and examples
     outputs = {"hour": "number", "minute": "number", "second": "number", "weekday": "text",
                "date": "text", "time": "text", "timestamp": "number", "text": "text"}
 

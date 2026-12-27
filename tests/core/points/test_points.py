@@ -69,6 +69,32 @@ class TestPoints(unittest.IsolatedAsyncioTestCase):
         await earner.handle("twitch.chat", {"user": "Kit", "user_login": "kit", "platform": "twitch"})
         self.assertEqual((await earner.pay(), self.store.get("kit")), (1, 20))
 
+    async def test_a_chat_message_pays_but_spamming_doesnt(self) -> None:
+        now = [1000.0]
+        earner = PointEarner(self.store, PointRules.from_dict({"enabled": True, "per_message": 2,
+                                                               "message_seconds": 30}), clock=lambda: now[0])
+        kit = {"user": "Kit", "user_login": "kit", "platform": "twitch", "user_id": "7"}
+        await earner.handle("twitch.chat", kit)
+        await earner.handle("twitch.chat", kit)  # 0 s later: too soon
+        now[0] += 29
+        await earner.handle("twitch.chat", kit)  # 29 s after the paid one: still too soon
+        self.assertEqual(self.store.get("kit"), 2)
+        now[0] += 1
+        await earner.handle("twitch.chat", kit)
+        await earner.handle("youtube.chat", {"user": "Ann", "platform": "youtube"})
+        self.assertEqual((self.store.get("kit"), self.store.get("Ann", "youtube")), (4, 2))
+        await earner.handle("twitch.chat", {"user": "Nightbot", "user_login": "nightbot", "platform": "twitch"})
+        self.assertEqual(self.store.get("nightbot"), 0)  # on the "never" list
+        await earner.handle("twitch.offline", {"platform": "twitch"})
+        now[0] += 60
+        await earner.handle("twitch.chat", kit)
+        self.assertEqual(self.store.get("kit"), 4)  # only while live
+        earner.rules = PointRules.from_dict({"enabled": True, "per_message": 2, "source": "mixitup"})
+        await earner.handle("twitch.online", {"platform": "twitch"})
+        now[0] += 60
+        await earner.handle("twitch.chat", kit)
+        self.assertEqual(self.store.get("kit"), 4)  # Mix It Up gives them out itself
+
     async def test_lurkers_earn_too_when_twitch_lists_them_and_the_stream_is_on(self) -> None:
         live = {"on": True}
 

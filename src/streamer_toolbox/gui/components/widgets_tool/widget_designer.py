@@ -26,13 +26,13 @@ from streamer_toolbox.gui.components.widgets_tool.design_piece_panel import EVEN
 HEAD = ('<link rel="stylesheet" href="/static/widget_designer.css"><script src="/static/widget_designer.js"></script>'
         '<script src="/static/overlay/event_entry.js"></script>')
 ICONS = {"text": "title", "image": "image", "video": "movie", "audio": "volume_up", "latestTicker": "view_carousel",
-         "shape": "crop_square", "goal": "flag", "eventList": "view_list"}
+         "shape": "crop_square", "goal": "flag", "eventList": "view_list", "alert": "campaign"}
 # what the canvas draws a piece as (widget_designer.js)
 DRAWN = {"text": "text", "latestTicker": "text", "image": "image", "video": "video", "shape": "shape",
-         "goal": "goal", "eventList": "eventList"}
+         "goal": "goal", "eventList": "eventList", "alert": "alert"}
 # what pulling a piece's corner does: a text gets bigger as a whole, a shape or a goal bar wider and higher on
 # their own, the others only wider (a picture's height follows)
-RESIZE = {"text": "scale", "shape": "free", "goal": "free", "eventList": "free"}
+RESIZE = {"text": "scale", "shape": "free", "goal": "free", "eventList": "free", "alert": "free"}
 SIZES = {"1920x1080": "1920 × 1080 (full screen)", "1280x720": "1280 × 720", "1920x200": "1920 × 200 (a bar)",
          "800x600": "800 × 600", "1080x1920": "1080 × 1920 (standing)"}
 # an alert layer's event → the test button's event (Overlay → Widgets' test events)
@@ -205,7 +205,7 @@ class WidgetDesigner:
             return
         DesignPiecePanel(self._design, self._layer, self._picked, self._change, self._pick_file, self._uploaded,
                          self._try_reaction, self._align, self._list_panel, self._users.event_types,
-                         self._hub.variables).build()
+                         self._hub.variables, lambda: {r.id: r.title for r in self._users.alerts()}).build()
 
     def _list_panel(self) -> None:
         DesignListPanel(self._design, self._layer, self._picked, self._change, self._windows, self._store_file,
@@ -289,7 +289,7 @@ class WidgetDesigner:
                                    if isinstance(v, (str, int, float))}}
                 ticker = self._design.ticker(number, name) if piece.get("type") == "latestTicker" else None
                 if ticker:
-                    entry["parts"] = DesignValues.ticker(ticker, session)
+                    entry["parts"] = DesignValues.ticker(ticker, session, variables=variables)
                     entry["highlight"] = piece.get("highlightedStyle") or {}
                 elif kind == "text":
                     # an event's values it updates on show an example (72, not [heart_rate]): placed as on stream
@@ -300,7 +300,8 @@ class WidgetDesigner:
                     entry["highlight"] = piece.get("highlightedStyle") or {}
                 elif kind == "goal":
                     goal = self._design.goal(number, name)
-                    count = DesignValues.fill(f"{{session.twitch.{goal['value']}}}", session)[0][0]
+                    shown = f"[{goal['variable']}]" if goal["variable"] else f"{{session.twitch.{goal['value']}}}"
+                    count = DesignValues.fill(shown, session, variables)[0][0]
                     value = float(count) if count.replace(".", "", 1).isdigit() else 0
                     percent = min(100, int(value / max(float(goal["target"]), 1) * 100))
                     entry["percent"] = percent
@@ -309,6 +310,11 @@ class WidgetDesigner:
                         .replace("{target}", f"{float(goal['target']):g}").replace("{percent}", f"{percent}%")
                 elif kind == "shape":
                     pass
+                elif kind == "alert":
+                    picked = self._design.alert(number, name)
+                    rule = next((r for r in self._users.alerts() if r.id == picked), None)
+                    entry["label"] = f"Alert: {rule.title}" if rule else \
+                        ("Alert: pick one on the right" if not picked else f"Alert {picked} (gone)")
                 elif kind == "eventList":
                     entry["list"] = self._design.event_list(number, name)
                     for one in entry["list"]["entries"]:

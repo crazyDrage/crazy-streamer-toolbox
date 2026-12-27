@@ -104,6 +104,10 @@
     } else if (piece.kind === "text") {
       if (box.style.whiteSpace === "nowrap") box.style.overflow = "hidden";  // a ticker: one line, cut off
       words(box, piece);
+    } else if (piece.kind === "alert") {  // one of the Alerts tool's alerts: a frame with its name (it plays on stream)
+      box.style.outline = "1px dashed rgba(128, 128, 128, 0.6)";
+      box.classList.add("empty");
+      box.textContent = piece.label;
     } else if (piece.kind === "eventList") {  // as element.js draws it, with example events, standing still
       box.style.overflow = "hidden";
       box.style.outline = "1px dashed rgba(128, 128, 128, 0.6)";  // its biggest size (not on stream)
@@ -116,6 +120,15 @@
         box.classList.add("empty");
         box.textContent = "An event list: add its events on the right";
       }
+    }
+    if (box.style.overflow === "hidden") {
+      // what is cut off at the piece's (round) edge goes into an inner box, so the corner handle stays outside
+      // and can be grabbed (his round 105: "I can't see the size change dot because of the round border")
+      const clip = document.createElement("div");
+      clip.style.cssText = "position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: inherit";
+      clip.append(...box.childNodes);
+      box.append(clip);
+      box.style.overflow = "visible";
     }
     if (!piece.editable) return box;
     if (piece.id === stage.data.selected) {

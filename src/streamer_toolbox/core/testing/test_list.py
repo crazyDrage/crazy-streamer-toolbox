@@ -34,7 +34,7 @@ For a trigger of a platform or program (Twitch, YouTube, VTube Studio, ...) it m
 program sent the running toolbox a message in the shape the program documents, the trigger's flow ran and
 its Start box got every field. For a connection: its tab drew and showed "connected" to such a stand-in.
 The real program was not asked; that is what **Works** is for. A box that talks to a program is only marked
-when it was tried on the real program (the example lamp's pretend lamp is its program).
+when it was tried on the real program.
 
 A build of the toolbox carries everything, tested or not. What of it is shown is chosen in Settings → What
 you see, which starts on Normal with Works ticked: only the boxes, triggers and tools with the check Works.

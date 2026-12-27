@@ -9,6 +9,10 @@ from streamer_toolbox.core.widgets.widget_hub import WidgetHub
 from streamer_toolbox.core.widgets.widget_store import WidgetStore
 
 
+# a platform's donations a widget gets from that platform's own event type instead (it has both: not twice)
+OWN_DONATIONS = {"youtube": "superchat"}
+
+
 class EventSender:
     """Sends one event (his round 78: "one flow per event type, its box sends it to every widget and alert that
     uses it"): each widget that gets that event type gets it on its pages, in StreamElements' words; each alert
@@ -34,7 +38,8 @@ class EventSender:
         pages = 0
         for widget_name in self._widgets.names():
             widget = self._widgets.get(widget_name)
-            if widget and name in (widget.events or ()) and only_to in ("", f"widget {widget_name}"):
+            if widget and name in (widget.events or ()) and only_to in ("", f"widget {widget_name}") \
+                    and not (name == "donation" and OWN_DONATIONS.get(str(values.get("platform"))) in widget.events):
                 pages += self._hub.send(widget_listener(kind, values), widget_event(kind, values), widget_name)
         played, in_front = 0, None
         for rule in self._alerts.all():

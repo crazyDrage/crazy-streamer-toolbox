@@ -14,6 +14,7 @@ from streamer_toolbox.core.flows.flow_runner import FlowRunner
 from streamer_toolbox.core.flows.outline_entry import OutlineEntry
 from streamer_toolbox.gui.components.sure_to_delete import sure_to_delete
 from streamer_toolbox.gui.components.app_shell import SHOW_ALL_KEY
+from streamer_toolbox.gui.components.flow_uses_window import FlowUsesWindow
 from streamer_toolbox.gui.components.folder_field import FolderField
 from streamer_toolbox.gui.components.export_window import ExportWindow
 from streamer_toolbox.gui.components.import_window import ImportWindow
@@ -47,7 +48,8 @@ class FlowsPage:
 
     def __init__(self, library: FlowLibrary, actions: ActionRegistry, activity: ActivityLog,
                  runner: FlowRunner | None = None, exporter: ExportWindow | None = None,
-                 importer: ImportWindow | None = None) -> None:
+                 importer: ImportWindow | None = None, uses: FlowUsesWindow | None = None) -> None:
+        self._uses = uses
         self._exporter = exporter
         self._importer = importer
         self._library = library
@@ -228,8 +230,8 @@ class FlowsPage:
     async def _delete_many(self, flows: list[Flow]) -> None:
         names = ", ".join(f.label for f in flows)
         if await sure_to_delete(f"Delete {len(flows)} flow{'s' if len(flows) > 1 else ''}?",
-                       f"{names}. Their files and actions are deleted. SAMMI buttons and flows that call them "
-                       "will fail."):
+                       f"{names}. Their files and actions are deleted. SAMMI buttons that call them will "
+                       "fail.", self._uses.left_behind(flows) if self._uses else None):
             for flow in flows:
                 self._library.delete(flow.name)
             ui.notify(f"{len(flows)} deleted")
@@ -435,6 +437,8 @@ class FlowsPage:
         if flow is None:
             return
         with menu:
+            if self._uses is not None:
+                ui.menu_item("Where it is used", on_click=lambda f=flow: self._changing(self._show_uses, f))
             ui.menu_item("Move to folder", on_click=lambda f=flow: self._move(f))
             ui.menu_item("Show in list" if flow.hidden else "Hide in list",
                          on_click=lambda f=flow: self._hide(f, not f.hidden))
@@ -462,6 +466,9 @@ class FlowsPage:
             ui.menu_item("Run", on_click=lambda: self._run(flow, run)).props("dense")
             if self._runner is not None:
                 ui.menu_item("Stop", on_click=lambda: self._stop(name)).props("dense")
+            if self._uses is not None:
+                ui.menu_item("Where it is used", on_click=lambda: self._changing(self._show_uses, flow)) \
+                    .props("dense")
             ui.separator()
             ui.menu_item("Duplicate", on_click=lambda: self._changing(self._duplicate, flow)).props("dense")
             ui.menu_item("Copy", on_click=lambda: self._copy(flow)).props("dense")
@@ -475,6 +482,9 @@ class FlowsPage:
             ui.menu_item("Export", on_click=lambda: self._changing(self._export, flow)).props("dense")
             ui.menu_item("Delete", on_click=lambda: self._changing(self._delete, flow)).props("dense") \
                 .classes("text-negative")
+
+    def _show_uses(self, flow: Flow) -> None:
+        self._uses.open(flow.name, flow.label)
 
     async def _changing(self, work: Callable[..., Any], *arguments: Any) -> None:
         """A menu entry that changes the list. It runs on the page, not in the menu, which is gone once the list is
@@ -739,7 +749,8 @@ class FlowsPage:
     async def _delete(self, flow: Flow) -> None:
         if await sure_to_delete(f"Delete the flow {flow.label}?",
                        f"Deletes {self._library.folder / (flow.name + '.toml')} and the action "
-                       f"{flow.action_name}. SAMMI buttons that call it will fail."):
+                       f"{flow.action_name}. SAMMI buttons that call it will fail.",
+                       self._uses.left_behind([flow]) if self._uses else None):
             self._library.delete(flow.name)
             ui.notify(f"{flow.label} deleted")
             self.build.refresh()

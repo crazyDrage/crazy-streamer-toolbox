@@ -51,7 +51,7 @@ class PointStore:
         """The same amount for several viewers (names, or (name, user_id)), written to the file once."""
         pairs = [(viewer, "") if isinstance(viewer, str) else (str(viewer[0]), str(viewer[1] or ""))
                  for viewer in viewers]
-        if any(not name.strip() for name, _ in pairs):
+        if any(not name.strip() and not user_id for name, user_id in pairs):
             raise ValueError("a viewer needs a name")
         after, changes = [], []
         for name, user_id in pairs:
@@ -117,7 +117,8 @@ class PointStore:
             self._names = {name: kept for name, kept in self._names.items() if kept != key}
             key = _id_key(user_id, platform)
         entry = self._viewers[key]
-        written = str(viewer).strip().lstrip("@")
+        # only an id (Stream Avatars' script, for a viewer it forgot): the kept name stays, a new one is the id
+        written = str(viewer).strip().lstrip("@") or str(entry.get("name") or user_id)
         old = str(entry.get("name", ""))
         if not old or old.casefold() != written.casefold() or written != written.casefold():
             if old and old.casefold() != written.casefold() and self._names.get(_name_key(old, platform)) == key:

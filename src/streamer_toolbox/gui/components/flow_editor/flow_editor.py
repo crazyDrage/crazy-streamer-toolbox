@@ -37,6 +37,7 @@ from streamer_toolbox.core.flows.flow_wire import INPUT, START
 from streamer_toolbox.core.testing.test_item import TRIGGER
 from streamer_toolbox.core.testing.test_view import TestView
 from streamer_toolbox.core.variables.variable_store import VariableStore
+from streamer_toolbox.gui.components.flow_uses_window import FlowUsesWindow
 from streamer_toolbox.gui.components.folder_field import FolderField
 from streamer_toolbox.gui.components.flow_editor.flow_box_view import FlowBoxView
 from streamer_toolbox.gui.components.flow_editor.flow_draft import FlowDraft
@@ -44,10 +45,12 @@ from streamer_toolbox.gui.components.flow_editor.flow_list_view import FlowListV
 from streamer_toolbox.gui.components.flow_editor.key_dialog import KeyDialog
 from streamer_toolbox.gui.components.flow_editor.node_editor import NodeEditor
 from streamer_toolbox.gui.components.flow_editor.start_examples import StartExamples
+from streamer_toolbox.gui.components.flow_editor.common_event_sources import CommonEventSources
 from streamer_toolbox.gui.components.flow_editor.trigger_kinds import (NUMBER_TRIGGERS, TRIGGER_CHOICES, TRIGGER_INFO,
                                                                        TRIGGER_SELECTS,
                                                                        TRIGGER_KINDS, offered_triggers)
 from streamer_toolbox.gui.components.flow_editor.trigger_picker import TriggerPicker
+from streamer_toolbox.gui.components.time_of_day_button import TimeOfDayButton
 
 VIEWS = {"list": "List", "boxes": "Boxes"}
 KEY = "key.pressed"  # its key is picked in a window (KeyDialog)
@@ -72,7 +75,8 @@ class FlowEditor:
                  box_filters: BoxFilterStore | None = None, switched_off: SwitchedOff | None = None,
                  last_events: LastEvents | None = None, test_view: TestView | None = None,
                  trigger_accounts: Callable[[str], list[str]] | None = None,
-                 practices: PracticeBook | None = None) -> None:
+                 practices: PracticeBook | None = None, uses: FlowUsesWindow | None = None) -> None:
+        self._uses = uses  # where this flow is used: the button next to its file name
         self._practices = practices  # the practice of this flow (when it is one), and the Practice button
         self._last_events = last_events
         # a trigger kind → the accounts whose events come in now (Twitch with several: the Account select)
@@ -125,8 +129,11 @@ class FlowEditor:
             if self._old_name:  # a saved flow (his 11-14: "there is no delete button")
                 ui.button(icon="delete", on_click=self._delete).props("flat round color=negative") \
                     .tooltip("Delete this flow")
-        ui.label(f"File: {self._library.folder / (draft.name + '.toml')}" if draft.name
-                 else "New flow: the file name comes from the name when you save.").classes("text-xs opacity-60")
+        with ui.row().classes("items-center gap-4 w-full"):
+            ui.label(f"File: {self._library.folder / (draft.name + '.toml')}" if draft.name
+                     else "New flow: the file name comes from the name when you save.").classes("text-xs opacity-60")
+            if self._uses is not None and self._old_name and self._library.get(self._old_name) is not None:
+                self._used_button(self._old_name)
         with ui.row().classes("items-start no-wrap gap-4 w-full"):
             ui.textarea("What it does", value=draft.description,
                         on_change=lambda e: setattr(draft, "description", e.value)) \
@@ -171,6 +178,17 @@ class FlowEditor:
         elif book and book.recording(draft.name) is not None:
             PracticeRecorder(book, draft.name, self._current_flow, self._saved_now).build()
         self._steps_area()
+
+    def _used_button(self, name: str) -> None:
+        """His 12-21: "a button (and info) to show where the flow is used". Counted again on a click."""
+        def show() -> None:
+            button.set_text(self._uses.summary(name))
+            self._uses.open(name, self._draft.label)
+
+        button = ui.button(self._uses.summary(name), icon="hub", on_click=show) \
+            .props("no-caps outline dense size=sm").classes("px-2") \
+            .tooltip("The flows, Live buttons and templates that use this flow. A click on one opens it in a new "
+                     "window; this one stays as it is")
 
     def _practice_menu(self, saved: Flow) -> None:
         """The practice of this flow (his 11-29): try it, edit its steps, or record one while building."""
@@ -299,7 +317,8 @@ class FlowEditor:
                                       i, kind="" if e.value == "text" else e.value), rows.refresh())) \
                             .props("dense options-dense").classes("w-32") \
                             .tooltip("What the input holds: a sound, picture or video file gets a file picker on "
-                                     "its Live button and on its box in other flows; Number and Yes / no their field")
+                                     "its Live button and on its box in other flows; Time a clock; Number and Yes / "
+                                     "no their field")
                         ui.button(icon="delete", on_click=lambda i=index: self._changed(
                             edit=lambda: (self._draft.inputs.pop(i), rows.refresh()))) \
                             .props("flat round dense")
@@ -311,6 +330,8 @@ class FlowEditor:
                         if kind is not None and kind.extra == "files":
                             ui.button(icon="folder_open", on_click=lambda f=default, k=kind.setting: self._pick_default(
                                 f, k)).props("flat round dense").tooltip("Pick a file on this PC")
+                        if kind is not None and kind.extra == "times":  # his 12-24
+                            TimeOfDayButton.add(default)
             ui.button("Add input", icon="add", on_click=lambda: self._changed(edit=lambda: (
                 self._draft.inputs.append(FlowInput(f"value{len(self._draft.inputs) + 1}")), rows.refresh()))) \
                 .props("no-caps flat dense")
@@ -389,6 +410,7 @@ class FlowEditor:
             name = ui.label(text).classes("flex-1 min-w-0 text-sm font-medium")
             if trigger.kind in TRIGGER_INFO:
                 name.tooltip(TRIGGER_INFO[trigger.kind])
+            CommonEventSources.button(trigger.kind, text)  # Any platform: which connections start it
             if delete is not None:
                 ui.button(icon="delete", on_click=delete).props("flat round dense")
         with ui.row().classes("items-start gap-2 w-full" + (" pl-8" if delete is not None else "")):
@@ -722,7 +744,8 @@ class FlowEditor:
             return
         if await sure_to_delete(f"Delete the flow {flow.label}?",
                                 f"Deletes {self._library.folder / (flow.name + '.toml')} and the action "
-                                f"{flow.action_name}. SAMMI buttons that call it will fail."):
+                                f"{flow.action_name}. SAMMI buttons that call it will fail.",
+                                self._uses.left_behind([flow]) if self._uses else None):
             self._library.delete(flow.name)
             ui.notify(f"{flow.label} deleted")
             ui.navigate.to("/flows")

@@ -68,32 +68,42 @@ class PluginInstaller:
 
     def _put_in(self, archive: Path, plugin: ListedPlugin) -> Path:
         unpacked = self._work / f"{plugin.id}.unpacked"
-        shutil.rmtree(unpacked, ignore_errors=True)
         try:
-            try:
-                with zipfile.ZipFile(archive) as packed:
-                    entries = packed.infolist()
-                    if len(entries) > MOST_FILES or sum(e.file_size for e in entries) > LARGEST_UNPACKED:
-                        raise RuntimeError("the download unpacks to more than 200 MB or 10000 files: not a plugin")
-                    packed.extractall(unpacked)  # zipfile drops "..", drive letters and leading slashes
-            except zipfile.BadZipFile:
-                raise RuntimeError("the download isn't a zip file") from None
-            found = sorted(unpacked.glob(MANIFEST)) or sorted(unpacked.glob(f"*/{MANIFEST}"))
-            if not found:
-                raise RuntimeError("the download has no plugin.json in it")
-            manifest = PluginManifest.read(found[0])
+            found = self.unpack(archive, unpacked, "the download")
+            manifest = PluginManifest.read(found)
             if manifest.id != plugin.id:
                 raise RuntimeError(f"the download is the plugin {manifest.id}, not {plugin.id}")
             if version_numbers(manifest.version) != version_numbers(plugin.version):
                 raise RuntimeError(f"the download is version {manifest.version}, the listing says {plugin.version}")
-            target = self._plugins / plugin.id
-            if target.exists():
-                self._keep(target, plugin.id)
-            self._plugins.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(found[0].parent), str(target))
-            return target
+            return self.place(found.parent, plugin.id)
         finally:
             shutil.rmtree(unpacked, ignore_errors=True)
+
+    @staticmethod
+    def unpack(archive: Path, unpacked: Path, what: str) -> Path:
+        """Unpacks a plugin zip into `unpacked`; returns its plugin.json (at the top or one folder down)."""
+        shutil.rmtree(unpacked, ignore_errors=True)
+        try:
+            with zipfile.ZipFile(archive) as packed:
+                entries = packed.infolist()
+                if len(entries) > MOST_FILES or sum(e.file_size for e in entries) > LARGEST_UNPACKED:
+                    raise RuntimeError(f"{what} unpacks to more than 200 MB or 10000 files: not a plugin")
+                packed.extractall(unpacked)  # zipfile drops "..", drive letters and leading slashes
+        except zipfile.BadZipFile:
+            raise RuntimeError(f"{what} isn't a zip file") from None
+        found = sorted(unpacked.glob(MANIFEST)) or sorted(unpacked.glob(f"*/{MANIFEST}"))
+        if not found:
+            raise RuntimeError(f"{what} has no plugin.json in it")
+        return found[0]
+
+    def place(self, folder: Path, plugin_id: str) -> Path:
+        """Moves a ready plugin folder into the plugins folder as <id>; one that is there is kept first."""
+        target = self._plugins / plugin_id
+        if target.exists():
+            self._keep(target, plugin_id)
+        self._plugins.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(folder), str(target))
+        return target
 
     def remove(self, plugin_id: str) -> Path:
         """Takes the plugin out of the plugins folder (it stops at the next start); its folder is kept in

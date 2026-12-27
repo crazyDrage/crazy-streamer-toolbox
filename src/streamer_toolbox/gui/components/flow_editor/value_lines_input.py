@@ -11,6 +11,7 @@ from streamer_toolbox.core.variables.variable_store import VariableStore
 from streamer_toolbox.gui.components.file_dialog import FileDialog
 from streamer_toolbox.gui.components.flow_editor.move_buttons import move_buttons
 from streamer_toolbox.gui.components.flow_editor.param_input import ParamInput
+from streamer_toolbox.gui.components.time_of_day_button import TimeOfDayButton
 
 LINE_NAME = re.compile(r"\w+")  # a line is wired as ${box.n3.<name>}
 GUESS = ""  # a line without a kind: read for what it holds (0.5 a number, true a yes, [1] a list)
@@ -68,6 +69,8 @@ class ValueLinesInput:
                             ui.button(icon="folder_open",
                                       on_click=lambda f=field, k=kind.setting: self._pick(f, k)) \
                                 .props("flat round dense").tooltip("Pick a file on this PC")
+                        if kind is not None and kind.extra == "times":  # his 12-24
+                            TimeOfDayButton.add(field)
             with ui.row().classes("gap-1"):
                 ui.button("Add value", icon="add", on_click=self._add).props("no-caps outline dense")
                 if self._variables is not None:

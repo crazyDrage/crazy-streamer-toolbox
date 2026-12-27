@@ -15,8 +15,13 @@ class TestBrowserKey(unittest.TestCase):
 
     def test_a_key_it_does_not_know_has_no_name(self) -> None:
         self.assertEqual([BrowserKey.base(code, key) for code, key in (
-            ("Numpad1", "1"), ("NumpadAdd", "+"), ("BrowserBack", "BrowserBack"), ("", "Unidentified"))],
-            ["", "", "", ""])
+            ("NumpadEqual", "="), ("BrowserBack", "BrowserBack"), ("", "Unidentified"))],
+            ["", "", ""])
+
+    def test_the_number_pad_has_its_own_names(self) -> None:
+        self.assertEqual([BrowserKey.base(code, key) for code, key in (
+            ("Numpad1", "1"), ("NumpadAdd", "+"), ("NumpadDecimal", ","), ("NumpadEnter", "Enter"))],
+            ["num_1", "num_add", "num_decimal", "enter"])
 
 
 if __name__ == "__main__":

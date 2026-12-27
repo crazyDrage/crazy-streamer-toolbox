@@ -20,6 +20,10 @@ class WebviewWindow(PageOpener):
     remember, WindowCloseSetting) to keep the toolbox running in the background (the window hides; the tray
     brings it back), stop it, or cancel.
 
+    His 12-23: "only ask about closing if the last window is closing". The main window's X while windows a middle
+    click opened are still there only hides it (the tray brings it back; without a tray it minimizes); an extra
+    window's X closes it, and asks first when it is the last window open.
+
     run(work) shows the window and runs work (the launcher) beside it; when work ends, the window goes. pywebview
     must have the program's main thread."""
 
@@ -42,6 +46,8 @@ class WebviewWindow(PageOpener):
         self._flags = list(flags)
         self._hideable = hideable
         self._ending = False  # the launcher ended: the window may close without asking
+        self._main_open = True  # False while the main window is hidden (in the background, or X with extras open)
+        self._lock = threading.Lock()  # the extra windows' list: made on a thread, closed on their own
         # text_select: pywebview turns selecting text off unless asked; his 12-13: copying from the box details
         self._window = webview.create_window(title, html=STARTING, width=size[0], height=size[1], text_select=True)
         self._window.events.closing += self._closing
@@ -60,12 +66,18 @@ class WebviewWindow(PageOpener):
         parts = urlsplit(url)
         if not self._origin or f"{parts.scheme}://{parts.netloc}" != self._origin:
             return False
-        threading.Thread(target=lambda: self._extra.append(self._webview.create_window(
-            self._title, url, width=1280, height=800, text_select=True)), daemon=True).start()
+        def make() -> None:
+            window = self._webview.create_window(self._title, url, width=1280, height=800, text_select=True)
+            window.events.closing += lambda: self._extra_closing(window)
+            with self._lock:
+                self._extra.append(window)
+
+        threading.Thread(target=make, daemon=True).start()
         return True
 
     def show(self) -> None:
         """The tray's Open the toolbox: the window back, also from the background or minimized."""
+        self._main_open = True
         self._window.show()
         self._window.restore()
 
@@ -77,7 +89,9 @@ class WebviewWindow(PageOpener):
                 result.append(work())
             finally:
                 self._ending = True
-                for extra in self._extra:
+                with self._lock:
+                    extras = list(self._extra)
+                for extra in extras:
                     extra.destroy()
                 self._window.destroy()
 
@@ -90,19 +104,53 @@ class WebviewWindow(PageOpener):
         return result[0] if result else 0
 
     def _closing(self) -> bool:
-        """The X (pywebview's closing event, on the window's thread): False keeps the window."""
+        """The main window's X (pywebview's closing event, on the window's thread): False keeps the window."""
         if self._ending:
             return True
+        with self._lock:
+            others = bool(self._extra)
+        if others:  # not the last window: no question, it goes out of the way
+            self._away()
+            return False
+        choice = self._choice()
+        if choice == BACKGROUND:
+            log.info("window closed: the toolbox keeps running in the background (tray: Open the toolbox)")
+            self._away()
+        elif choice == STOP:
+            threading.Thread(target=self._window.hide, daemon=True).start()  # goes for good when the launcher ends
+            self._stop()
+        return False
+
+    def _extra_closing(self, window: Any) -> bool:
+        """An extra window's X: it closes; the last window open asks first, like the main window."""
+        with self._lock:
+            last = not self._ending and not self._main_open and self._extra == [window]
+        if last:
+            choice = self._choice()
+            if choice == STOP:
+                self._stop()
+            elif choice != BACKGROUND:  # Cancel: it stays
+                return False
+            else:
+                log.info("last window closed: the toolbox keeps running in the background (tray: Open the toolbox)")
+        with self._lock:
+            if window in self._extra:
+                self._extra.remove(window)
+        return True
+
+    def _choice(self) -> str:
+        """What closing does: the setting, or his answer to the question (kept when he ticked Remember)."""
         choice = self._setting.value()
         if choice == ASK:
             choice, remember = self._question()
             if remember:
                 self._setting.choose(choice)
-        if choice == BACKGROUND:
-            log.info("window closed: the toolbox keeps running in the background (tray: Open the toolbox)")
-            away = self._window.hide if self._hideable() else self._window.minimize
-            threading.Thread(target=away, daemon=True).start()  # not inside its own event
-        elif choice == STOP:
-            threading.Thread(target=self._window.hide, daemon=True).start()  # goes for good when the launcher ends
-            self._stop()
-        return False
+        return choice
+
+    def _away(self) -> None:
+        """The main window out of the way: hidden (the tray brings it back), or minimized without a tray."""
+        if self._hideable():
+            self._main_open = False
+            threading.Thread(target=self._window.hide, daemon=True).start()  # not inside its own event
+        else:
+            threading.Thread(target=self._window.minimize, daemon=True).start()

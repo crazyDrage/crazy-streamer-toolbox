@@ -18,8 +18,11 @@ class ElementLivePiecesTest(unittest.TestCase):
 
     def test_a_goal_bar(self) -> None:
         name = self.design.add(0, "goal")
-        self.assertEqual({"value": "follower-session.count", "target": 10,
+        self.assertEqual({"variable": "", "value": "follower-session.count", "target": 10,
                           "label": "Follower goal: {value} / {target}"}, self.design.goal(0, name))
+        self.design.set_goal(0, name, variable=" Sub points ")  # his round 105: a variable by its name in texts
+        self.assertEqual("Sub points", self.design.goal(0, name)["variable"])
+        self.design.set_goal(0, name, variable="")
         self.design.set_goal(0, name, value="cheer-session.amount", target=1000.0)
         self.assertEqual(1000, self.design.goal(0, name)["target"])
         with self.assertRaises(ValueError):

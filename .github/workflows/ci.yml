@@ -89,7 +89,9 @@ jobs:
       - shell: bash
         run: |
           set -o pipefail
-          python -m streamer_toolbox.devtools.package ${{ matrix.target }} 2>&1 | tee package.log
+          # a failed build: its last lines as annotations (the log itself can't be read without signing in)
+          python -m streamer_toolbox.devtools.package ${{ matrix.target }} 2>&1 | tee package.log ||
+            { tail -n 8 package.log | sed 's/^/::error::/'; exit 1; }
           grep -E "tkinter|crazy-streamer-toolbox.exe" package.log | sed 's/^/::notice::/' || true
         env:
           PYTHONPATH: src

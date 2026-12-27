@@ -287,8 +287,9 @@ class YouTubeConnection(ConnectionBase, AccountHolder):
 
     def event_types(self) -> tuple[str, ...]:
         """His 11-14 "about youtube events, yes": chat, a new subscriber (follow), a new member (sub; also
-        "member", StreamElements' sponsor), a member milestone (resub), gifted memberships (gift), a Super Chat."""
-        return ("chat", "follow", "sub", "resub", "gift", "superchat", "member")
+        "member", StreamElements' sponsor), a member milestone (resub), gifted memberships (gift), a Super Chat (donation, every
+        platform's; superchat for a widget that wants YouTube's alone)."""
+        return ("chat", "follow", "sub", "resub", "gift", "donation", "superchat", "member")
 
     def add_actions(self, actions: ActionRegistry) -> None:
         for box in (SendChatMessage(self),):

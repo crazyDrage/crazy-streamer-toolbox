@@ -46,11 +46,11 @@ SAMPLE_MESSAGES = ("Hello there!", "What a play!", "Good luck today")
 # comes as. An entry's values are theirs, 1:1 by their names (his 11-13: "the values should be 1to1 the same
 # name as the event values"); a widget's code reads them under their "also known as" names too
 LIST_TYPES = {"follower": ("follow",), "subscriber": ("sub", "resub", "gift"),
-              "communityGiftPurchase": ("community_gift",), "cheer": ("cheer",), "raid": ("raid",),
+              "communityGiftPurchase": ("community_gift",), "cheer": ("donation",), "raid": ("raid",),
               "tip": ("tip",), "message": ("chat",)}
 # the first event lists' codes ({event.data.username}) → the value's name; amount was each event's own
 OLD_KEYS = {"username": "user", "service": "platform", "login": "user_login", "time": ""}
-OLD_AMOUNTS = {"subscriber": "months", "cheer": "bits", "raid": "viewers"}
+OLD_AMOUNTS = {"subscriber": "months", "cheer": "amount", "raid": "viewers"}  # cheer: donation's amount (12-27)
 OLD_CODE = re.compile(r"\{event\.data\.([\w-]+)\}")
 # an example of each value the editor's preview fills in where the event type's default is empty
 SAMPLE_VALUES = {"user": SAMPLE_NAME, "message": "Hello there!", "platform": "twitch", "currency": "$",
@@ -154,10 +154,16 @@ class DesignValues:
         return {value["name"]: value.get("default") or SAMPLE_VALUES.get(value["name"], "") for value in values}
 
     @staticmethod
-    def ticker(ticker: dict[str, Any], session: dict[str, Any], currency: str = "$") -> list[tuple[str, bool]]:
-        """A ticker of the editor's (ElementDesign.ticker) as the canvas shows it: the recent ones' names,
-        examples while there are none yet. One round: element.js runs it along, round and round."""
-        recent = [entry for entry in session.get(f"{ticker['kind']}-recent") or [] if isinstance(entry, dict)]
+    def ticker(ticker: dict[str, Any], session: dict[str, Any], currency: str = "$",
+               variables: dict[str, Any] | None = None) -> list[tuple[str, bool]]:
+        """A ticker of the editor's (ElementDesign.ticker) as the canvas shows it: the recent ones' names (of its
+        list variable, by its name in texts in `variables`, newest first; else of the stream data), examples while
+        there are none yet. One round: element.js runs it along, round and round."""
+        if ticker.get("variable"):
+            named = {str(k).casefold(): v for k, v in (variables or {}).items()}
+            recent = recent_of(named.get(ticker["variable"].casefold()))
+        else:
+            recent = [entry for entry in session.get(f"{ticker['kind']}-recent") or [] if isinstance(entry, dict)]
         if not recent:
             recent = [{"name": SAMPLE_NAME + ("" if nth == 0 else f" {nth + 1}"), "amount": 5 * (nth + 1)}
                       for nth in range(min(ticker["count"], 5))]
@@ -170,6 +176,16 @@ class DesignValues:
             if ticker["look"] == "run" or nth < min(len(recent), ticker["count"]) - 1:
                 parts.append((between, False))
         return parts
+
+
+def recent_of(value: Any) -> list[dict[str, Any]]:
+    """A list variable's entries as a ticker names them, newest first: {name, amount} (the twitch_variables lists
+    hold [{user, amount, at}], the newest last); not a list: none."""
+    if not isinstance(value, list):
+        return []
+    return [{"name": entry.get("user") or entry.get("name") or entry.get("username") or "",
+             "amount": entry.get("amount")} if isinstance(entry, dict) else {"name": _shown(entry)}
+            for entry in reversed(value)]
 
 
 def _shown(value: Any) -> str:

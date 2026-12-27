@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from urllib.parse import parse_qs, quote
 
@@ -14,6 +15,8 @@ from streamer_toolbox.core.security.signed_in_devices import SignedInDevices
 # its own tokens)
 OPEN_PATHS = ("/login", f"/_nicegui/{nicegui.__version__}/", "/static/", "/action/", "/actions", "/favicon")
 SOCKET_PATH = "/_nicegui_ws/"  # NiceGUI's socket.io: websocket and its http polling fallback
+# a connection's inbox (Warudo, a gen 1 Shelly's actions): devices can't sign in; its key in the address is the lock
+INBOX_PATH = re.compile(r"/connections/[^/]+/in/[^/]+")
 
 
 class RemoteLoginMiddleware:
@@ -53,4 +56,4 @@ class RemoteLoginMiddleware:
         if path.startswith(SOCKET_PATH):
             client_id = parse_qs(connection.url.query).get("client_id", [""])[0]
             return self._is_login_client(client_id)
-        return path.startswith(OPEN_PATHS)
+        return path.startswith(OPEN_PATHS) or INBOX_PATH.fullmatch(path) is not None

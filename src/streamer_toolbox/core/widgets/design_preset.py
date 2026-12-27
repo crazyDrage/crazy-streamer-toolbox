@@ -22,6 +22,7 @@ class DesignPreset:
     text: str = ""
     goal: dict[str, Any] = field(default_factory=dict)
     ticker: str = ""
+    ticker_variable: str = ""  # the list variable a ticker names, by its name in texts (his round 105)
     style: dict[str, Any] = field(default_factory=dict)
     size: tuple[float, ...] = ()  # width, height
     events: tuple[str, ...] = ()
@@ -42,8 +43,8 @@ class DesignPreset:
             design.set_text(layer, name, self.text)
         if self.goal:
             design.set_goal(layer, name, **self.goal)
-        if self.ticker:
-            design.set_ticker(layer, name, kind=self.ticker)
+        if self.ticker or self.ticker_variable:
+            design.set_ticker(layer, name, kind=self.ticker or "follower", variable=self.ticker_variable)
         if self.size:
             design.resize(layer, name, self.size[0], height=self.size[1])
         if self.style:
@@ -67,15 +68,25 @@ def _chat_look(table: EntryTable) -> EntryTable:
     return table
 
 
-def _value(title: str, words: str, code: str) -> DesignPreset:
-    return DesignPreset("Live values", title, "bolt", "text", "", f"{words}{{session.twitch.{code}}}")
+def _value(title: str, text: str) -> DesignPreset:
+    return DesignPreset(EXAMPLES + "live values", title, "bolt", "text", "", text)
 
 
-def _goal(title: str, value: str) -> DesignPreset:
-    return DesignPreset("Goal bars", title, "flag", "goal", goal={"value": value, "label": f"{title}: {{value}} / "
-                                                                                         "{target}"})
+def _goal(title: str, variable: str = "", value: str = "follower-session.count") -> DesignPreset:
+    return DesignPreset(EXAMPLES + "goal bars", title, "flag", "goal",
+                        goal={"variable": variable, "value": value, "label": f"{title}: {{value}} / {{target}}"})
 
 
+def _recent(title: str, variable: str = "", kind: str = "") -> DesignPreset:
+    return DesignPreset(EXAMPLES + "recent names", title, "view_carousel", "latestTicker", ticker=kind,
+                        ticker_variable=variable)
+
+
+EXAMPLES = "Examples: "
+ACTIVE = "Active parts"
+# his round 105: plain pieces, then the parts that follow the stream by themselves (one of each kind, set up in
+# its settings), then ready-made examples of them "after everything else". The goal bars and recent names count
+# the twitch_variables (by their name in texts); tips have no variable: those use the stream data
 PRESETS = (
     DesignPreset("Pieces", "Text", "title", "text"),
     DesignPreset("Pieces", "Picture or GIF", "image", "image"),
@@ -84,37 +95,40 @@ PRESETS = (
     DesignPreset("Pieces", "Shape", "crop_square", "shape"),
     DesignPreset("Pieces", "Circle", "circle", "shape", size=(200, 200), style={"borderRadius": "50%"}),
     DesignPreset("Pieces", "Line", "horizontal_rule", "shape", size=(600, 6), style={"borderRadius": "3px"}),
+    DesignPreset("Pieces", "Alert", "campaign", "alert", "always"),
     DesignPreset("This alert", "Their name", "person", "text", "alert", "{event.data.username}"),
     DesignPreset("This alert", "Amount", "tag", "text", "alert", "{event.data.amount}"),
     DesignPreset("This alert", "Their message", "chat", "text", "alert", "{event.data.message}",
                  style={"fontSize": "32px", "fontWeight": "normal"}),
-    _value("Latest follower", "Latest follower: ", "follower-latest.name"),
-    _value("Latest sub", "Latest sub: ", "subscriber-latest.name"),
-    DesignPreset("Live values", "Latest cheer", "bolt", "text", "",
-                 "Latest cheer: {session.twitch.cheer-latest.name} ({session.twitch.cheer-latest.amount} bits)"),
-    DesignPreset("Live values", "Latest raid", "bolt", "text", "",
-                 "Latest raid: {session.twitch.raid-latest.name} ({session.twitch.raid-latest.amount})"),
-    DesignPreset("Live values", "Latest tip", "bolt", "text", "",
-                 "Latest tip: {session.twitch.tip-latest.name} ({session.twitch.tip-latest.amount})"),
-    _value("Followers this stream", "Followers today: ", "follower-session.count"),
-    _value("Subs this stream", "Subs today: ", "subscriber-session.count"),
-    _value("Top cheerer", "Top cheerer: ", "cheer-session-top-donator.name"),
-    _value("Followers in all", "Followers: ", "follower-total.count"),
-    _goal("Follower goal", "follower-session.count"),
-    _goal("Sub goal", "subscriber-session.count"),
-    _goal("Bit goal", "cheer-session.amount"),
-    _goal("Tip goal", "tip-session.amount"),
-    _goal("Follower goal this month", "follower-month.count"),
-    DesignPreset("Recent names", "Recent followers", "view_carousel", "latestTicker", ticker="follower"),
-    DesignPreset("Recent names", "Recent subs", "view_carousel", "latestTicker", ticker="subscriber"),
-    DesignPreset("Recent names", "Recent cheers", "view_carousel", "latestTicker", ticker="cheer"),
-    DesignPreset("Recent names", "Recent raiders", "view_carousel", "latestTicker", ticker="raid"),
-    DesignPreset("Recent names", "Recent tips", "view_carousel", "latestTicker", ticker="tip"),
-    DesignPreset("Lists", "Event history", "view_list", "eventList", "always",
+    DesignPreset(ACTIVE, "Live value", "bolt", "text", "", "[Followers this stream]"),
+    DesignPreset(ACTIVE, "Goal bar", "flag", "goal",
+                 goal={"variable": "Followers this stream", "label": "Goal: {value} / {target}"}),
+    DesignPreset(ACTIVE, "Recent names", "view_carousel", "latestTicker", ticker_variable="Follows"),
+    DesignPreset(ACTIVE, "List", "view_list", "eventList", "always"),
+    _value("Latest follower", "Latest follower: {session.twitch.follower-latest.name}"),
+    _value("Latest sub", "Latest sub: {session.twitch.subscriber-latest.name}"),
+    _value("Latest cheer",
+           "Latest cheer: {session.twitch.cheer-latest.name} ({session.twitch.cheer-latest.amount} bits)"),
+    _value("Latest raid", "Latest raid: {session.twitch.raid-latest.name} ({session.twitch.raid-latest.amount})"),
+    _value("Latest tip", "Latest tip: {session.twitch.tip-latest.name} ({session.twitch.tip-latest.amount})"),
+    _value("Followers this stream", "Followers today: {session.twitch.follower-session.count}"),
+    _value("Subs this stream", "Subs today: {session.twitch.subscriber-session.count}"),
+    _value("Top cheerer", "Top cheerer: {session.twitch.cheer-session-top-donator.name}"),
+    _value("Followers in all", "Followers: {session.twitch.follower-total.count}"),
+    _goal("Follower goal", "Followers this stream"),
+    _goal("Sub goal", "Subs this stream"),
+    _goal("Bit goal", "Bits this stream"),
+    _goal("Tip goal", value="tip-session.amount"),
+    _goal("Follower goal this month", "Followers this month"),
+    _recent("Recent followers", "Follows"),
+    _recent("Recent subs", "Subs"),
+    _recent("Recent cheers", "Cheers"),
+    _recent("Recent raiders", "Raids"),
+    _recent("Recent tips", kind="tip"),
+    DesignPreset(EXAMPLES + "lists", "Event history", "view_list", "eventList", "always",
                  events=("follower", "subscriber", "communityGiftPurchase", "cheer", "raid", "tip")),
-    DesignPreset("Lists", "Chat history", "forum", "eventList", "always", events=("message",), look="chat",
-                 settings={"newest": "bottom", "count": 15, "enter": "slide"}),
-    DesignPreset("Lists", "Follower list", "group_add", "eventList", "always", events=("follower",),
+    DesignPreset(EXAMPLES + "lists", "Chat history", "forum", "eventList", "always", events=("message",),
+                 look="chat", settings={"newest": "bottom", "count": 15, "enter": "slide"}),
+    DesignPreset(EXAMPLES + "lists", "Follower list", "group_add", "eventList", "always", events=("follower",),
                  size=(400, 500)),
-    DesignPreset("Lists", "Empty list", "view_list", "eventList", "always"),
 )
